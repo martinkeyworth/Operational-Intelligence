@@ -38,6 +38,7 @@ export type PayRateRow = {
   isApprentice: boolean
   dateOfBirth: string | null
   apprenticeStartDate: string | null
+  leavingDate: string | null
   current: PayRateEntry | null
   next: PayRateEntry | null
   history: PayRateEntry[]
@@ -143,6 +144,7 @@ export async function getPayRateRows(): Promise<PayRateRow[]> {
       isApprentice: barbers.isApprentice,
       dateOfBirth: barbers.dateOfBirth,
       apprenticeStartDate: barbers.apprenticeStartDate,
+      leavingDate: barbers.leavingDate,
       siteName: sites.name,
     })
     .from(barbers)
@@ -184,6 +186,7 @@ export async function getPayRateRows(): Promise<PayRateRow[]> {
       siteName: p.siteName ?? "No site",
       role: p.role,
       ...person,
+      leavingDate: p.leavingDate ? String(p.leavingDate) : null,
       current,
       next,
       history,

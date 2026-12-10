@@ -150,6 +150,9 @@ export const barbers = pgTable("barbers", {
   // Owner-only to edit, on the Pay Rates screen.
   dateOfBirth: date("date_of_birth"),
   apprenticeStartDate: date("apprentice_start_date"),
+  // Last day of employment. Days after it count as "not employed" in weekly
+  // hours, and any unpaid wages stay owed after they leave.
+  leavingDate: date("leaving_date"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 })
 
@@ -952,3 +955,75 @@ export const apprenticeRotaChanges = pgTable(
   },
   (t) => [unique("apprentice_rota_changes_barber_date").on(t.barberId, t.date)],
 )
+
+// Stage 04: the hours an apprentice actually worked in one Sunday–Saturday
+// week. Pre-filled from the rota, edited by their manager, then confirmed
+// (locked). HR can reopen a confirmed week with a reason. `days` holds 7
+// entries (Sunday first) — see HoursDay in lib/hours-shared.ts.
+export const apprenticeWeeklyHours = pgTable(
+  "apprentice_weekly_hours",
+  {
+    id: serial("id").primaryKey(),
+    barberId: integer("barber_id").notNull(),
+    weekEnding: date("week_ending").notNull(),
+    days: jsonb("days").$type<unknown[]>().notNull(),
+    workedMins: integer("worked_mins").notNull().default(0),
+    holidayMins: integer("holiday_mins").notNull().default(0),
+    paidMins: integer("paid_mins").notNull().default(0),
+    rotaPaidMins: integer("rota_paid_mins").notNull().default(0),
+    contractedMins: integer("contracted_mins"),
+    overtimeMins: integer("overtime_mins").notNull().default(0),
+    status: text("status").notNull().default("draft"), // draft | confirmed
+    note: text("note"),
+    recordedByUserId: text("recorded_by_user_id").notNull(),
+    recordedByName: text("recorded_by_name").notNull(),
+    confirmedAt: timestamp("confirmed_at"),
+    confirmedByUserId: text("confirmed_by_user_id"),
+    confirmedByName: text("confirmed_by_name"),
+    reopenedAt: timestamp("reopened_at"),
+    reopenedByName: text("reopened_by_name"),
+    reopenReason: text("reopen_reason"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [unique("apprentice_weekly_hours_barber_week").on(t.barberId, t.weekEnding)],
+)
+
+// Stage 05: the wage owed for one confirmed week, priced per day at the hourly
+// rate in force that day and checked against that day's minimum-wage band.
+// Due 7 days after the week ends. Recalculated when the week is re-confirmed.
+export const apprenticeWageRecords = pgTable(
+  "apprentice_wage_records",
+  {
+    id: serial("id").primaryKey(),
+    barberId: integer("barber_id").notNull(),
+    weekEnding: date("week_ending").notNull(),
+    hoursId: integer("hours_id").notNull(),
+    paidMins: integer("paid_mins").notNull(),
+    // Null when a rate is missing for a paid day, so the wage can't be priced.
+    grossPay: numeric("gross_pay"),
+    lines: jsonb("lines").$type<unknown[]>().notNull(),
+    issues: jsonb("issues").$type<string[]>().notNull().default([]),
+    belowMinimum: boolean("below_minimum").notNull().default(false),
+    dueDate: date("due_date").notNull(),
+    calculatedAt: timestamp("calculated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("apprentice_wage_records_barber_week").on(t.barberId, t.weekEnding)],
+)
+
+// Payments against a wage record. Several part-payments are allowed; the
+// balance is the gross wage less the sum of payments.
+export const apprenticeWagePayments = pgTable("apprentice_wage_payments", {
+  id: serial("id").primaryKey(),
+  wageRecordId: integer("wage_record_id").notNull(),
+  barberId: integer("barber_id").notNull(),
+  amount: numeric("amount").notNull(),
+  paidOn: date("paid_on").notNull(),
+  method: text("method").notNull(), // bank | cash
+  bankReference: text("bank_reference"),
+  note: text("note"),
+  recordedByUserId: text("recorded_by_user_id").notNull(),
+  recordedByName: text("recorded_by_name").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})

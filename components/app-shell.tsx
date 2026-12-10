@@ -37,6 +37,7 @@ import {
   FileText,
   Percent,
   CalendarClock,
+  Clock,
 } from "lucide-react"
 
 type ShellUser = {
@@ -121,7 +122,10 @@ export function AppShell({
         // Apprentice rotas: managers edit their own apprentices', HR edit all.
         // Apprentices reach their own rota from the card in their Team Area.
         ...(user.managesTeam || user.isOwner || user.isHrLead
-          ? [{ href: "/team/rota", label: "Apprentice rota", icon: CalendarClock }]
+          ? [
+              { href: "/team/rota", label: "Apprentice rota", icon: CalendarClock },
+              { href: "/team/hours", label: "Apprentice hours", icon: Clock },
+            ]
           : []),
       ],
     },

@@ -146,6 +146,23 @@ export default async function TeamHomePage({
           </Link>
         )}
 
+        {rotaPending !== null && (
+          <Link
+            href={isPreview ? `/team/hours?barber=${self.barber.id}` : "/team/hours"}
+            className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
+          >
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-semibold text-foreground">My hours &amp; pay</span>
+              <span className="text-xs text-muted-foreground">
+                Confirmed hours and the wage for each week
+              </span>
+            </span>
+            <span className="text-sm text-muted-foreground" aria-hidden="true">
+              {"›"}
+            </span>
+          </Link>
+        )}
+
         {/* 1. Weekly submission status — top of the page for actual barbers. */}
         {showTakings && (
         <Card
