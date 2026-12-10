@@ -14,6 +14,7 @@ import { buildPersonGuide } from "@/lib/role-guide"
 import { getMyLearningData } from "@/lib/learning"
 import { getMyPayTerms } from "@/lib/pay-rates"
 import { MyPayCard } from "@/components/my-pay-card"
+import { getPendingRotaCount } from "@/lib/rota"
 import { resolveBarberForUser, getBarberSelfView, ragForWeekTakings, RTB_TARGET } from "@/lib/team"
 import { fmtWeekLong, fmtGBP } from "@/lib/format"
 import { isCeoEmail } from "@/lib/access-types"
@@ -50,9 +51,10 @@ export default async function TeamHomePage({
 
   const submitted = self.submission.submitted
   // The barber's own development area (1-2-1 self-prep, plan, PBC history).
-  const [myLearning, myPay] = await Promise.all([
+  const [myLearning, myPay, rotaPending] = await Promise.all([
     getMyLearningData(self.barber.id),
     getMyPayTerms(self.barber.id),
+    self.barber.isApprentice ? getPendingRotaCount(self.barber.id) : Promise.resolve(null),
   ])
 
   // Leadership (e.g. the CEO) hold a barber record purely so they can book
@@ -118,6 +120,31 @@ export default async function TeamHomePage({
         {!showTakings && selfServiceBlock}
 
         {myPay && <MyPayCard pay={myPay} readOnly={isPreview} />}
+
+        {rotaPending !== null && (
+          <Link
+            href={isPreview ? `/team/rota?barber=${self.barber.id}` : "/team/rota"}
+            className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
+          >
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-semibold text-foreground">My rota</span>
+              <span className="text-xs text-muted-foreground">
+                {rotaPending > 0
+                  ? `${rotaPending === 1 ? "1 change" : `${rotaPending} changes`} to confirm`
+                  : "Your working hours, Sunday to Saturday"}
+              </span>
+            </span>
+            {rotaPending > 0 ? (
+              <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
+                {rotaPending}
+              </span>
+            ) : (
+              <span className="text-sm text-muted-foreground" aria-hidden="true">
+                {"›"}
+              </span>
+            )}
+          </Link>
+        )}
 
         {/* 1. Weekly submission status — top of the page for actual barbers. */}
         {showTakings && (
