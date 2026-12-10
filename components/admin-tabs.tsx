@@ -15,18 +15,19 @@ import {
 
 type Tab = { href: string; label: string; icon: typeof Users }
 
-export function AdminTabs({ isOwner }: { isOwner: boolean }) {
+export function AdminTabs({ isOwner, canManagePay }: { isOwner: boolean; canManagePay: boolean }) {
   const pathname = usePathname()
 
-  // People & Barbers are open to all admins; Splits & Email are owner-only.
+  // People & Barbers are open to all admins; Pay is HR (owners + HR lead);
+  // Splits & Email are owner-only.
   const tabs: Tab[] = [
     { href: "/admin/people", label: "People & Access", icon: Users },
     { href: "/admin/barbers", label: "Barbers", icon: Scissors },
     { href: "/admin/team", label: "Team Area", icon: UserCog },
+    ...(canManagePay ? [{ href: "/admin/pay-rates", label: "Hourly Pay", icon: PoundSterling }] : []),
     ...(isOwner
       ? [
           { href: "/admin/splits", label: "Profit Split", icon: Percent },
-          { href: "/admin/pay-rates", label: "Pay Rates", icon: PoundSterling },
           { href: "/admin/email", label: "Email", icon: Mail },
           { href: "/admin/comms", label: "Communications", icon: MessageSquare },
         ]

@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/access"
+import { canManagePay, requireAdmin } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { AdminTabs } from "@/components/admin-tabs"
 
@@ -12,7 +12,7 @@ export default async function AdminLayout({
   const user = await requireAdmin()
   return (
     <AppShell user={user}>
-      <AdminTabs isOwner={Boolean(user.isOwner)} />
+      <AdminTabs isOwner={Boolean(user.isOwner)} canManagePay={canManagePay(user)} />
       {children}
     </AppShell>
   )

@@ -160,6 +160,24 @@ export const barberPayRates = pgTable("barber_pay_rates", {
   id: serial("id").primaryKey(),
   barberId: integer("barber_id").notNull(),
   hourlyRate: numeric("hourly_rate").notNull(),
+  // Contracted hours per week; with the rate this gives the weekly wage.
+  contractedHours: numeric("contracted_hours"),
+  effectiveFrom: date("effective_from").notNull(),
+  reason: text("reason"),
+  setByUserId: text("set_by_user_id").notNull(),
+  setByName: text("set_by_name").notNull(),
+  // The employee's own confirmation of these pay terms from their Team Area.
+  acknowledgedAt: timestamp("acknowledged_at"),
+  acknowledgedByUserId: text("acknowledged_by_user_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+// Minimum hourly wage per band (see lib/pay-shared.ts), set by HR. Effective-
+// dated like pay rates so April increases can be entered in advance.
+export const minimumWageRates = pgTable("minimum_wage_rates", {
+  id: serial("id").primaryKey(),
+  band: text("band").notNull(),
+  hourlyRate: numeric("hourly_rate").notNull(),
   effectiveFrom: date("effective_from").notNull(),
   reason: text("reason"),
   setByUserId: text("set_by_user_id").notNull(),
