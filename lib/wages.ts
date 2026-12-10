@@ -1,0 +1,229 @@
+import "server-only"
+import { and, asc, desc, eq, inArray } from "drizzle-orm"
+import { db } from "@/lib/db"
+import {
+  apprenticeWagePayments,
+  apprenticeWageRecords,
+  apprenticeWeeklyHours,
+  barberPayRates,
+  barbers,
+  minimumWageRates,
+  sites,
+} from "@/lib/db/schema"
+import { londonToday } from "@/lib/pay-rates"
+import { bandFor, bandLabel } from "@/lib/pay-shared"
+import { addDaysIso } from "@/lib/rota-shared"
+import { dayPaidMinutes, type HoursDay } from "@/lib/hours-shared"
+import {
+  WAGE_DUE_AFTER_DAYS,
+  wageStatus,
+  type WageLine,
+  type WagePayment,
+  type WageView,
+} from "@/lib/wages-shared"
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+type Dated = { effectiveFrom: string | Date; createdAt: Date }
+function inForceOn<T extends Dated>(rows: T[], date: string): T | null {
+  let best: T | null = null
+  for (const r of rows) {
+    if (String(r.effectiveFrom) > date) continue
+    if (
+      !best ||
+      String(r.effectiveFrom) > String(best.effectiveFrom) ||
+      (String(r.effectiveFrom) === String(best.effectiveFrom) && r.createdAt > best.createdAt)
+    )
+      best = r
+  }
+  return best
+}
+
+/**
+ * Price each paid day at the hourly rate in force that day and check it
+ * against the minimum wage for the band the apprentice was in that day.
+ */
+export async function priceWeek(barberId: number, days: HoursDay[]) {
+  const [[person], rates, minimums] = await Promise.all([
+    db
+      .select({
+        dateOfBirth: barbers.dateOfBirth,
+        isApprentice: barbers.isApprentice,
+        apprenticeStartDate: barbers.apprenticeStartDate,
+      })
+      .from(barbers)
+      .where(eq(barbers.id, barberId)),
+    db.select().from(barberPayRates).where(eq(barberPayRates.barberId, barberId)),
+    db.select().from(minimumWageRates),
+  ])
+  const profile = {
+    dateOfBirth: person?.dateOfBirth ? String(person.dateOfBirth) : null,
+    isApprentice: person?.isApprentice ?? true,
+    apprenticeStartDate: person?.apprenticeStartDate ? String(person.apprenticeStartDate) : null,
+  }
+
+  const issues = new Set<string>()
+  const lines: WageLine[] = []
+  for (const day of days) {
+    const paidMins = dayPaidMinutes(day)
+    if (paidMins <= 0) continue
+    const rate = inForceOn(rates, day.date)
+    const hourlyRate = rate ? Number(rate.hourlyRate) : null
+    const { band, missing } = bandFor(profile, day.date)
+    const min = band ? inForceOn(minimums.filter((m) => m.band === band), day.date) : null
+    const minimumRate = min ? Number(min.hourlyRate) : null
+
+    if (hourlyRate == null) issues.add("No hourly rate is set for one or more paid days.")
+    if (missing) issues.add(`Add their ${missing} to check minimum wage.`)
+    if (band && minimumRate == null) issues.add(`No minimum wage is set for the ${bandLabel(band)} band.`)
+
+    const below = hourlyRate != null && minimumRate != null && hourlyRate < minimumRate
+    if (below) issues.add("The hourly rate is below minimum wage on one or more days.")
+
+    lines.push({
+      date: day.date,
+      kind: day.kind === "holiday" ? "holiday" : "worked",
+      paidMins,
+      hourlyRate,
+      amount: hourlyRate == null ? null : round2((paidMins / 60) * hourlyRate),
+      band,
+      minimumRate,
+      below,
+    })
+  }
+
+  const priced = lines.every((l) => l.amount != null)
+  const grossPay = priced ? round2(lines.reduce((s, l) => s + (l.amount ?? 0), 0)) : null
+  return {
+    lines,
+    grossPay,
+    issues: [...issues],
+    belowMinimum: lines.some((l) => l.below),
+    paidMins: lines.reduce((s, l) => s + l.paidMins, 0),
+  }
+}
+
+/** Create or refresh the wage record for a confirmed hours week. */
+export async function calculateWageRecord(hoursId: number): Promise<void> {
+  const [hours] = await db.select().from(apprenticeWeeklyHours).where(eq(apprenticeWeeklyHours.id, hoursId))
+  if (!hours || hours.status !== "confirmed") return
+  const weekEnding = String(hours.weekEnding)
+  const priced = await priceWeek(hours.barberId, hours.days as HoursDay[])
+  const values = {
+    hoursId: hours.id,
+    paidMins: priced.paidMins,
+    grossPay: priced.grossPay == null ? null : priced.grossPay.toFixed(2),
+    lines: priced.lines,
+    issues: priced.issues,
+    belowMinimum: priced.belowMinimum,
+    dueDate: addDaysIso(weekEnding, WAGE_DUE_AFTER_DAYS),
+    calculatedAt: new Date(),
+  }
+  await db
+    .insert(apprenticeWageRecords)
+    .values({ barberId: hours.barberId, weekEnding, ...values })
+    .onConflictDoUpdate({
+      target: [apprenticeWageRecords.barberId, apprenticeWageRecords.weekEnding],
+      set: values,
+    })
+}
+
+function toPayment(p: typeof apprenticeWagePayments.$inferSelect): WagePayment {
+  return {
+    id: p.id,
+    amount: Number(p.amount),
+    paidOn: String(p.paidOn),
+    method: p.method === "cash" ? "cash" : "bank",
+    bankReference: p.bankReference,
+    note: p.note,
+    recordedByName: p.recordedByName,
+    createdAt: p.createdAt.toISOString(),
+  }
+}
+
+function toView(
+  r: typeof apprenticeWageRecords.$inferSelect,
+  payments: WagePayment[],
+  hoursConfirmed: boolean,
+  today: string,
+): WageView {
+  const grossPay = r.grossPay == null ? null : Number(r.grossPay)
+  const paidTotal = round2(payments.reduce((s, p) => s + p.amount, 0))
+  const balance = grossPay == null ? null : round2(grossPay - paidTotal)
+  const dueDate = String(r.dueDate)
+  return {
+    id: r.id,
+    barberId: r.barberId,
+    weekEnding: String(r.weekEnding),
+    paidMins: r.paidMins,
+    grossPay,
+    lines: r.lines as WageLine[],
+    issues: r.issues,
+    belowMinimum: r.belowMinimum,
+    dueDate,
+    calculatedAt: r.calculatedAt.toISOString(),
+    paidTotal,
+    balance,
+    payments,
+    hoursConfirmed,
+    status: wageStatus({ grossPay, paidTotal, balance, dueDate, today }),
+  }
+}
+
+async function loadViews(records: (typeof apprenticeWageRecords.$inferSelect)[]): Promise<WageView[]> {
+  if (!records.length) return []
+  const ids = records.map((r) => r.id)
+  const hoursIds = records.map((r) => r.hoursId)
+  const [payments, hours] = await Promise.all([
+    db
+      .select()
+      .from(apprenticeWagePayments)
+      .where(inArray(apprenticeWagePayments.wageRecordId, ids))
+      .orderBy(asc(apprenticeWagePayments.paidOn), asc(apprenticeWagePayments.createdAt)),
+    db
+      .select({ id: apprenticeWeeklyHours.id, status: apprenticeWeeklyHours.status })
+      .from(apprenticeWeeklyHours)
+      .where(inArray(apprenticeWeeklyHours.id, hoursIds)),
+  ])
+  const confirmed = new Set(hours.filter((h) => h.status === "confirmed").map((h) => h.id))
+  const today = londonToday()
+  return records.map((r) =>
+    toView(
+      r,
+      payments.filter((p) => p.wageRecordId === r.id).map(toPayment),
+      confirmed.has(r.hoursId),
+      today,
+    ),
+  )
+}
+
+export async function getWageView(barberId: number, weekEnding: string): Promise<WageView | null> {
+  const rows = await db
+    .select()
+    .from(apprenticeWageRecords)
+    .where(and(eq(apprenticeWageRecords.barberId, barberId), eq(apprenticeWageRecords.weekEnding, weekEnding)))
+  const [view] = await loadViews(rows)
+  return view ?? null
+}
+
+export async function getWageViewsForWeek(weekEnding: string): Promise<Map<number, WageView>> {
+  const rows = await db.select().from(apprenticeWageRecords).where(eq(apprenticeWageRecords.weekEnding, weekEnding))
+  const views = await loadViews(rows)
+  return new Map(views.map((v) => [v.barberId, v]))
+}
+
+export type OutstandingWage = WageView & { name: string; siteName: string; active: boolean }
+
+/** Every wage still owed (or unpriced), across all weeks — including leavers. */
+export async function getOutstandingWages(): Promise<OutstandingWage[]> {
+  const rows = await db
+    .select({ record: apprenticeWageRecords, name: barbers.name, siteName: sites.name, active: barbers.active })
+    .from(apprenticeWageRecords)
+    .innerJoin(barbers, eq(barbers.id, apprenticeWageRecords.barberId))
+    .leftJoin(sites, eq(sites.id, barbers.siteId))
+    .orderBy(desc(apprenticeWageRecords.weekEnding))
+  const views = await loadViews(rows.map((r) => r.record))
+  return views
+    .map((v, i) => ({ ...v, name: rows[i].name, siteName: rows[i].siteName ?? "No site", active: rows[i].active }))
+    .filter((v) => v.status !== "paid")
+}

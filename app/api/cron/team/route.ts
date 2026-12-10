@@ -19,6 +19,7 @@ import {
 } from "@/lib/access-types"
 import { isOutboundHold } from "@/lib/outbound-hold"
 import { isCommEnabled } from "@/lib/comms"
+import { runDailyHr } from "@/lib/hr-reminders"
 
 /** True when `now` (a Saturday) is the LAST Saturday of its month — i.e. adding
  *  a week lands in the next month. Cron can't express "last Saturday", so the
@@ -67,6 +68,26 @@ export async function GET(req: Request) {
   }
 
   const step = searchParams.get("step")
+
+  // --- Apprentice pay compliance: checks, reminders, escalations, rate alerts ---
+  // Two UTC schedules (08:00 + 09:00) cover 09:00 UK across BST/GMT; the job
+  // only runs when it is 09:00 in London, and is idempotent per day anyway.
+  if (step === "hr-daily") {
+    const londonHour = Number(
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hour12: false }).format(new Date()),
+    )
+    if (searchParams.get("force") !== "1" && londonHour !== 9) {
+      return NextResponse.json({ ok: true, step, skipped: `London hour is ${londonHour}` })
+    }
+    try {
+      const result = await runDailyHr()
+      return NextResponse.json({ ok: true, step, ...result })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      console.error("[cron/team] hr-daily failed", err)
+      return NextResponse.json({ ok: false, step, error: message }, { status: 500 })
+    }
+  }
 
   // --- Monthly "who's off next month" digest → managers + leadership -----
   // Scheduled every Saturday 18:00; only fires on the LAST Saturday of the

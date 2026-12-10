@@ -134,13 +134,18 @@ export async function setPayDates(formData: FormData): Promise<Result> {
   }
   if (start && !isRealDate(start))
     return { ok: false, error: "Enter a valid apprenticeship start date." }
+  const leaving = String(formData.get("leavingDate") ?? "").trim()
+  if (leaving && !isRealDate(leaving)) return { ok: false, error: "Enter a valid leaving date." }
+  if (leaving && start && leaving < start)
+    return { ok: false, error: "The leaving date can't be before the start date." }
 
   await db
     .update(barbers)
-    .set({ dateOfBirth: dob || null, apprenticeStartDate: start || null })
+    .set({ dateOfBirth: dob || null, apprenticeStartDate: start || null, leavingDate: leaving || null })
     .where(eq(barbers.id, barberId))
 
   revalidatePath("/admin/pay-rates")
+  revalidatePath("/team/hours")
   return { ok: true }
 }
 

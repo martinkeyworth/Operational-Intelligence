@@ -228,6 +228,18 @@ export function PayRateRow({ row, today }: { row: Row; today: string }) {
                   className="h-11 text-base"
                 />
               </div>
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Label htmlFor={`leave-${row.barberId}`} className="text-xs text-muted-foreground">
+                  Leaving date (if leaving)
+                </Label>
+                <Input
+                  id={`leave-${row.barberId}`}
+                  name="leavingDate"
+                  type="date"
+                  defaultValue={row.leavingDate ?? ""}
+                  className="h-11 text-base"
+                />
+              </div>
             </div>
             <Button
               type="submit"
