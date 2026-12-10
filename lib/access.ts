@@ -259,6 +259,17 @@ export async function requireOwner(): Promise<AccessUser> {
   return user
 }
 
+/** HR = the owners plus the HR lead (Luke). Sets pay rates and minimum wage. */
+export function canManagePay(user: AccessUser): boolean {
+  return user.isOwner || user.isHrLead
+}
+
+export async function requirePayAdmin(): Promise<AccessUser> {
+  const user = await requireUser()
+  if (!canManagePay(user)) redirect("/no-access")
+  return user
+}
+
 /** Parse the comma-separated lead_areas column into a clean string array. */
 export function parseLeadAreas(value: string | null | undefined): string[] {
   if (!value) return []

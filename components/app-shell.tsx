@@ -35,6 +35,7 @@ import {
   Target,
   Users,
   FileText,
+  Percent,
 } from "lucide-react"
 
 type ShellUser = {
@@ -109,6 +110,11 @@ export function AppShell({
         // instead, so only add it here for non-dashboard managers.
         ...(user.managesTeam && !user.canViewDashboard
           ? [{ href: "/learning/plans", label: "Team 1-2-1s", icon: ClipboardCheck }]
+          : []),
+        // Read-only view of their direct reports' % splits. Owners set splits
+        // on the full Profit Split page instead.
+        ...(user.managesTeam && !user.isOwner
+          ? [{ href: "/team/splits", label: "Team splits", icon: Percent }]
           : []),
       ],
     },

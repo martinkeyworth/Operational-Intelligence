@@ -12,6 +12,8 @@ import { MyLearning } from "@/components/learning/my-learning"
 import { RoleGuidePanel } from "@/components/team/role-guide-panel"
 import { buildPersonGuide } from "@/lib/role-guide"
 import { getMyLearningData } from "@/lib/learning"
+import { getMyPayTerms } from "@/lib/pay-rates"
+import { MyPayCard } from "@/components/my-pay-card"
 import { resolveBarberForUser, getBarberSelfView, ragForWeekTakings, RTB_TARGET } from "@/lib/team"
 import { fmtWeekLong, fmtGBP } from "@/lib/format"
 import { isCeoEmail } from "@/lib/access-types"
@@ -48,7 +50,10 @@ export default async function TeamHomePage({
 
   const submitted = self.submission.submitted
   // The barber's own development area (1-2-1 self-prep, plan, PBC history).
-  const myLearning = await getMyLearningData(self.barber.id)
+  const [myLearning, myPay] = await Promise.all([
+    getMyLearningData(self.barber.id),
+    getMyPayTerms(self.barber.id),
+  ])
 
   // Leadership (e.g. the CEO) hold a barber record purely so they can book
   // holiday/sickness — they don't submit weekly takings, and lib/submissions.ts
@@ -111,6 +116,8 @@ export default async function TeamHomePage({
         {/* Leadership don't submit takings, so their holiday/sickness self-service
             comes first — one tap from the pinned "My Holiday" tab, no scrolling. */}
         {!showTakings && selfServiceBlock}
+
+        {myPay && <MyPayCard pay={myPay} readOnly={isPreview} />}
 
         {/* 1. Weekly submission status — top of the page for actual barbers. */}
         {showTakings && (
