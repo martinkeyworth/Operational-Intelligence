@@ -146,6 +146,24 @@ export const barbers = pgTable("barbers", {
   startDate: date("start_date"),
   // Annual holiday entitlement in days (statutory default 28).
   holidayAllowance: integer("holiday_allowance").notNull().default(28),
+  // Minimum-wage screening inputs (age band + apprentice first-year rule).
+  // Owner-only to edit, on the Pay Rates screen.
+  dateOfBirth: date("date_of_birth"),
+  apprenticeStartDate: date("apprentice_start_date"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+// Hourly pay rates for employed staff, set by the owners (Martin & Cosmin).
+// Effective-dated and append-only: a change adds a new row from its start date
+// so past weeks keep the rate that applied at the time.
+export const barberPayRates = pgTable("barber_pay_rates", {
+  id: serial("id").primaryKey(),
+  barberId: integer("barber_id").notNull(),
+  hourlyRate: numeric("hourly_rate").notNull(),
+  effectiveFrom: date("effective_from").notNull(),
+  reason: text("reason"),
+  setByUserId: text("set_by_user_id").notNull(),
+  setByName: text("set_by_name").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 })
 
