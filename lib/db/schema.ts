@@ -912,3 +912,43 @@ export const commSettings = pgTable("comm_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   updatedByUserId: text("updated_by_user_id"),
 })
+
+// Apprentice rota. A repeating Sunday–Saturday pattern, effective-dated so a
+// permanent change starts from a date without rewriting past weeks. `days` is
+// 7 entries (0 = Sunday), each {start,end} "HH:MM" or null for a day off.
+export const apprenticeRotaPatterns = pgTable(
+  "apprentice_rota_patterns",
+  {
+    id: serial("id").primaryKey(),
+    barberId: integer("barber_id").notNull(),
+    effectiveFrom: date("effective_from").notNull(),
+    days: jsonb("days").$type<({ start: string; end: string } | null)[]>().notNull(),
+    note: text("note"),
+    shortNotice: boolean("short_notice").notNull().default(false),
+    setByUserId: text("set_by_user_id").notNull(),
+    setByName: text("set_by_name").notNull(),
+    acknowledgedAt: timestamp("acknowledged_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("apprentice_rota_patterns_barber_from").on(t.barberId, t.effectiveFrom)],
+)
+
+// A temporary change to one date of an apprentice's rota (different hours, or
+// a day off). Wins over the repeating pattern for that date only.
+export const apprenticeRotaChanges = pgTable(
+  "apprentice_rota_changes",
+  {
+    id: serial("id").primaryKey(),
+    barberId: integer("barber_id").notNull(),
+    date: date("date").notNull(),
+    startTime: text("start_time"),
+    endTime: text("end_time"),
+    reason: text("reason").notNull(),
+    shortNotice: boolean("short_notice").notNull().default(false),
+    setByUserId: text("set_by_user_id").notNull(),
+    setByName: text("set_by_name").notNull(),
+    acknowledgedAt: timestamp("acknowledged_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("apprentice_rota_changes_barber_date").on(t.barberId, t.date)],
+)

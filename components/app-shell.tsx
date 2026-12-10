@@ -36,6 +36,7 @@ import {
   Users,
   FileText,
   Percent,
+  CalendarClock,
 } from "lucide-react"
 
 type ShellUser = {
@@ -48,6 +49,7 @@ type ShellUser = {
   isBarber?: boolean
   hasBarberRecord?: boolean
   managesTeam?: boolean
+  isHrLead?: boolean
   managedSiteIds?: number[]
 }
 
@@ -115,6 +117,11 @@ export function AppShell({
         // on the full Profit Split page instead.
         ...(user.managesTeam && !user.isOwner
           ? [{ href: "/team/splits", label: "Team splits", icon: Percent }]
+          : []),
+        // Apprentice rotas: managers edit their own apprentices', HR edit all.
+        // Apprentices reach their own rota from the card in their Team Area.
+        ...(user.managesTeam || user.isOwner || user.isHrLead
+          ? [{ href: "/team/rota", label: "Apprentice rota", icon: CalendarClock }]
           : []),
       ],
     },
