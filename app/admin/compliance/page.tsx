@@ -131,7 +131,11 @@ export default async function CompliancePage({
               </table>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No apprentices were employed this week.</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              No apprentices were employed this week. Apprentices appear here once they are marked
+              as Apprentice on their Team Area profile. Each apprentice&apos;s name opens their issues
+              and full audit trail.
+            </p>
           )}
         </Card>
 

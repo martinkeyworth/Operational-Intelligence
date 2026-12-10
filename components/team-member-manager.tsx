@@ -143,6 +143,7 @@ export function TeamMemberManager({
           <div className="flex-1">
             <Label htmlFor="link" className="text-xs">Linked login (so they see their own data)</Label>
             <select
+              key={`${self.barber.id}-${detail.userId ?? ""}`}
               id="link"
               name="userId"
               defaultValue={detail.userId ?? ""}
@@ -169,6 +170,7 @@ export function TeamMemberManager({
           <div className="flex-1">
             <Label htmlFor="mgr" className="text-xs">1-2-1 manager</Label>
             <select
+              key={`${self.barber.id}-${detail.managerUserId ?? ""}`}
               id="mgr"
               name="managerUserId"
               defaultValue={detail.managerUserId ?? ""}
@@ -187,7 +189,11 @@ export function TeamMemberManager({
           </Button>
         </form>
 
-        <form action={(fd) => run(() => updateBarberProfile(fd))} className="space-y-3">
+        <form
+          key={`${self.barber.id}-${self.barber.role}-${self.barber.isApprentice}`}
+          action={(fd) => run(() => updateBarberProfile(fd))}
+          className="space-y-3"
+        >
           <input type="hidden" name="barberId" value={self.barber.id} />
           <div>
             <Label htmlFor="role" className="text-xs">Role / title</Label>
@@ -247,8 +253,11 @@ export function TeamMemberManager({
           </div>
           <label className="flex items-center gap-2 text-sm text-foreground">
             <Checkbox name="isApprentice" defaultChecked={self.barber.isApprentice} />
-            Apprentice (tracked against 3-month cutting &amp; revenue gate)
+            Apprentice (rota, hours, wages and HR compliance)
           </label>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Choosing the &quot;Apprentice&quot; title ticks this automatically when you save.
+          </p>
           <Button type="submit" size="sm" disabled={pending}>
             Save profile
           </Button>
