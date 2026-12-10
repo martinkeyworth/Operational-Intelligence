@@ -58,7 +58,10 @@ const BARBER_ROLES = [
 export async function updateBarberProfile(formData: FormData) {
   await requireTeamAdmin()
   const barberId = Number(formData.get("barberId"))
-  const isApprentice = formData.get("isApprentice") === "on"
+  const roleTitle = String(formData.get("role") ?? "").trim()
+  // The "Apprentice" title and the apprentice flag must never disagree: every
+  // apprentice HR page (rota, hours, wages, compliance) filters on the flag.
+  const isApprentice = formData.get("isApprentice") === "on" || roleTitle === "Apprentice"
   const startDate = String(formData.get("startDate") ?? "").trim() || null
   const holidayAllowance = Number(formData.get("holidayAllowance")) || 28
   const roleRaw = String(formData.get("role") ?? "").trim()
