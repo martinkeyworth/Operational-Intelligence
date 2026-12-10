@@ -153,6 +153,13 @@ export const barbers = pgTable("barbers", {
   // Last day of employment. Days after it count as "not employed" in weekly
   // hours, and any unpaid wages stay owed after they leave.
   leavingDate: date("leaving_date"),
+  // Personal contact details the employee keeps up to date themselves in the
+  // Team Area. HR is emailed whenever they change.
+  phone: text("phone"),
+  homeAddress: text("home_address"),
+  emergencyContactName: text("emergency_contact_name"),
+  emergencyContactPhone: text("emergency_contact_phone"),
+  detailsUpdatedAt: timestamp("details_updated_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 })
 
@@ -1025,5 +1032,70 @@ export const apprenticeWagePayments = pgTable("apprentice_wage_payments", {
   note: text("note"),
   recordedByUserId: text("recorded_by_user_id").notNull(),
   recordedByName: text("recorded_by_name").notNull(),
+  // Stage 06 cash: which safe wallet it came from, who handed it over, and the
+  // apprentice confirming (or disputing) receipt. Receipt number is issued on
+  // every cash payment.
+  safeWalletRef: text("safe_wallet_ref"),
+  handedOverByName: text("handed_over_by_name"),
+  receiptNumber: text("receipt_number"),
+  receivedAt: timestamp("received_at"),
+  disputedAt: timestamp("disputed_at"),
+  disputeReason: text("dispute_reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+// Stage 07: weekly declarations. The manager and the apprentice each answer
+// the same questions about the week; neither sees the other's answers until
+// both have submitted. Due Sunday 23:59 (UK) after the week ends.
+export const apprenticeDeclarations = pgTable(
+  "apprentice_declarations",
+  {
+    id: serial("id").primaryKey(),
+    barberId: integer("barber_id").notNull(),
+    weekEnding: date("week_ending").notNull(),
+    role: text("role").notNull(), // manager | apprentice
+    answers: jsonb("answers").$type<Record<string, string>>().notNull(),
+    submittedByUserId: text("submitted_by_user_id").notNull(),
+    submittedByName: text("submitted_by_name").notNull(),
+    late: boolean("late").notNull().default(false),
+    submittedAt: timestamp("submitted_at").notNull().defaultNow(),
+  },
+  (t) => [unique("apprentice_declarations_barber_week_role").on(t.barberId, t.weekEnding, t.role)],
+)
+
+// Stages 08/09: compliance issues raised by the automated checks (or by hand
+// by HR). `dedupeKey` stops the daily check raising the same issue twice.
+// Every issue needs a human review before it's closed.
+export const hrComplianceIssues = pgTable("hr_compliance_issues", {
+  id: serial("id").primaryKey(),
+  dedupeKey: text("dedupe_key").notNull().unique(),
+  barberId: integer("barber_id").notNull(),
+  weekEnding: date("week_ending"),
+  kind: text("kind").notNull(),
+  severity: text("severity").notNull().default("medium"), // high | medium | low
+  title: text("title").notNull(),
+  detail: text("detail"),
+  dueDate: date("due_date"),
+  status: text("status").notNull().default("open"), // open | resolved | dismissed
+  resolutionNote: text("resolution_note"),
+  resolvedByName: text("resolved_by_name"),
+  resolvedAt: timestamp("resolved_at"),
+  escalatedAt: timestamp("escalated_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+})
+
+// Stage 11: append-only change history for every pay/HR record. Nothing in
+// the app updates or deletes rows here (kept six years for HMRC/NMW).
+export const hrAuditLog = pgTable("hr_audit_log", {
+  id: serial("id").primaryKey(),
+  barberId: integer("barber_id"),
+  entity: text("entity").notNull(),
+  entityId: text("entity_id"),
+  action: text("action").notNull(),
+  summary: text("summary").notNull(),
+  detail: jsonb("detail").$type<Record<string, unknown>>(),
+  actorUserId: text("actor_user_id"),
+  actorName: text("actor_name").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 })
