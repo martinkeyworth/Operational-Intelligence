@@ -10,6 +10,8 @@
     { "path": "/api/cron/weekly?step=escalate", "schedule": "5 7 * * *" },
     { "path": "/api/cron/weekly?step=raid-ai-analysis", "schedule": "0 8 * * 1" },
     { "path": "/api/cron/team", "schedule": "0 6 * * *" },
-    { "path": "/api/cron/team?step=holiday-lookahead", "schedule": "0 18 * * 6" }
+    { "path": "/api/cron/team?step=holiday-lookahead", "schedule": "0 18 * * 6" },
+    { "path": "/api/cron/team?step=hr-daily", "schedule": "0 8 * * *" },
+    { "path": "/api/cron/team?step=hr-daily", "schedule": "0 9 * * *" }
   ]
 }
