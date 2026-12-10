@@ -93,6 +93,25 @@ export function WagePaymentForm({ wage, today }: { wage: WageView; today: string
               </div>
             )}
           </div>
+          {method === "cash" && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`wallet-${id}`} className="text-xs text-muted-foreground">
+                  Safe wallet it came from
+                </Label>
+                <Input id={`wallet-${id}`} name="safeWalletRef" required maxLength={60} placeholder="e.g. Cavendish wallet 2" className="h-11 text-base" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`handed-${id}`} className="text-xs text-muted-foreground">
+                  Handed over by
+                </Label>
+                <Input id={`handed-${id}`} name="handedOverByName" required maxLength={80} className="h-11 text-base" />
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                A receipt number is created and emailed to the apprentice, who confirms in the app that they received it.
+              </p>
+            </div>
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`note-${id}`} className="text-xs text-muted-foreground">
               Note (optional)

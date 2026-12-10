@@ -15,6 +15,12 @@ import { getMyLearningData } from "@/lib/learning"
 import { getMyPayTerms } from "@/lib/pay-rates"
 import { MyPayCard } from "@/components/my-pay-card"
 import { getPendingRotaCount } from "@/lib/rota"
+import { getApprenticeTasks } from "@/lib/hr-tasks"
+import { HrTasksCard } from "@/components/hr-tasks-card"
+import { MyDetailsCard } from "@/components/my-details-card"
+import { db } from "@/lib/db"
+import { barbers } from "@/lib/db/schema"
+import { eq } from "drizzle-orm"
 import { resolveBarberForUser, getBarberSelfView, ragForWeekTakings, RTB_TARGET } from "@/lib/team"
 import { fmtWeekLong, fmtGBP } from "@/lib/format"
 import { isCeoEmail } from "@/lib/access-types"
@@ -51,10 +57,20 @@ export default async function TeamHomePage({
 
   const submitted = self.submission.submitted
   // The barber's own development area (1-2-1 self-prep, plan, PBC history).
-  const [myLearning, myPay, rotaPending] = await Promise.all([
+  const [myLearning, myPay, rotaPending, hrTasks, [myDetails]] = await Promise.all([
     getMyLearningData(self.barber.id),
     getMyPayTerms(self.barber.id),
     self.barber.isApprentice ? getPendingRotaCount(self.barber.id) : Promise.resolve(null),
+    self.barber.isApprentice ? getApprenticeTasks(self.barber.id) : Promise.resolve([]),
+    db
+      .select({
+        phone: barbers.phone,
+        homeAddress: barbers.homeAddress,
+        emergencyContactName: barbers.emergencyContactName,
+        emergencyContactPhone: barbers.emergencyContactPhone,
+      })
+      .from(barbers)
+      .where(eq(barbers.id, self.barber.id)),
   ])
 
   // Leadership (e.g. the CEO) hold a barber record purely so they can book
@@ -119,6 +135,8 @@ export default async function TeamHomePage({
             comes first — one tap from the pinned "My Holiday" tab, no scrolling. */}
         {!showTakings && selfServiceBlock}
 
+        {!isPreview && <HrTasksCard tasks={hrTasks} />}
+
         {myPay && <MyPayCard pay={myPay} readOnly={isPreview} />}
 
         {rotaPending !== null && (
@@ -162,6 +180,27 @@ export default async function TeamHomePage({
             </span>
           </Link>
         )}
+
+        {rotaPending !== null && !isPreview && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Link
+              href="/team/declarations"
+              className="flex min-h-11 flex-col justify-center gap-0.5 rounded-lg border border-border bg-card px-4 py-3"
+            >
+              <span className="text-sm font-semibold text-foreground">Weekly declaration</span>
+              <span className="text-xs text-muted-foreground">Due 23:59 every Sunday</span>
+            </Link>
+            <Link
+              href="/team/pay"
+              className="flex min-h-11 flex-col justify-center gap-0.5 rounded-lg border border-border bg-card px-4 py-3"
+            >
+              <span className="text-sm font-semibold text-foreground">Payments &amp; receipts</span>
+              <span className="text-xs text-muted-foreground">Confirm cash you&apos;ve been given</span>
+            </Link>
+          </div>
+        )}
+
+        {myDetails && <MyDetailsCard details={myDetails} readOnly={isPreview} />}
 
         {/* 1. Weekly submission status — top of the page for actual barbers. */}
         {showTakings && (
