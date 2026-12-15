@@ -195,6 +195,21 @@ export const minimumWageRates = pgTable("minimum_wage_rates", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 })
 
+// External staff tools shown on the front screen (/start). min_level is
+// "team" | "manager" | "admin"; edited in Admin → Staff links.
+export const staffLinks = pgTable("staff_links", {
+  id: serial("id").primaryKey(),
+  label: text("label").notNull(),
+  url: text("url").notNull(),
+  description: text("description"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  enabled: boolean("enabled").notNull().default(true),
+  minLevel: text("min_level").notNull().default("team"),
+  updatedByName: text("updated_by_name"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+})
+
 // Weekly barber takings (Saturday-to-Saturday). The core operating data.
 export const weeklyTakings = pgTable(
   "weekly_takings",

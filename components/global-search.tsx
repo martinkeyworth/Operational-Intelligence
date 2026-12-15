@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Search } from "lucide-react"
+import { ExternalLink, Search } from "lucide-react"
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import type { SearchResult } from "@/lib/search"
@@ -56,6 +56,10 @@ export function GlobalSearch({ className }: { className?: string }) {
     setOpen(false)
     setQuery("")
     setResults([])
+    if (r.external) {
+      window.open(r.href, "_blank", "noopener,noreferrer")
+      return
+    }
     router.push(r.href)
   }
 
@@ -139,9 +143,10 @@ export function GlobalSearch({ className }: { className?: string }) {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{r.title}</span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {r.subtitle} · {r.href.split("?")[0]}
+                      {r.external ? r.subtitle : `${r.subtitle} · ${r.href.split("?")[0]}`}
                     </span>
                   </span>
+                  {r.external && <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="External link" />}
                 </li>
               ))
             )}

@@ -5,6 +5,8 @@ import { AppShell } from "@/components/app-shell"
 import { buildNavSections, canSeeHolidayApprovals } from "@/lib/nav"
 import { getMyWork } from "@/lib/my-work"
 import { getPendingHolidayApprovals } from "@/lib/team"
+import { getStaffLinksForUser } from "@/lib/staff-links"
+import { StaffTools } from "@/components/staff-tools"
 
 export const metadata = {
   title: "Home · LTZ",
@@ -23,11 +25,12 @@ export default async function StartPage() {
   const sections = buildNavSections(user)
 
   const isTeamAdmin = Boolean(user.isCompany && user.canViewDashboard)
-  const [work, pendingHoliday] = await Promise.all([
+  const [work, pendingHoliday, staffLinks] = await Promise.all([
     getMyWork(user).catch(() => null),
     canSeeHolidayApprovals(user)
       ? getPendingHolidayApprovals(user.id, isTeamAdmin).catch(() => [])
       : Promise.resolve([]),
+    getStaffLinksForUser(user),
   ])
 
   const assignedCount = work?.assigned.length ?? 0
@@ -111,6 +114,8 @@ export default async function StartPage() {
             )
           })}
         </ul>
+
+        <StaffTools links={staffLinks} />
       </div>
     </AppShell>
   )
