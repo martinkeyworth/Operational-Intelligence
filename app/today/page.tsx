@@ -1,9 +1,9 @@
 import Link from "next/link"
-import { ChevronRight, CheckCircle2, LayoutDashboard } from "lucide-react"
+import { ChevronRight, CheckCircle2 } from "lucide-react"
 import { requireUser } from "@/lib/access"
 import { getTodayForBarber } from "@/lib/today"
 import { TodayInputCard } from "@/components/today/today-input-card"
-import { SignOutButton } from "@/components/sign-out-button"
+import { AppShell } from "@/components/app-shell"
 import { fmtDate } from "@/lib/format"
 
 export const metadata = {
@@ -31,7 +31,8 @@ export default async function TodayPage({
   const done = data.items.filter((i) => i.rag === "green")
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-5 px-4 py-6">
+    <AppShell user={user}>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-6">
       <header className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-balance">
@@ -42,16 +43,6 @@ export default async function TodayPage({
               ? "You're all caught up."
               : `${data.outstandingCount} thing${data.outstandingCount === 1 ? "" : "s"} need your attention.`}
           </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/start"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-sm hover:bg-muted"
-          >
-            <LayoutDashboard className="h-4 w-4" />
-            <span className="sr-only sm:not-sr-only">Switch view</span>
-          </Link>
-          <SignOutButton />
         </div>
       </header>
 
@@ -140,6 +131,7 @@ export default async function TodayPage({
           </ul>
         )}
       </section>
-    </main>
+    </div>
+    </AppShell>
   )
 }

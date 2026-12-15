@@ -2,6 +2,7 @@ import { notFound } from "next/navigation"
 import Link from "next/link"
 import { requireDashboard, canInputArea } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
+import { areaDisplayLabel } from "@/lib/nav"
 import { PageHeader, StatCard } from "@/components/ui-bits"
 import { ActionsTable } from "@/components/actions-table"
 import { AreaLog } from "@/components/area-log"
@@ -82,7 +83,7 @@ export default async function FunctionAreaPage({
     <AppShell user={user}>
       <PageHeader
         meta={`Functional Area · ${area.ownerRole}`}
-        title={area.label}
+        title={areaDisplayLabel(area.key, area.label)}
         subtitle={area.description}
       >
         <RagBadge rag={rag} className="px-3 py-1 text-sm" />

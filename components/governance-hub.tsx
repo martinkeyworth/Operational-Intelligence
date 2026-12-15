@@ -21,7 +21,7 @@ import type {
 // reference material tucked behind "Advanced" so the surface isn't overwhelming.
 const TABS = [
   { value: "actions", label: "Actions & Risks", icon: ListChecks },
-  { value: "advanced", label: "Advanced", icon: Layers },
+  { value: "advanced", label: "Decisions, roles & cadence", icon: Layers },
 ] as const
 
 // Sub-sections inside Advanced (the old peer tabs).

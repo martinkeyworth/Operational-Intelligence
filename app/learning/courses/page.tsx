@@ -17,7 +17,7 @@ export default async function CoursesPage() {
     return (
       <AppShell user={user}>
         <PageHeader
-          meta="L&D – Training"
+          meta="Training"
           title="Course catalogue"
           subtitle="Courses and qualifications across the group"
         />
@@ -43,7 +43,7 @@ export default async function CoursesPage() {
   return (
     <AppShell user={user}>
       <PageHeader
-        meta="L&D – Training"
+        meta="Training"
         title="Course catalogue"
         subtitle="Manage courses, role prerequisites and gates"
       />

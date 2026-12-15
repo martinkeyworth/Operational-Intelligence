@@ -25,7 +25,7 @@ export function AdminTabs({ isOwner, canManagePay }: { isOwner: boolean; canMana
   const tabs: Tab[] = [
     { href: "/admin/people", label: "People & Access", icon: Users },
     { href: "/admin/barbers", label: "Barbers", icon: Scissors },
-    { href: "/admin/team", label: "Team Area", icon: UserCog },
+    { href: "/admin/team", label: "Team roster", icon: UserCog },
     ...(canManagePay
       ? [
           { href: "/admin/pay-rates", label: "Hourly Pay", icon: PoundSterling },

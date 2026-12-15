@@ -29,7 +29,7 @@ export default async function LearningPlansPage() {
   return (
     <AppShell user={user}>
       <PageHeader
-        meta="L&D – Training"
+        meta="Training"
         title="Learning plans"
         subtitle="Development plans, monthly 1-2-1 status and PBC scores"
       />

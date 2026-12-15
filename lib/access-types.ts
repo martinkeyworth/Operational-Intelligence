@@ -19,6 +19,8 @@ export type AccessUser = {
   // Site ids a non-dashboard user manages (own workplace + named manager).
   // Only populated for non-dashboard users; dashboard users manage all sites.
   managedSiteIds?: number[]
+  // Navigation-only: sites this non-dashboard user is named as manager of.
+  siteManagerSiteIds?: number[]
   // Whether this user has a linked barber record. Drives access to the personal
   // Team Area (holiday / sickness / 1-2-1 / 360 self-service), independent of
   // the `isBarber` capability flag — leadership (e.g. the CEO) can be linked for

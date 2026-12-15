@@ -147,12 +147,6 @@ export function MyWorkView({
           >
             View action register
           </Link>
-          <Link
-            href="/data-entry"
-            className="inline-flex h-10 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-          >
-            Weekly takings
-          </Link>
         </div>
       </div>
     )
@@ -163,10 +157,10 @@ export function MyWorkView({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-xl font-semibold text-foreground">
-            Your work, {firstName}
+            My actions
           </h1>
           <p className="text-sm text-muted-foreground">
-            {work.totalCount} {work.totalCount === 1 ? "item" : "items"} to do
+            {firstName}, {work.totalCount} {work.totalCount === 1 ? "action is" : "actions are"} assigned to you or awaiting your review
             {work.weekLabel ? ` · week ending ${work.weekLabel}` : ""}
           </p>
         </div>
@@ -175,7 +169,7 @@ export function MyWorkView({
             href="/"
             className="inline-flex h-9 items-center gap-1 rounded-md border border-border px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
-            Full leadership view
+            Group overview
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         )}

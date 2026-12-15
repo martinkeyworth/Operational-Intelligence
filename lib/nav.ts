@@ -1,0 +1,303 @@
+// Client-safe navigation model. The front screen (/start) tiles and the
+// AppShell navigation are both built from this one file so they always show
+// the same destinations for the same person. Visibility uses the existing
+// access flags only — page-level guards remain the real authorisation.
+
+import {
+  ClipboardList,
+  Inbox,
+  CalendarCheck,
+  ClipboardCheck,
+  Clock,
+  CalendarClock,
+  Percent,
+  UserRound,
+  Plane,
+  CalendarDays,
+  MessagesSquare,
+  Store,
+  ClipboardEdit,
+  Crown,
+  LayoutDashboard,
+  Target,
+  Map,
+  FileText,
+  LifeBuoy,
+  CalendarRange,
+  LayoutGrid,
+  Users,
+  UserPlus,
+  UserSearch,
+  Megaphone,
+  GraduationCap,
+  Armchair,
+  Banknote,
+  Building2,
+  Compass,
+  ShieldAlert,
+  Settings,
+  type LucideIcon,
+} from "lucide-react"
+
+export type NavUser = {
+  isCompany?: boolean
+  isOwner?: boolean
+  canViewDashboard?: boolean
+  isBarber?: boolean
+  hasBarberRecord?: boolean
+  managesTeam?: boolean
+  isHrLead?: boolean
+  managedSiteIds?: number[]
+  siteManagerSiteIds?: number[]
+}
+
+export type NavItem = {
+  href: string
+  label: string
+  icon: LucideIcon
+  // Optional sub-heading (e.g. the leader who owns a functional area).
+  group?: string
+}
+
+export type NavSection = {
+  id: string
+  title: string
+  // Shorter label for the mobile tab strip.
+  shortTitle?: string
+  icon: LucideIcon
+  // Where the section (and its front-screen tile) lands.
+  href: string
+  description: string
+  items: NavItem[]
+}
+
+// Functional areas grouped under the leader who owns them. Display-only: the
+// area keys, aliases and scoring in lib/function-areas.ts are unchanged.
+export const AREA_LEADER_GROUPS: { leader: string; areas: string[] }[] = [
+  { leader: "Luke · CPO (People)", areas: ["HR"] },
+  { leader: "Ravi · CTO (Training)", areas: ["Training"] },
+  {
+    leader: "Mario · Brand & Operations",
+    areas: ["Capacity", "RTB", "Subletting", "Marketing"],
+  },
+  { leader: "Martin · CEO (Strategy)", areas: ["Strategy"] },
+]
+
+const AREA_DISPLAY_LABELS: Record<string, string> = {
+  RTB: "Revenue to Business (RTB)",
+  Training: "Training",
+  Strategy: "Expansion — actions & risks",
+}
+
+/** User-facing label for a functional area (nav, hub cards, area page title). */
+export function areaDisplayLabel(key: string, fallback: string): string {
+  return AREA_DISPLAY_LABELS[key] ?? fallback
+}
+
+export function isAdminUser(user: NavUser): boolean {
+  return Boolean(user.isCompany && user.canViewDashboard)
+}
+
+/** A non-dashboard user who is named as a site's manager or has direct
+ *  reports. Plain barbers are excluded even though they can open their own
+ *  workplace's site page. */
+export function isSiteManagerUser(user: NavUser): boolean {
+  if (user.canViewDashboard) return false
+  return Boolean(
+    (user.siteManagerSiteIds?.length ?? 0) > 0 ||
+      (user.managesTeam && (user.managedSiteIds?.length ?? 0) > 0),
+  )
+}
+
+/** Where the weekly site check lives for this user, or null if not theirs. */
+export function weeklySiteCheckHref(user: NavUser): string | null {
+  if (user.canViewDashboard) return "/data-entry"
+  if (!isSiteManagerUser(user)) return null
+  const siteId = user.siteManagerSiteIds?.[0] ?? user.managedSiteIds?.[0]
+  return siteId ? `/my-site/${siteId}` : null
+}
+
+export function canSeeHolidayApprovals(user: NavUser): boolean {
+  return Boolean(
+    user.canViewDashboard || user.managesTeam || isSiteManagerUser(user),
+  )
+}
+
+export function buildNavSections(user: NavUser): NavSection[] {
+  const sections: NavSection[] = []
+  const dashboard = Boolean(user.canViewDashboard)
+  const siteCheckHref = weeklySiteCheckHref(user)
+
+  if (user.isBarber) {
+    sections.push({
+      id: "today",
+      title: "Enter today's data",
+      shortTitle: "Today's data",
+      icon: ClipboardList,
+      href: "/today",
+      description: "Log today's cuts, no-shows, tips and retail.",
+      items: [{ href: "/today", label: "Enter today's data", icon: ClipboardList }],
+    })
+  }
+
+  const actionItems: NavItem[] = [
+    { href: "/my-work", label: "My actions", icon: Inbox },
+  ]
+  if (canSeeHolidayApprovals(user)) {
+    actionItems.push({ href: "/approvals", label: "Holiday approvals", icon: CalendarCheck })
+  }
+  if (user.managesTeam && !dashboard) {
+    actionItems.push({ href: "/learning/plans", label: "Team 1-2-1s", icon: ClipboardCheck })
+  }
+  if (user.managesTeam || user.isOwner || user.isHrLead) {
+    actionItems.push(
+      { href: "/team/hours", label: "Apprentice hours", icon: Clock },
+      { href: "/team/rota", label: "Apprentice rota", icon: CalendarClock },
+    )
+  }
+  if (user.managesTeam && !user.isOwner) {
+    actionItems.push({ href: "/team/splits", label: "Team splits", icon: Percent })
+  }
+  sections.push({
+    id: "actions",
+    title: "My actions",
+    icon: Inbox,
+    href: "/my-work",
+    description: "Actions assigned to you and anything awaiting your review.",
+    items: actionItems,
+  })
+
+  if (user.isBarber || user.hasBarberRecord) {
+    sections.push({
+      id: "development",
+      title: "My development",
+      shortTitle: "Development",
+      icon: UserRound,
+      href: "/team",
+      description: "CPD and training, 360, 1-2-1s, your learning plan, holiday and sickness.",
+      items: [
+        { href: "/team", label: "Overview", icon: UserRound },
+        { href: "/team#holiday", label: "Holiday & sickness", icon: Plane },
+        { href: "/team#one-to-one", label: "1-2-1s", icon: CalendarDays },
+        { href: "/team#three-sixty", label: "360 feedback", icon: MessagesSquare },
+      ],
+    })
+  }
+
+  if (dashboard) {
+    sections.push({
+      id: "leadership",
+      title: "Leadership",
+      icon: Crown,
+      href: "/",
+      description: "Group overview, the 2030 plan, roadmap and continuity reporting.",
+      items: [
+        { href: "/", label: "Group overview", icon: LayoutDashboard, group: "Overview" },
+        { href: "/plan", label: "2030 Plan", icon: Target, group: "Overview" },
+        { href: "/roadmap", label: "Growth Roadmap", icon: Map, group: "Overview" },
+        { href: "/reports", label: "All reports", icon: FileText, group: "Continuity & reporting" },
+        { href: "/continuity", label: "Continuity Briefing", icon: LifeBuoy, group: "Continuity & reporting" },
+        { href: "/reports/submissions", label: "Submissions", icon: ClipboardCheck, group: "Continuity & reporting" },
+        { href: "/reports/monthly", label: "Monthly Roll-Up", icon: CalendarRange, group: "Continuity & reporting" },
+      ],
+    })
+    sections.push({
+      id: "sites",
+      title: "Sites",
+      icon: Store,
+      href: "/sites",
+      description: "Every site's performance and the weekly site check.",
+      items: [
+        { href: "/sites", label: "All sites", icon: Store },
+        { href: "/data-entry", label: "Weekly site check", icon: ClipboardEdit },
+      ],
+    })
+  } else if (siteCheckHref) {
+    sections.push({
+      id: "sites",
+      title: "Weekly site check",
+      shortTitle: "Site check",
+      icon: ClipboardEdit,
+      href: siteCheckHref,
+      description: "Check and confirm your site's figures for the week.",
+      items: [{ href: siteCheckHref, label: "Weekly site check", icon: ClipboardEdit }],
+    })
+  }
+
+  if (dashboard) {
+    const luke = AREA_LEADER_GROUPS[0].leader
+    const ravi = AREA_LEADER_GROUPS[1].leader
+    const mario = AREA_LEADER_GROUPS[2].leader
+    const martin = AREA_LEADER_GROUPS[3].leader
+    sections.push({
+      id: "functions",
+      title: "Functional areas",
+      shortTitle: "Areas",
+      icon: LayoutGrid,
+      href: "/functions",
+      description: "Each business function, grouped under the leader who owns it.",
+      items: [
+        { href: "/functions", label: "All areas", icon: LayoutGrid },
+        { href: "/functions/HR", label: "People & HR", icon: Users, group: luke },
+        { href: "/reports/workforce", label: "Workforce Plan", icon: UserPlus, group: luke },
+        { href: "/recruitment", label: "Recruitment Funnel", icon: UserSearch, group: luke },
+        { href: "/jobs", label: "Jobs Board", icon: Megaphone, group: luke },
+        { href: "/openings", label: "Open Roles", icon: Megaphone, group: luke },
+        { href: "/functions/Training", label: "Training", icon: GraduationCap, group: ravi },
+        { href: "/learning/plans", label: "Learning Plans", icon: ClipboardCheck, group: ravi },
+        { href: "/learning/courses", label: "Course Catalogue", icon: FileText, group: ravi },
+        { href: "/training-funnel", label: "Training Funnel", icon: CalendarRange, group: ravi },
+        { href: "/functions/Capacity", label: "Capacity", icon: Armchair, group: mario },
+        { href: "/functions/RTB", label: "Revenue to Business (RTB)", icon: Banknote, group: mario },
+        { href: "/functions/Subletting", label: "Subletting", icon: Building2, group: mario },
+        { href: "/functions/Marketing", label: "Marketing", icon: Megaphone, group: mario },
+        { href: "/functions/Strategy", label: "Expansion — actions & risks", icon: Compass, group: martin },
+      ],
+    })
+    sections.push({
+      id: "governance",
+      title: "Governance",
+      icon: ShieldAlert,
+      href: "/governance",
+      description: "Actions & risks, decisions, roles and the review cadence.",
+      items: [{ href: "/governance", label: "Governance", icon: ShieldAlert }],
+    })
+  }
+
+  if (isAdminUser(user)) {
+    sections.push({
+      id: "admin",
+      title: "Admin",
+      icon: Settings,
+      href: "/admin",
+      description: "People & access, team roster, pay and settings.",
+      items: [{ href: "/admin", label: "Admin", icon: Settings }],
+    })
+  }
+
+  return sections
+}
+
+/** Path part of an href (drops any #hash). */
+function hrefPath(href: string): string {
+  return href.split("#")[0] || "/"
+}
+
+/** The single nav href that best matches the current path (longest prefix on a
+ *  segment boundary), so only one item is ever highlighted. */
+export function findActiveHref(sections: NavSection[], pathname: string): string | null {
+  let best: string | null = null
+  let bestLen = -1
+  for (const section of sections) {
+    for (const item of section.items) {
+      const p = hrefPath(item.href)
+      const matches =
+        p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(`${p}/`)
+      if (matches && p.length > bestLen) {
+        best = item.href
+        bestLen = p.length
+      }
+    }
+  }
+  return best
+}
