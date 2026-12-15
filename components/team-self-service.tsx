@@ -336,7 +336,7 @@ function SicknessCard({ self, readOnly }: { self: SelfView; readOnly: boolean })
   const [done, setDone] = useState(false)
 
   return (
-    <Card className="p-5">
+    <Card id="sickness" className="scroll-mt-24 p-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Thermometer className="h-4 w-4 text-muted-foreground" />
@@ -400,7 +400,7 @@ function SicknessCard({ self, readOnly }: { self: SelfView; readOnly: boolean })
 function OneToOneCard({ self }: { self: SelfView }) {
   const next = self.nextOneToOne
   return (
-    <Card className="p-5">
+    <Card id="one-to-one" className="scroll-mt-24 p-5">
       <div className="flex items-center gap-2">
         <CalendarDays className="h-4 w-4 text-muted-foreground" />
         <h3 className="text-sm font-semibold text-foreground">Monthly 1-2-1</h3>

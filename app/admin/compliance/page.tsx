@@ -86,7 +86,7 @@ export default async function CompliancePage({
           </div>
 
           {week.rows.length ? (
-            <div className="-mx-5 overflow-x-auto px-5">
+            <div className="-mx-5 table-scroll px-5">
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-xs text-muted-foreground">

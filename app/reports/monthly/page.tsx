@@ -67,7 +67,7 @@ export default async function MonthlyReportPage() {
                 <CalendarRange className="h-4 w-4 text-muted-foreground" />
                 Turnover by month vs plan
               </h2>
-              <div className="overflow-x-auto rounded-lg border border-border">
+              <div className="table-scroll rounded-lg border border-border">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted-foreground">

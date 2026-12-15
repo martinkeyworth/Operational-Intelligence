@@ -91,7 +91,7 @@ export function BarberAdminRow({
                 aria-label={`Site for ${barber.name}`}
                 className="h-9 w-full max-w-[13rem] text-sm"
               >
-                <SelectValue placeholder="Select a site" />
+                <SelectValue placeholder="Select a site">{targetName || "Select a site"}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {sites.map((s) => (

@@ -302,7 +302,7 @@ export default async function SiteDetailPage({
                   Per-barber takings for week ending {fmtWeekLong(week)}
                 </p>
               </div>
-              <div className="overflow-x-auto">
+              <div className="table-scroll">
                 <Table>
                   <TableHeader>
                     <TableRow>

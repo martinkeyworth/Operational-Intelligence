@@ -207,7 +207,7 @@ export function PipelineTable({ pipeline }: { pipeline: PlannedOpeningPlan[] }) 
           the size of the unit rented — tap Edit to adjust any opening.
         </p>
       </div>
-      <div className="overflow-x-auto">
+      <div className="table-scroll">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">

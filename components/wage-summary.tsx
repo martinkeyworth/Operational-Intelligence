@@ -68,7 +68,7 @@ export function WageSummary({ wage, showLines = true }: { wage: WageView; showLi
       )}
 
       {showLines && wage.lines.length > 0 && (
-        <div className="overflow-x-auto">
+        <div className="table-scroll">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Wage by day</caption>
             <thead>
