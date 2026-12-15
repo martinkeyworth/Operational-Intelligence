@@ -15,6 +15,7 @@ import {
   type Capabilities,
   type AccessUser,
 } from "@/lib/access-types"
+import { canOpenSite, canUsePayAdmin, isManagerRole } from "@/lib/access-rules"
 
 // ---------------------------------------------------------------------------
 // ACCESS CONTROL  —  single source of truth for who can see/do what.
@@ -72,15 +73,10 @@ export async function getAccessUser(): Promise<AccessUser | null> {
     base.managedSiteIds = await getManagedSiteIds(base)
   }
 
-  // Sites this non-dashboard user is NAMED as manager of. Navigation-only: it
-  // separates real site managers from plain barbers (who can also open their
-  // own workplace's site page) so barbers aren't offered the weekly site check.
+  // The sites a non-dashboard user actually runs — the same list that gates
+  // /my-site and the site-scoped actions, so nav and direct URLs agree.
   if (!base.canViewDashboard) {
-    try {
-      base.siteManagerSiteIds = await getNamedManagerSiteIds(base)
-    } catch {
-      base.siteManagerSiteIds = []
-    }
+    base.siteManagerSiteIds = base.managedSiteIds ?? []
   }
 
   // Does this user have (or could they self-heal into) a barber record? This —
@@ -157,11 +153,13 @@ export async function requireDataEntry(): Promise<AccessUser> {
 export async function getManagedSiteIds(user: AccessUser): Promise<number[]> {
   const ids = new Set<number>()
 
+  // Working at a site does not make someone its manager: only a barber row
+  // with a Manager role counts (plain barbers must not get the site check).
   const myBarbers = await db
-    .select({ siteId: barbers.siteId })
+    .select({ siteId: barbers.siteId, role: barbers.role })
     .from(barbers)
-    .where(eq(barbers.userId, user.id))
-  for (const b of myBarbers) ids.add(b.siteId)
+    .where(and(eq(barbers.userId, user.id), eq(barbers.active, true)))
+  for (const b of myBarbers) if (isManagerRole(b.role)) ids.add(b.siteId)
 
   for (const id of await getNamedManagerSiteIds(user)) ids.add(id)
   return Array.from(ids)
@@ -195,8 +193,8 @@ export async function canManageSite(
 ): Promise<boolean> {
   if (user.canViewDashboard) return true
   if (!siteId) return false
-  const ids = await getManagedSiteIds(user)
-  return ids.includes(siteId)
+  const ids = user.managedSiteIds ?? (await getManagedSiteIds(user))
+  return canOpenSite({ ...user, siteManagerSiteIds: ids }, siteId)
 }
 
 /** Require access to a single site. Redirects unauthorised users to /no-access. */
@@ -276,7 +274,7 @@ export async function requireOwner(): Promise<AccessUser> {
 
 /** HR = the owners plus the HR lead (Luke). Sets pay rates and minimum wage. */
 export function canManagePay(user: AccessUser): boolean {
-  return user.isOwner || user.isHrLead
+  return canUsePayAdmin(user)
 }
 
 export async function requirePayAdmin(): Promise<AccessUser> {

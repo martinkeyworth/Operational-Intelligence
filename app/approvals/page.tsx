@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 import { requireUser } from "@/lib/access"
+import { canSeeHolidayApprovals } from "@/lib/access-rules"
 import { getPendingHolidayApprovals, getUpcomingApprovedHolidays } from "@/lib/team"
 import { AppShell } from "@/components/app-shell"
 import { ApprovalsList } from "./approvals-list"
@@ -10,6 +12,7 @@ export const metadata: Metadata = {
 
 export default async function ApprovalsPage() {
   const user = await requireUser()
+  if (!canSeeHolidayApprovals(user)) redirect("/start")
   // Team admins (company + dashboard) can decide any request; everyone else
   // only sees their own direct reports' pending holiday.
   const isTeamAdmin = user.isCompany && user.canViewDashboard
