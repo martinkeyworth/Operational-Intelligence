@@ -83,7 +83,7 @@ export default async function DataEntryPage({
     <AppShell user={user}>
       <PageHeader
         meta="Weekly Input"
-        title="Weekly Takings"
+        title="Weekly site check"
         subtitle={
           ownScope
             ? "Enter your cash and card takings for the selected week, then save."

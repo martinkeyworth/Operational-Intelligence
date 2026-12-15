@@ -1,8 +1,7 @@
-import Link from "next/link"
 import type { Metadata } from "next"
 import { requireUser } from "@/lib/access"
 import { getPendingHolidayApprovals, getUpcomingApprovedHolidays } from "@/lib/team"
-import { SignOutButton } from "@/components/sign-out-button"
+import { AppShell } from "@/components/app-shell"
 import { ApprovalsList } from "./approvals-list"
 
 export const metadata: Metadata = {
@@ -20,33 +19,12 @@ export default async function ApprovalsPage() {
   ])
 
   return (
-    <main className="min-h-svh bg-background">
+    <AppShell user={user}>
       <header className="border-b border-border">
         <div className="mx-auto flex max-w-2xl flex-col gap-3 px-5 py-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Less Than Zero · Approvals
-            </p>
-            <div className="flex items-center gap-3">
-              {user.canViewDashboard && (
-                <Link
-                  href="/"
-                  className="text-xs font-medium text-muted-foreground hover:text-foreground"
-                >
-                  Dashboard
-                </Link>
-              )}
-              {user.isBarber && (
-                <Link
-                  href="/team"
-                  className="text-xs font-medium text-muted-foreground hover:text-foreground"
-                >
-                  Team Area
-                </Link>
-              )}
-              <SignOutButton />
-            </div>
-          </div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Less Than Zero · Holiday approvals
+          </p>
           <div>
             <h1 className="text-lg font-semibold text-foreground">
               Holiday approvals
@@ -63,6 +41,6 @@ export default async function ApprovalsPage() {
       <div className="mx-auto max-w-2xl px-5 py-6">
         <ApprovalsList items={pending} approved={approved} />
       </div>
-    </main>
+    </AppShell>
   )
 }

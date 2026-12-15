@@ -18,7 +18,7 @@ export default async function TeamAdminPage() {
     <>
       <PageHeader
         meta="Admin"
-        title="Team Area"
+        title="Team roster"
         subtitle="Your people at a glance — holiday, sickness, monthly 1-2-1s and 360 reviews. Tap a team member to manage their HR profile, link their login and run cadences."
       />
       <div className="px-5 py-6 md:px-8 flex flex-col gap-6">

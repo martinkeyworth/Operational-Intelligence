@@ -57,13 +57,13 @@ const areaDescription = (key: string): string =>
 function everyoneSection(): GuideSection {
   return {
     id: "getting-started",
-    title: "Getting started — your Team Area",
+    title: "Getting started — your front screen",
     whatItDoes:
-      "The dashboard is the single place the group runs on. When you sign in you land on your Team Area: your personal home for takings, holidays, sickness and your development. You only ever see what's relevant to you.",
+      "This app is the single place the group runs on. When you sign in you land on your front screen: a set of tiles showing only what your role needs — Enter today's data, My actions (with counts of what's assigned to you or awaiting your review) and My development. Site managers also see the Weekly site check, and leaders see Leadership, Sites, Functional areas and Governance. The same items appear in the top navigation, and the logo always brings you back here.",
     youDo: [
       "Sign in with your email. Forgot your password? Use the 'Forgot password' link to reset it yourself.",
-      "Check the banner at the top of your Team Area — it tells you if this week's takings are still due.",
-      "Book holiday and log sickness from your Team Area; requests go to the right manager automatically.",
+      "Start each day with 'Enter today's data', then check 'My actions' for anything waiting on you.",
+      "Book holiday, log sickness and find your 1-2-1s, 360s and training under 'My development'; holiday requests go to the right manager automatically.",
     ],
     cadence: "Sign in whenever you need to — at minimum weekly to submit your takings.",
   }

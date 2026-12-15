@@ -1,76 +1,117 @@
 import Link from "next/link"
-import { ClipboardList, LayoutDashboard, ChevronRight } from "lucide-react"
-import { requireUser, defaultLandingFor } from "@/lib/access"
-import { SignOutButton } from "@/components/sign-out-button"
+import { ChevronRight } from "lucide-react"
+import { requireUser } from "@/lib/access"
+import { AppShell } from "@/components/app-shell"
+import { buildNavSections, canSeeHolidayApprovals } from "@/lib/nav"
+import { getMyWork } from "@/lib/my-work"
+import { getPendingHolidayApprovals } from "@/lib/team"
 
 export const metadata = {
-  title: "Welcome · LTZ",
-  description: "Choose where to go.",
+  title: "Home · LTZ",
+  description: "Everything you can do in LTZ, in one place.",
 }
 
+export const dynamic = "force-dynamic"
+
 /**
- * Post-sign-in chooser. Everyone picks between the quick Daily input screen and
- * the wider view (their role-based dashboard / work board). The wider-view
- * destination is resolved server-side so scoping/permissions are preserved.
+ * Role-aware front screen after sign-in. Its tiles are the same sections as
+ * the main navigation (lib/nav.ts), filtered by the existing access flags.
  */
 export default async function StartPage() {
   const user = await requireUser()
-  const widerHref = defaultLandingFor(user)
   const firstName = user.name.trim().split(/\s+/)[0] || "there"
-  // A plain barber's "wider view" is their own personal work board (/my-work);
-  // dashboard/site users get the broader leadership view. Describe accordingly.
-  const widerLabel = user.canViewDashboard ? "Wider view" : "My work"
-  const widerDescription = user.canViewDashboard
-    ? "Your dashboard, sites, reports and everything you have access to."
-    : "Your actions, learning and 1-2-1s — everything assigned to you."
+  const sections = buildNavSections(user)
+
+  const isTeamAdmin = Boolean(user.isCompany && user.canViewDashboard)
+  const [work, pendingHoliday] = await Promise.all([
+    getMyWork(user).catch(() => null),
+    canSeeHolidayApprovals(user)
+      ? getPendingHolidayApprovals(user.id, isTeamAdmin).catch(() => [])
+      : Promise.resolve([]),
+  ])
+
+  const assignedCount = work?.assigned.length ?? 0
+  const reviewCount = (work?.watch.length ?? 0) + (work?.submissions.length ?? 0)
+  const actionCounts = [
+    { label: "assigned to you", value: assignedCount },
+    { label: "awaiting your review", value: reviewCount },
+    ...(canSeeHolidayApprovals(user)
+      ? [{ label: "holiday to approve", value: pendingHoliday.length }]
+      : []),
+  ]
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center gap-6 px-4 py-10">
-      <header className="flex items-start justify-between gap-3">
-        <div>
+    <AppShell user={user}>
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8 md:px-8">
+        <header className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold text-balance">
             Welcome back, {firstName}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Where would you like to go?
+          <p className="text-sm text-muted-foreground">
+            Pick up where you need to be.
           </p>
-        </div>
-        <SignOutButton />
-      </header>
+        </header>
 
-      <div className="flex flex-col gap-3">
-        <Link
-          href="/today"
-          className="group flex items-center gap-4 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary hover:bg-muted"
-        >
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <ClipboardList className="h-6 w-6" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-base font-semibold">Daily input</span>
-            <span className="block text-sm text-muted-foreground">
-              Log today&apos;s takings and see what needs your attention.
-            </span>
-          </span>
-          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-        </Link>
-
-        <Link
-          href={widerHref}
-          className="group flex items-center gap-4 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary hover:bg-muted"
-        >
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <LayoutDashboard className="h-6 w-6" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-base font-semibold">{widerLabel}</span>
-            <span className="block text-sm text-muted-foreground">
-              {widerDescription}
-            </span>
-          </span>
-          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-        </Link>
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {sections.map((section) => {
+            const Icon = section.icon
+            const isActions = section.id === "actions"
+            const isToday = section.id === "today"
+            return (
+              <li key={section.id} className={isToday || isActions ? "sm:col-span-1" : undefined}>
+                <Link
+                  href={section.href}
+                  className={
+                    isToday
+                      ? "group flex h-full items-start gap-4 rounded-xl border border-primary bg-primary p-5 text-primary-foreground transition-opacity hover:opacity-90"
+                      : "group flex h-full items-start gap-4 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary hover:bg-muted"
+                  }
+                >
+                  <span
+                    className={
+                      isToday
+                        ? "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary-foreground/15"
+                        : "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+                    }
+                  >
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-base font-semibold">{section.title}</span>
+                    <span
+                      className={
+                        isToday
+                          ? "text-sm leading-relaxed text-primary-foreground/80"
+                          : "text-sm leading-relaxed text-muted-foreground"
+                      }
+                    >
+                      {section.description}
+                    </span>
+                    {isActions && work && (
+                      <span className="mt-2 flex flex-wrap gap-2">
+                        {actionCounts.map((c) => (
+                          <span
+                            key={c.label}
+                            className={
+                              c.value > 0
+                                ? "inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
+                                : "inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground"
+                            }
+                          >
+                            <span className="font-semibold tabular-nums">{c.value}</span>
+                            {c.label}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronRight className="mt-1 h-5 w-5 shrink-0 opacity-60 transition-transform group-hover:translate-x-0.5" />
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
       </div>
-    </main>
+    </AppShell>
   )
 }

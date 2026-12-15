@@ -5,8 +5,8 @@ import { MyWorkView } from "@/components/my-work-view"
 import { getMyWork } from "@/lib/my-work"
 
 export const metadata = {
-  title: "My Work · LTZ Governance",
-  description: "What needs your attention right now.",
+  title: "My actions · LTZ Governance",
+  description: "Actions assigned to you and anything awaiting your review.",
 }
 
 export default async function MyWorkPage() {

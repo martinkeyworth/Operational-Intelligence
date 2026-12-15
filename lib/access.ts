@@ -72,6 +72,17 @@ export async function getAccessUser(): Promise<AccessUser | null> {
     base.managedSiteIds = await getManagedSiteIds(base)
   }
 
+  // Sites this non-dashboard user is NAMED as manager of. Navigation-only: it
+  // separates real site managers from plain barbers (who can also open their
+  // own workplace's site page) so barbers aren't offered the weekly site check.
+  if (!base.canViewDashboard) {
+    try {
+      base.siteManagerSiteIds = await getNamedManagerSiteIds(base)
+    } catch {
+      base.siteManagerSiteIds = []
+    }
+  }
+
   // Does this user have (or could they self-heal into) a barber record? This —
   // not the `isBarber` capability flag — gates the personal Team Area nav link,
   // so leadership who book holidays but aren't takings "barbers" (e.g. the CEO)
@@ -152,6 +163,13 @@ export async function getManagedSiteIds(user: AccessUser): Promise<number[]> {
     .where(eq(barbers.userId, user.id))
   for (const b of myBarbers) ids.add(b.siteId)
 
+  for (const id of await getNamedManagerSiteIds(user)) ids.add(id)
+  return Array.from(ids)
+}
+
+/** Site ids where this user is named in sites.manager_name. */
+async function getNamedManagerSiteIds(user: AccessUser): Promise<number[]> {
+  const ids = new Set<number>()
   const allSites = await db
     .select({ id: sites.id, managerName: sites.managerName })
     .from(sites)
@@ -216,10 +234,7 @@ export function defaultLandingFor(user: AccessUser): string {
 
   if (!user.canViewDashboard) return "/my-work"
 
-  // Owner who also runs a specific site lands on that site (full nav retained).
-  const sites = user.managedSiteIds ?? []
-  if (user.isOwner && sites.length > 0) return `/sites/${sites[0]}`
-
+  // Leadership always lands on the Group overview, never a single site page.
   // A lead focused on exactly one functional area lands there.
   const onlyTraining = user.isTrainingLead && !user.isHrLead && !user.isSocialMedia
   const onlyHr = user.isHrLead && !user.isTrainingLead && !user.isSocialMedia

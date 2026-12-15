@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { Card } from "@/components/ui/card"
 import { RagBadge, RagDot } from "@/components/rag"
+import { areaDisplayLabel } from "@/lib/nav"
 import {
   Armchair,
   Banknote,
@@ -52,7 +53,7 @@ export function FunctionAreaCard({
           </div>
           <div>
             <h2 className="text-sm font-semibold text-foreground">
-              {area.label}
+              {areaDisplayLabel(area.key, area.label)}
             </h2>
             <p className="text-xs text-muted-foreground">{area.ownerRole}</p>
           </div>
