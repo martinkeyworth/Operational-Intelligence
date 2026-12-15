@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { redirect } from "next/navigation"
+import { AccessNotice, HOURS_HR_ONLY_REASON, NO_APPRENTICES_REASON } from "@/components/access-notice"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { canManagePay, requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
@@ -34,7 +34,13 @@ export default async function HoursPage({
   ])
   const own = ownBarber ? await getHoursPerson(ownBarber.id) : null
   const viewable = [...(own ? [own] : []), ...manageable.filter((p) => p.barberId !== own?.barberId)]
-  if (viewable.length === 0) redirect("/team")
+  if (viewable.length === 0) {
+    return isHr ? (
+      <AccessNotice user={user} meta="Apprentice hours" title="No apprentices to show" reason={NO_APPRENTICES_REASON} />
+    ) : (
+      <AccessNotice user={user} meta="Apprentice hours" title="HR only" reason={HOURS_HR_ONLY_REASON} />
+    )
+  }
 
   if (!params.barber && !own && viewable.length > 1) {
     return (
@@ -68,7 +74,7 @@ export default async function HoursPage({
       <PageHeader
         meta={isOwnView ? "My hours & pay" : "Apprentice hours"}
         title={isOwnView ? "Your hours" : selected.name}
-        subtitle={`${selected.siteName} · Hours worked each Sunday to Saturday, confirmed by the manager. Wages are due 7 days after the week ends.`}
+        subtitle={`${selected.siteName} · Hours worked each Sunday to Saturday, confirmed by HR. Wages are due 7 days after the week ends.`}
       />
 
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
@@ -138,7 +144,7 @@ export default async function HoursPage({
 
           {!showSheet ? (
             <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-              Your manager hasn&apos;t confirmed your hours for this week yet.
+              HR hasn&apos;t confirmed your hours for this week yet.
             </p>
           ) : canEdit && !confirmed ? (
             <HoursEditor

@@ -170,14 +170,21 @@ ${actionButton(appUrl("/team"), "Open my Team Area")}`,
       : Promise.resolve([]),
   ])
   const byManager = new Map<string, string[]>()
+  // Hours feed pay, so unconfirmed weeks go to HR rather than the line manager.
+  const hoursForHr: string[] = []
+  for (const p of people) {
+    for (const w of weeks) {
+      if (p.employedFrom && p.employedFrom > w) continue
+      const h = hours.find((x) => x.barberId === p.barberId && String(x.weekEnding) === w)
+      if (h?.status !== "confirmed")
+        hoursForHr.push(`Confirm ${escapeHtml(p.name)}'s hours for week ending ${fmtDay(w)}`)
+    }
+  }
   for (const p of people) {
     if (!p.managerUserId) continue
     const items: string[] = []
     for (const w of weeks) {
       if (p.employedFrom && p.employedFrom > w) continue
-      const h = hours.find((x) => x.barberId === p.barberId && String(x.weekEnding) === w)
-      if (h?.status !== "confirmed")
-        items.push(`Confirm ${escapeHtml(p.name)}'s hours for week ending ${fmtDay(w)}`)
       if (!decls.some((d) => d.barberId === p.barberId && String(d.weekEnding) === w)) {
         const due = declarationDueDate(w)
         items.push(
@@ -193,10 +200,19 @@ ${actionButton(appUrl("/team"), "Open my Team Area")}`,
     if (!to) continue
     managerEmails += await sendToEach([to.email], {
       subject: `Apprentice admin: ${items.length} item${items.length === 1 ? "" : "s"} waiting`,
-      title: "Apprentice hours and declarations",
+      title: "Apprentice declarations",
       bodyHtml: `<p>Hi ${escapeHtml(to.name.split(" ")[0])}, these are waiting for you:</p>${list(items)}
-${actionButton(appUrl("/team/hours"), "Open apprentice hours")}`,
+${actionButton(appUrl("/team/declarations"), "Open declarations")}`,
       kind: "hr_manager_tasks",
+    })
+  }
+  if (hoursForHr.length) {
+    managerEmails += await sendToEach(await getHrEmails(), {
+      subject: `Apprentice hours: ${hoursForHr.length} week${hoursForHr.length === 1 ? "" : "s"} to confirm`,
+      title: "Apprentice hours to confirm",
+      bodyHtml: `<p>These weekly hours sheets haven&apos;t been confirmed yet:</p>${list(hoursForHr.slice(0, 40))}
+${actionButton(appUrl("/team/hours"), "Open apprentice hours")}`,
+      kind: "hr_hours_tasks",
     })
   }
 

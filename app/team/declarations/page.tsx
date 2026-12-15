@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { redirect } from "next/navigation"
+import { AccessNotice, NO_APPRENTICES_REASON } from "@/components/access-notice"
 import { canManagePay, requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader } from "@/components/ui-bits"
@@ -32,7 +32,9 @@ export default async function DeclarationsPage({
   ])
   const own = ownBarber ? await getHoursPerson(ownBarber.id) : null
   const viewable = [...(own ? [own] : []), ...manageable.filter((p) => p.barberId !== own?.barberId)]
-  if (!viewable.length) redirect("/team")
+  if (!viewable.length) {
+    return <AccessNotice user={user} meta="Weekly declarations" title="No apprentices to show" reason={NO_APPRENTICES_REASON} />
+  }
 
   const selected = viewable.find((p) => p.barberId === Number(params.barber)) ?? viewable[0]
   const isOwn = own?.barberId === selected.barberId

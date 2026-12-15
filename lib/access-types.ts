@@ -81,6 +81,20 @@ export const LEADERSHIP_HOLIDAY_EMAILS = [
   "mario@lessthanzerobarbers.com",
 ]
 
+// The five leaders who can see and edit every apprentice's rota (Martin, Dec
+// 2026). Everyone else needs to manage the apprentice's own site.
+export const ROTA_LEADER_EMAILS = [
+  "martin@lessthanzerobarbers.com",
+  "cosmin@lessthanzerobarbers.com",
+  "mario@lessthanzerobarbers.com",
+  "luke@lessthanzerobarbers.com",
+  "ravi@lessthanzerobarbers.com",
+]
+
+export function isRotaLeaderEmail(email: string | null | undefined): boolean {
+  return ROTA_LEADER_EMAILS.includes((email ?? "").toLowerCase())
+}
+
 export function isCeoEmail(email: string): boolean {
   return email.toLowerCase() === CEO_EMAIL
 }

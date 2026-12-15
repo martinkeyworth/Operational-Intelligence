@@ -19,6 +19,9 @@ import { getPendingRotaCount } from "@/lib/rota"
 import { getApprenticeTasks } from "@/lib/hr-tasks"
 import { HrTasksCard } from "@/components/hr-tasks-card"
 import { MyDetailsCard } from "@/components/my-details-card"
+import { PayslipsCard } from "@/components/payslips-card"
+import { getPayslipsFor } from "@/lib/payslips"
+import { canAddPayslips } from "@/lib/access-rules"
 import { db } from "@/lib/db"
 import { barbers } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
@@ -58,7 +61,7 @@ export default async function TeamHomePage({
 
   const submitted = self.submission.submitted
   // The barber's own development area (1-2-1 self-prep, plan, PBC history).
-  const [myLearning, myPay, rotaPending, hrTasks, [myDetails]] = await Promise.all([
+  const [myLearning, myPay, rotaPending, hrTasks, [myDetails], payslips] = await Promise.all([
     getMyLearningData(self.barber.id),
     getMyPayTerms(self.barber.id),
     self.barber.isApprentice ? getPendingRotaCount(self.barber.id) : Promise.resolve(null),
@@ -72,6 +75,8 @@ export default async function TeamHomePage({
       })
       .from(barbers)
       .where(eq(barbers.id, self.barber.id)),
+    // Self + HR only; leadership preview by anyone else gets null (no section).
+    self.barber.isApprentice ? getPayslipsFor(user, self.barber.id) : Promise.resolve(null),
   ])
 
   // Leadership (e.g. the CEO) hold a barber record purely so they can book
@@ -136,7 +141,8 @@ export default async function TeamHomePage({
           items={[
             { href: "#holiday", label: "Holiday & sickness" },
             { href: "#one-to-one", label: "1-2-1 & 360" },
-            { href: "#my-development", label: "My development" },
+            { href: "#my-development", label: "CPD & training" },
+            ...(payslips ? [{ href: "#payslips", label: "Payslips" }] : []),
             ...(myDetails ? [{ href: "#my-details", label: "My details" }] : []),
             ...(guide ? [{ href: "#guide", label: "Guide" }] : []),
           ]}
@@ -148,6 +154,10 @@ export default async function TeamHomePage({
         {!isPreview && <HrTasksCard tasks={hrTasks} />}
 
         {myPay && <MyPayCard pay={myPay} readOnly={isPreview} />}
+
+        {payslips && (
+          <PayslipsCard barberId={self.barber.id} payslips={payslips} canAdd={canAddPayslips(user)} />
+        )}
 
         {rotaPending !== null && (
           <Link

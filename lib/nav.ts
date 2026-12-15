@@ -39,8 +39,10 @@ import {
   Settings,
   type LucideIcon,
 } from "lucide-react"
+import { canSeeApprenticeRota } from "./access-rules"
 
 export type NavUser = {
+  email?: string
   isCompany?: boolean
   isOwner?: boolean
   canViewDashboard?: boolean
@@ -146,12 +148,27 @@ export function buildNavSections(user: NavUser): NavSection[] {
   if (user.managesTeam && !dashboard) {
     actionItems.push({ href: "/learning/plans", label: "Team 1-2-1s", icon: ClipboardCheck })
   }
+  // Rota is operational (managers + HR); hours and wages feed pay, so HR only.
+  if (user.isOwner || user.isHrLead) {
+    actionItems.push({ href: "/team/hours", label: "Apprentice hours", icon: Clock })
+  }
+  // Rota: the five leaders, or the manager of an apprentice's site (Martin, Dec 2026).
+  if (
+    canSeeApprenticeRota({
+      id: "",
+      email: user.email,
+      isCompany: Boolean(user.isCompany),
+      isOwner: Boolean(user.isOwner),
+      isHrLead: Boolean(user.isHrLead),
+      canViewDashboard: Boolean(user.canViewDashboard),
+      managedSiteIds: user.managedSiteIds,
+      siteManagerSiteIds: user.siteManagerSiteIds,
+    })
+  ) {
+    actionItems.push({ href: "/team/rota", label: "Apprentice rota", icon: CalendarClock })
+  }
   if (user.managesTeam || user.isOwner || user.isHrLead) {
-    actionItems.push(
-      { href: "/team/hours", label: "Apprentice hours", icon: Clock },
-      { href: "/team/rota", label: "Apprentice rota", icon: CalendarClock },
-      { href: "/team/sickness", label: "Sickness & SSP", icon: Thermometer },
-    )
+    actionItems.push({ href: "/team/sickness", label: "Sickness & SSP", icon: Thermometer })
   }
   if (user.managesTeam && !user.isOwner) {
     actionItems.push({ href: "/team/splits", label: "Team splits", icon: Percent })
@@ -178,6 +195,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
         { href: "/team#holiday", label: "Holiday & sickness", icon: Plane },
         { href: "/team#one-to-one", label: "1-2-1s", icon: CalendarDays },
         { href: "/team#three-sixty", label: "360 feedback", icon: MessagesSquare },
+        { href: "/team#my-development", label: "CPD & training", icon: GraduationCap },
       ],
     })
   }

@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation"
+import { AccessNotice, NO_APPRENTICES_REASON } from "@/components/access-notice"
 import { canManagePay, requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader } from "@/components/ui-bits"
@@ -25,7 +25,9 @@ export default async function SicknessPage() {
   ])
   const ownId = own?.isApprentice ? own.id : null
   const ids = [...new Set([...manageable.map((m) => m.barberId), ...(ownId ? [ownId] : [])])]
-  if (!ids.length && !isHr) redirect("/team")
+  if (!ids.length && !isHr) {
+    return <AccessNotice user={user} meta="Sickness & SSP" title="No apprentices to show" reason={NO_APPRENTICES_REASON} />
+  }
 
   const rows = await getSicknessRows(ids, addDaysIso(londonToday(), -365))
   const canManage = new Set(manageable.map((m) => m.barberId))

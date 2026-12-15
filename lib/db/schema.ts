@@ -9,6 +9,7 @@ import {
   date,
   unique,
   jsonb,
+  customType,
 } from "drizzle-orm/pg-core"
 
 // --- Better Auth required tables -------------------------------------------
@@ -1222,3 +1223,38 @@ export const sicknessAbsences = pgTable(
   },
   (t) => [unique("sickness_absences_leave").on(t.leaveRequestId)],
 )
+
+// --- Apprentice payslips (Stage 5) ------------------------------------
+// One row per payslip in the apprentice's own record. Extracted figures are
+// stored as columns; the original PDF is kept alongside (private, served only
+// to the apprentice and HR). Append-only: corrections are a new row that
+// supersedes the old one, never an edit.
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+})
+
+export const apprenticePayslips = pgTable("apprentice_payslips", {
+  id: serial("id").primaryKey(),
+  barberId: integer("barber_id").notNull(),
+  payDate: date("pay_date").notNull(),
+  periodStart: date("period_start"),
+  periodEnd: date("period_end"),
+  hoursPaid: numeric("hours_paid"),
+  grossPay: numeric("gross_pay").notNull(),
+  sspPaid: numeric("ssp_paid"),
+  tax: numeric("tax"),
+  employeeNi: numeric("employee_ni"),
+  pension: numeric("pension"),
+  netPay: numeric("net_pay").notNull(),
+  taxCode: text("tax_code"),
+  note: text("note"),
+  pdfName: text("pdf_name"),
+  pdfSize: integer("pdf_size"),
+  pdf: bytea("pdf"),
+  // upload | historical
+  source: text("source").notNull().default("upload"),
+  supersedesId: integer("supersedes_id"),
+  createdByUserId: text("created_by_user_id"),
+  createdByName: text("created_by_name"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})

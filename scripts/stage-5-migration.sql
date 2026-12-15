@@ -92,3 +92,31 @@ CREATE TABLE IF NOT EXISTS sickness_absences (
 INSERT INTO ssp_rates (effective_from, weekly_rate, awe_percent, waiting_days, lower_earnings_limit, max_weeks, awe_weeks, note, created_by_name)
 SELECT '2026-04-06', 123.25, 80, 0, NULL, 28, 8, 'Employment Rights Act 2025 changes from 6 Apr 2026', 'Stage 5 migration'
 WHERE NOT EXISTS (SELECT 1 FROM ssp_rates WHERE effective_from = '2026-04-06');
+
+-- Apprentice payslips in the apprentice's own record (structure only; the
+-- historical backfill is a separate, later load).
+CREATE TABLE IF NOT EXISTS apprentice_payslips (
+  id serial PRIMARY KEY,
+  barber_id integer NOT NULL,
+  pay_date date NOT NULL,
+  period_start date,
+  period_end date,
+  hours_paid numeric,
+  gross_pay numeric NOT NULL,
+  ssp_paid numeric,
+  tax numeric,
+  employee_ni numeric,
+  pension numeric,
+  net_pay numeric NOT NULL,
+  tax_code text,
+  note text,
+  pdf_name text,
+  pdf_size integer,
+  pdf bytea,
+  source text NOT NULL DEFAULT 'upload',
+  supersedes_id integer,
+  created_by_user_id text,
+  created_by_name text,
+  created_at timestamp NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS apprentice_payslips_barber ON apprentice_payslips (barber_id, pay_date DESC);

@@ -1,8 +1,13 @@
 // Client-safe access predicates shared by pages, server actions and tests.
 // Pure functions only: no database, no session — callers pass the facts in.
 
+import { isRotaLeaderEmail } from "./access-types"
+
 export type RuleUser = {
   id: string
+  email?: string
+  /** Sites this user runs (resolved for non-dashboard users and owners). */
+  managedSiteIds?: number[]
   isCompany: boolean
   isOwner: boolean
   isHrLead: boolean
@@ -14,7 +19,7 @@ export type RuleUser = {
 
 /** HR = the owners (Martin, Cosmin) plus the HR lead (Luke). */
 export function isHrUser(user: RuleUser): boolean {
-  return user.isOwner || user.isHrLead
+  return Boolean(user.isOwner || user.isHrLead)
 }
 
 /** Admin pages: company-domain users with dashboard access. */
@@ -49,13 +54,50 @@ export function canUsePayAdmin(user: RuleUser): boolean {
   return isHrUser(user)
 }
 
-/** Rota / hours for one apprentice: HR, or that apprentice's own manager. */
+/** HR plus the five named leaders see every apprentice's rota. */
+export function isRotaLeader(user: RuleUser): boolean {
+  return isHrUser(user) || isRotaLeaderEmail(user.email)
+}
+
+function siteIdsRun(user: RuleUser): number[] {
+  return user.managedSiteIds ?? user.siteManagerSiteIds ?? []
+}
+
+/**
+ * Rota for one apprentice (operational): the five leaders, or the manager of
+ * the site that apprentice works at. Line management alone is not enough.
+ */
 export function canManageApprentice(
   user: RuleUser,
-  person: { managerUserId: string | null; active: boolean },
+  person: { siteId: number | null; active: boolean },
 ): boolean {
+  if (!person.active) return false
+  if (isRotaLeader(user)) return true
+  return person.siteId != null && siteIdsRun(user).includes(person.siteId)
+}
+
+/** Whether "Apprentice rota" should appear at all for this user. */
+export function canSeeApprenticeRota(user: RuleUser): boolean {
+  return isRotaLeader(user) || siteIdsRun(user).length > 0
+}
+
+/**
+ * Payslips sit in the apprentice's own record: the apprentice themselves and
+ * HR only. Site managers and the other leaders get the rota, never payslips.
+ */
+export function canViewPayslips(user: RuleUser, person: { userId: string | null }): boolean {
   if (isHrUser(user)) return true
-  return person.active && person.managerUserId === user.id
+  return person.userId != null && person.userId === user.id
+}
+
+/** Only HR adds payslips to an apprentice's record. */
+export function canAddPayslips(user: RuleUser): boolean {
+  return isHrUser(user)
+}
+
+/** Weekly hours and wages feed pay, so only HR records or confirms them (Martin, Dec 2026). */
+export function canRecordApprenticeHours(user: RuleUser): boolean {
+  return isHrUser(user)
 }
 
 /** A non-dashboard user's barber row marks them as a site manager. */
