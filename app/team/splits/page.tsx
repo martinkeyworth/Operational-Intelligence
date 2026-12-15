@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation"
+import { AccessNotice } from "@/components/access-notice"
 import { Eye } from "lucide-react"
 import { requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
@@ -16,7 +17,16 @@ export default async function TeamSplitsPage() {
   if (user.isOwner) redirect("/admin/splits")
 
   const rows = await getTeamSplits(user.id)
-  if (rows.length === 0) redirect("/team")
+  if (rows.length === 0) {
+    return (
+      <AccessNotice
+        user={user}
+        meta="Team splits"
+        title="No team members to show"
+        reason="This page lists the % splits of people whose manager is you, and nobody active is recorded with you as their manager. If that's wrong, ask HR to set you as their manager in Admin › Team."
+      />
+    )
+  }
 
   return (
     <AppShell user={user}>

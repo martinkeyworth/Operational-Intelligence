@@ -22,6 +22,8 @@ const STEP_CHANNEL: Partial<Record<StepName, CommKey>> = {
   "escalate-unconfirmed": "board-cadence",
   "red-action-reminders": "raid-reminders",
   escalate: "raid-reminders",
+  "raid-enforce": "raid-reminders",
+  "daily-exceptions": "raid-reminders",
   "raid-ai-analysis": "raid-ai",
 }
 

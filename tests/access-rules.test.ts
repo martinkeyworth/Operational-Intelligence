@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import {
   canManageApprentice,
   canOpenSite,
+  canRecordApprenticeHours,
   canSeeHolidayApprovals,
   canUsePayAdmin,
   canViewLeadership,
@@ -51,13 +52,55 @@ test("site manager: own site + approvals, but no pay/wages/compliance admin", ()
   assert.equal(isAdminUser(managerA), false)
 })
 
-test("only an apprentice's own manager (or HR) can edit rota/hours", () => {
-  const person = { managerUserId: "managerA", active: true }
-  assert.equal(canManageApprentice(managerA, person), true)
-  assert.equal(canManageApprentice(managerB, person), false)
+// Mario-equivalent: company leadership with dashboard access who manages a team, not HR.
+const brandOps: RuleUser = {
+  ...base,
+  id: "mario",
+  email: "mario@lessthanzerobarbers.com",
+  isCompany: true,
+  canViewDashboard: true,
+  managesTeam: true,
+}
+// A line manager who is neither a leader nor running a site.
+const lineManager: RuleUser = { ...base, id: "lm", email: "lm@example.com", managesTeam: true }
+
+test("Brand/Ops leader: rota link in My actions, hours/wages HR-only", () => {
+  const items = buildNavSections(brandOps as never).find((s) => s.id === "actions")?.items ?? []
+  const hrefs = items.map((i) => i.href)
+  assert.ok(hrefs.includes("/team/rota"), "the five leaders see the apprentice rota")
+  assert.ok(!hrefs.includes("/team/hours"), "hours are HR only")
+  assert.equal(canRecordApprenticeHours(brandOps), false)
+  assert.equal(canUsePayAdmin(brandOps), false)
+  assert.equal(canManageApprentice(brandOps, { siteId: 99, active: true }), true)
+})
+
+test("a line manager without a site gets no rota link and no rota access", () => {
+  const hrefs = (buildNavSections(lineManager as never).find((s) => s.id === "actions")?.items ?? []).map(
+    (i) => i.href,
+  )
+  assert.ok(!hrefs.includes("/team/rota"))
+  assert.equal(canManageApprentice(lineManager, { siteId: 1, active: true }), false)
+})
+
+test("HR (owners + Luke) see hours and can record them", () => {
+  for (const u of [owner, luke]) {
+    const hrefs = (buildNavSections(u as never).find((s) => s.id === "actions")?.items ?? []).map((i) => i.href)
+    assert.ok(hrefs.includes("/team/hours"))
+    assert.ok(hrefs.includes("/team/rota"))
+    assert.equal(canRecordApprenticeHours(u), true)
+  }
+  assert.equal(canRecordApprenticeHours(managerA), false)
+})
+
+test("only the apprentice's site manager (or the five leaders) can edit the rota", () => {
+  const siteA = { ...managerA, managedSiteIds: [1] }
+  const siteB = { ...managerB, managedSiteIds: [2] }
+  const person = { siteId: 1, active: true }
+  assert.equal(canManageApprentice(siteA, person), true)
+  assert.equal(canManageApprentice(siteB, person), false)
   assert.equal(canManageApprentice(apprentice, person), false)
   assert.equal(canManageApprentice(luke, person), true)
-  assert.equal(canManageApprentice(managerA, { ...person, active: false }), false)
+  assert.equal(canManageApprentice(siteA, { ...person, active: false }), false)
 })
 
 test("HR (owners + Luke) get pay admin", () => {
@@ -78,4 +121,23 @@ test("barber nav shows only today's data, My actions and My development", () => 
   for (const b of banned)
     assert.ok(!hrefs.some((h) => h === b || h.startsWith(`${b}/`)), `barber nav must not include ${b}`)
   assert.ok(!hrefs.includes("/"), "barber nav must not include Group overview")
+})
+
+test("payslips: apprentice self + HR only; site manager and other leaders blocked", async () => {
+  const { canViewPayslips, canAddPayslips } = await import("../lib/access-rules")
+  const apprentice = { userId: "appr-1" }
+  const self = { id: "appr-1", email: "appr@gmail.com", isOwner: false, isCompany: false, canViewDashboard: false, leadAreas: [] }
+  const martin = { id: "m", email: "martin@lessthanzerobarbers.com", isOwner: true, isCompany: true, canViewDashboard: true, leadAreas: [] }
+  const luke = { id: "l", email: "luke@lessthanzerobarbers.com", isOwner: false, isCompany: true, canViewDashboard: true, leadAreas: ["HR"], isHrLead: true }
+  const mario = { id: "ma", email: "mario@lessthanzerobarbers.com", isOwner: false, isCompany: true, canViewDashboard: true, leadAreas: ["Marketing"], siteManagerSiteIds: [2] }
+  const siteMgr = { id: "s", email: "heyuprossco@gmail.com", isOwner: false, isCompany: false, canViewDashboard: false, leadAreas: [], siteManagerSiteIds: [2] }
+  assert.equal(canViewPayslips(self as never, apprentice), true)
+  assert.equal(canViewPayslips(martin as never, apprentice), true)
+  assert.equal(canViewPayslips(luke as never, apprentice), true)
+  assert.equal(canViewPayslips(mario as never, apprentice), false)
+  assert.equal(canViewPayslips(siteMgr as never, apprentice), false)
+  assert.equal(canViewPayslips(siteMgr as never, { userId: null }), false)
+  assert.equal(canAddPayslips(self as never), false)
+  assert.equal(canAddPayslips(luke as never), true)
+  assert.equal(canAddPayslips(mario as never), false)
 })

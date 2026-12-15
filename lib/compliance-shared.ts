@@ -3,7 +3,8 @@
 export const ISSUE_KINDS = {
   "below-minimum": { label: "Below minimum wage", severity: "high" },
   "wage-unpriced": { label: "Wage can't be calculated", severity: "high" },
-  "late-payment": { label: "Wage paid late or still owed", severity: "high" },
+  "wage-owed": { label: "Wage owed", severity: "high" },
+  "late-payment": { label: "Wage paid late", severity: "high" },
   "missed-break": { label: "Break not taken", severity: "medium" },
   "young-worker-hours": { label: "Under-18 working-time limit", severity: "high" },
   "hours-missing": { label: "Hours not confirmed", severity: "medium" },
@@ -14,6 +15,8 @@ export const ISSUE_KINDS = {
   "cash-disputed": { label: "Cash payment disputed", severity: "high" },
   "missing-data": { label: "Missing pay details", severity: "medium" },
   "rate-change-due": { label: "Minimum-wage band change coming", severity: "low" },
+  "sickness-unconfirmed": { label: "Sickness not confirmed", severity: "medium" },
+  "fit-note-missing": { label: "Fit note missing", severity: "medium" },
   manual: { label: "Raised by HR", severity: "medium" },
 } as const
 
@@ -41,6 +44,20 @@ export type ComplianceIssue = {
   resolvedByName: string | null
   resolvedAt: string | null
   createdAt: string
+  closureRequestedByName: string | null
+  closureRequestedAt: string | null
+  closureReason: string | null
+  closureOutcome: string | null
+}
+
+/**
+ * Issues about money owed. They close automatically when a payment clears
+ * the balance; closing one by hand while money is still owed needs a reason
+ * AND a second HR approver (never the person who asked).
+ */
+export const MONEY_KINDS = ["wage-owed", "wage-unpriced", "below-minimum"] as const
+export function isMoneyKind(kind: string): boolean {
+  return (MONEY_KINDS as readonly string[]).includes(kind)
 }
 
 /** Every automated finding is a prompt for a person to check, never a verdict. */

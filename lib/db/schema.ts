@@ -9,6 +9,7 @@ import {
   date,
   unique,
   jsonb,
+  customType,
 } from "drizzle-orm/pg-core"
 
 // --- Better Auth required tables -------------------------------------------
@@ -412,6 +413,13 @@ export const actions = pgTable("actions", {
   autoEscalated: boolean("auto_escalated").notNull().default(false),
   // Flags this action as a risk for the weekly operational meeting register.
   isRisk: boolean("is_risk").notNull().default(false),
+  // Stage 5 enforcement. escalationLevel: 0 none, 1 functional lead (>7d
+  // overdue), 2 CEO (>14d overdue). lastChasedAt = last reminder/escalation sent.
+  escalationLevel: integer("escalation_level").notNull().default(0),
+  lastChasedAt: timestamp("last_chased_at"),
+  nextReviewDate: date("next_review_date"),
+  // Possible duplicate flagged for a human merge decision. Never auto-deleted.
+  duplicateOfId: integer("duplicate_of_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 })
@@ -519,8 +527,14 @@ export const decisions = pgTable("decisions", {
   decidedBy: text("decided_by").notNull(),
   decidedByUserId: text("decided_by_user_id"),
   createdByUserId: text("created_by_user_id"),
-  status: text("status").notNull().default("Active"), // Active | Superseded | Reversed
+  status: text("status").notNull().default("Active"), // Pending | Active | Superseded | Reversed
   reviewDate: date("review_date"),
+  // Stage 5: decisions needed. A Pending decision has an owner and a
+  // decision-by date; the outcome is written when it's decided.
+  ownerUserId: text("owner_user_id"),
+  decisionBy: date("decision_by"),
+  outcome: text("outcome"),
+  sourceActionId: integer("source_action_id"),
   decidedOn: date("decided_on").notNull().defaultNow(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -1096,6 +1110,14 @@ export const hrComplianceIssues = pgTable("hr_compliance_issues", {
   resolvedByName: text("resolved_by_name"),
   resolvedAt: timestamp("resolved_at"),
   escalatedAt: timestamp("escalated_at"),
+  // Stage 5 reconciliation: the wage record a money issue is about, and the
+  // two-person closure (requested by one HR person, approved by another).
+  wageRecordId: integer("wage_record_id"),
+  closureRequestedByUserId: text("closure_requested_by_user_id"),
+  closureRequestedByName: text("closure_requested_by_name"),
+  closureRequestedAt: timestamp("closure_requested_at"),
+  closureReason: text("closure_reason"),
+  closureOutcome: text("closure_outcome"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 })
@@ -1112,5 +1134,127 @@ export const hrAuditLog = pgTable("hr_audit_log", {
   detail: jsonb("detail").$type<Record<string, unknown>>(),
   actorUserId: text("actor_user_id"),
   actorName: text("actor_name").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+// --- Stage 5: governance enforcement ---------------------------------------
+// Append-only log of governance changes (RAID edits, escalations, decisions,
+// meetings, duplicate flags). Feeds the Governance > Activity tab.
+export const governanceEvents = pgTable("governance_events", {
+  id: serial("id").primaryKey(),
+  entity: text("entity").notNull(), // action | decision | meeting | site_check
+  entityId: integer("entity_id"),
+  action: text("action").notNull(),
+  summary: text("summary").notNull(),
+  functionArea: text("function_area"),
+  actorUserId: text("actor_user_id"),
+  actorName: text("actor_name").notNull().default("System"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+// A governance forum actually held (weekly leadership, fortnightly RAID,
+// monthly people/finance, quarterly board, daily exception check). Cadence
+// "last held" dates come from here, not from computed recurrence.
+export const governanceMeetings = pgTable("governance_meetings", {
+  id: serial("id").primaryKey(),
+  forum: text("forum").notNull(),
+  heldOn: date("held_on").notNull(),
+  agenda: text("agenda"),
+  attendees: text("attendees"),
+  minutes: text("minutes"),
+  actionsOut: text("actions_out"),
+  completed: boolean("completed").notNull().default(false),
+  recordedByUserId: text("recorded_by_user_id"),
+  recordedByName: text("recorded_by_name"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+})
+
+// Weekly site standards check, separate from takings entry.
+export const siteStandardsChecks = pgTable(
+  "site_standards_checks",
+  {
+    id: serial("id").primaryKey(),
+    siteId: integer("site_id").notNull(),
+    weekEnding: date("week_ending").notNull(),
+    items: jsonb("items").$type<Record<string, { ok: boolean; note?: string }>>().notNull(),
+    failedCount: integer("failed_count").notNull().default(0),
+    submittedByUserId: text("submitted_by_user_id"),
+    submittedByName: text("submitted_by_name"),
+    submittedAt: timestamp("submitted_at").notNull().defaultNow(),
+  },
+  (t) => [unique("site_standards_checks_site_week").on(t.siteId, t.weekEnding)],
+)
+
+// Statutory Sick Pay rules, effective-dated like the minimum-wage bands. The
+// row in force on a sick day decides the weekly rate, AWE cap, waiting days,
+// lower earnings limit (null = none) and the maximum entitlement.
+export const sspRates = pgTable("ssp_rates", {
+  id: serial("id").primaryKey(),
+  effectiveFrom: date("effective_from").notNull(),
+  weeklyRate: numeric("weekly_rate").notNull(),
+  awePercent: integer("awe_percent").notNull().default(80),
+  waitingDays: integer("waiting_days").notNull().default(0),
+  lowerEarningsLimit: numeric("lower_earnings_limit"),
+  maxWeeks: integer("max_weeks").notNull().default(28),
+  aweWeeks: integer("awe_weeks").notNull().default(8),
+  note: text("note"),
+  createdByName: text("created_by_name"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+// SSP detail for a sickness absence (one per leave_requests sickness row).
+// SSP is only paid once a manager or HR has confirmed the absence.
+export const sicknessAbsences = pgTable(
+  "sickness_absences",
+  {
+    id: serial("id").primaryKey(),
+    leaveRequestId: integer("leave_request_id").notNull(),
+    barberId: integer("barber_id").notNull(),
+    // self-cert | fit-note | none
+    evidence: text("evidence").notNull().default("none"),
+    fitNoteFrom: date("fit_note_from"),
+    fitNoteTo: date("fit_note_to"),
+    confirmedAt: timestamp("confirmed_at"),
+    confirmedByUserId: text("confirmed_by_user_id"),
+    confirmedByName: text("confirmed_by_name"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [unique("sickness_absences_leave").on(t.leaveRequestId)],
+)
+
+// --- Apprentice payslips (Stage 5) ------------------------------------
+// One row per payslip in the apprentice's own record. Extracted figures are
+// stored as columns; the original PDF is kept alongside (private, served only
+// to the apprentice and HR). Append-only: corrections are a new row that
+// supersedes the old one, never an edit.
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+})
+
+export const apprenticePayslips = pgTable("apprentice_payslips", {
+  id: serial("id").primaryKey(),
+  barberId: integer("barber_id").notNull(),
+  payDate: date("pay_date").notNull(),
+  periodStart: date("period_start"),
+  periodEnd: date("period_end"),
+  hoursPaid: numeric("hours_paid"),
+  grossPay: numeric("gross_pay").notNull(),
+  sspPaid: numeric("ssp_paid"),
+  tax: numeric("tax"),
+  employeeNi: numeric("employee_ni"),
+  pension: numeric("pension"),
+  netPay: numeric("net_pay").notNull(),
+  taxCode: text("tax_code"),
+  note: text("note"),
+  pdfName: text("pdf_name"),
+  pdfSize: integer("pdf_size"),
+  pdf: bytea("pdf"),
+  // upload | historical
+  source: text("source").notNull().default("upload"),
+  supersedesId: integer("supersedes_id"),
+  createdByUserId: text("created_by_user_id"),
+  createdByName: text("created_by_name"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 })

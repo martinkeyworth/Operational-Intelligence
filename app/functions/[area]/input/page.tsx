@@ -94,9 +94,9 @@ export default async function FunctionAreaInputPage({
   return (
     <AppShell user={user}>
       <PageHeader
-        meta={`${area.label} · ${area.ownerRole}`}
+        meta={`${area.label} · ${area.accountable.name} (${area.accountable.title})`}
         title={`${area.label} — Weekly Input`}
-        subtitle={`Enter this week's ${area.label} measures. Each is scored RAG and feeds the overall business RAG on the dashboard.`}
+        subtitle={`Enter this week's ${area.label} measures. Values are recorded as entered and shown against their target.`}
       >
         {week && <WeekSelector weeks={weeks} current={week} />}
       </PageHeader>

@@ -11,6 +11,7 @@ import {
   sites,
 } from "@/lib/db/schema"
 import { londonToday } from "@/lib/pay-rates"
+import { sspLinesForWeek } from "@/lib/ssp"
 import { addDaysIso } from "@/lib/rota-shared"
 import { dayPaidMinutes, type HoursDay } from "@/lib/hours-shared"
 import {
@@ -20,8 +21,7 @@ import {
   wageStatus,
   type WageLine,
   type WagePayment,
-  type WageView,
-} from "@/lib/wages-shared"
+  type WageView, isOwed } from "@/lib/wages-shared"
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -80,7 +80,12 @@ export async function priceWeek(barberId: number, days: HoursDay[]) {
       below: false,
     })
   }
-  const { lines, issues, belowMinimum } = checkMinimumWage(pricedLines, profile, minimums)
+  const checkedWage = checkMinimumWage(pricedLines, profile, minimums)
+  const weekEnding = days.map((d) => d.date).sort().at(-1) ?? ""
+  const ssp = await sspLinesForWeek(barberId, weekEnding, days)
+  const lines = [...checkedWage.lines, ...ssp.lines].sort((a, b) => a.date.localeCompare(b.date))
+  const issues = [...checkedWage.issues, ...ssp.issues]
+  const belowMinimum = checkedWage.belowMinimum
 
   const priced = lines.every((l) => l.amount != null)
   const grossPay = priced ? round2(lines.reduce((s, l) => s + (l.amount ?? 0), 0)) : null
@@ -262,5 +267,5 @@ export async function getOutstandingWages(): Promise<OutstandingWage[]> {
   const views = await loadViews(rows.map((r) => r.record))
   return views
     .map((v, i) => ({ ...v, name: rows[i].name, siteName: rows[i].siteName ?? "No site", active: rows[i].active }))
-    .filter((v) => v.status !== "paid")
+    .filter((v) => isOwed(v.status))
 }

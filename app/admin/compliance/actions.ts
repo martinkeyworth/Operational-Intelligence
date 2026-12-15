@@ -6,6 +6,7 @@ import { db } from "@/lib/db"
 import { barbers, hrComplianceIssues } from "@/lib/db/schema"
 import { requirePayAdmin } from "@/lib/access"
 import { runComplianceChecks } from "@/lib/compliance"
+import { isMoneyKind } from "@/lib/compliance-shared"
 import { audit } from "@/lib/hr-audit"
 import { isIsoDate, weekEndingFor } from "@/lib/rota-shared"
 
@@ -35,6 +36,65 @@ export async function closeIssue(formData: FormData): Promise<Result> {
     : []
   if (!issue) return { ok: false, error: "Unknown issue." }
   if (issue.status !== "open") return { ok: false, error: "This issue is already closed." }
+
+  // Money still owed can't be closed by one person. Re-run the check first so
+  // a payment that has just cleared the balance closes it without approval.
+  if (isMoneyKind(issue.kind)) {
+    await runComplianceChecks()
+    const [fresh] = await db.select().from(hrComplianceIssues).where(eq(hrComplianceIssues.id, id))
+    if (!fresh || fresh.status !== "open") {
+      refresh(issue.barberId)
+      return { ok: true, message: "Payment found — the issue closed automatically." }
+    }
+    if (!fresh.closureRequestedAt) {
+      await db
+        .update(hrComplianceIssues)
+        .set({
+          closureRequestedByUserId: hr.id,
+          closureRequestedByName: hr.name,
+          closureRequestedAt: new Date(),
+          closureReason: note,
+          closureOutcome: outcome,
+          updatedAt: new Date(),
+        })
+        .where(eq(hrComplianceIssues.id, id))
+      await audit({
+        barberId: issue.barberId,
+        entity: "compliance_issue",
+        entityId: id,
+        action: "closure-requested",
+        summary: `Closure without payment requested: ${issue.title}`,
+        detail: { outcome, note },
+        actor: { id: hr.id, name: hr.name },
+      })
+      refresh(issue.barberId)
+      return { ok: true, message: "No payment recorded — a second HR person must approve closing this." }
+    }
+    if (fresh.closureRequestedByUserId === hr.id)
+      return { ok: false, error: "You asked to close this. A different HR person must approve it." }
+    await db
+      .update(hrComplianceIssues)
+      .set({
+        status: fresh.closureOutcome === "dismissed" ? "dismissed" : "resolved",
+        resolutionNote: `${fresh.closureReason} — approved by ${hr.name}: ${note}`,
+        resolvedByName: `${fresh.closureRequestedByName} + ${hr.name}`,
+        resolvedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(hrComplianceIssues.id, id))
+    await audit({
+      barberId: issue.barberId,
+      entity: "compliance_issue",
+      entityId: id,
+      action: "closure-approved",
+      summary: `Closed without payment (2 approvers): ${issue.title}`,
+      detail: { requestedBy: fresh.closureRequestedByName, reason: fresh.closureReason, approverNote: note },
+      actor: { id: hr.id, name: hr.name },
+    })
+    refresh(issue.barberId)
+    return { ok: true, message: "Closure approved by a second HR person." }
+  }
+
   await db
     .update(hrComplianceIssues)
     .set({ status: outcome, resolutionNote: note, resolvedByName: hr.name, resolvedAt: new Date(), updatedAt: new Date() })
@@ -65,7 +125,19 @@ export async function reopenIssue(formData: FormData): Promise<Result> {
   if (issue.status === "open") return { ok: false, error: "This issue is already open." }
   await db
     .update(hrComplianceIssues)
-    .set({ status: "open", resolutionNote: null, resolvedByName: null, resolvedAt: null, escalatedAt: null, updatedAt: new Date() })
+    .set({
+      status: "open",
+      resolutionNote: null,
+      resolvedByName: null,
+      resolvedAt: null,
+      escalatedAt: null,
+      closureRequestedByUserId: null,
+      closureRequestedByName: null,
+      closureRequestedAt: null,
+      closureReason: null,
+      closureOutcome: null,
+      updatedAt: new Date(),
+    })
     .where(eq(hrComplianceIssues.id, id))
   await audit({
     barberId: issue.barberId,

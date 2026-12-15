@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge"
 import { bandLabel, fmtDay, fmtMoney } from "@/lib/pay-shared"
 import { fmtMins, fmtShortDay } from "@/lib/rota-shared"
+import { SSP_STATUS_LABEL } from "@/lib/ssp-shared"
 import { WAGE_STATUS_LABEL, type WageStatus, type WageView } from "@/lib/wages-shared"
 
 export function WageStatusBadge({ status }: { status: WageStatus }) {
@@ -86,6 +87,12 @@ export function WageSummary({ wage, showLines = true }: { wage: WageView; showLi
                   <td className="py-1.5 pr-3 text-foreground">
                     {fmtShortDay(l.date)}
                     {l.kind === "holiday" && <span className="text-muted-foreground"> · holiday</span>}
+                    {l.kind === "ssp" && (
+                      <span className="block text-xs text-muted-foreground">
+                        Sick ·{" "}
+                        {SSP_STATUS_LABEL[(l.sspStatus ?? "ssp") as keyof typeof SSP_STATUS_LABEL] ?? l.sspStatus}
+                      </span>
+                    )}
                   </td>
                   <td className="py-1.5 pr-3 font-mono text-foreground">{fmtMins(l.paidMins)}</td>
                   <td className={`py-1.5 pr-3 font-mono ${l.below ? "text-destructive" : "text-foreground"}`}>

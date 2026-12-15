@@ -270,14 +270,6 @@ export function EditActionDialog({
           </div>
           <div className="grid grid-cols-2 items-end gap-4">
             <div className="grid gap-2">
-              <Label>RAG</Label>
-              <RagSelect
-                id={action.id}
-                rag={action.rag}
-                overridden={action.ragOverridden}
-              />
-            </div>
-            <div className="grid gap-2">
               <Label>Risk</Label>
               <RiskField id={action.id} isRisk={action.isRisk} />
             </div>

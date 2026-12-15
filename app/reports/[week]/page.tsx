@@ -75,10 +75,9 @@ export default async function ReportPage({
       <PageHeader
         meta={`Weekly board report · w/e ${fmtWeekLong(week)}`}
         title="Weekly Board Report"
-        subtitle="AI week-on-week analysis, leadership narrative and the overall business RAG."
+        subtitle="AI week-on-week analysis and leadership narrative. Figures are counts and values only."
       >
         <div className="flex items-center gap-3">
-          <RagBadge rag={overallRag} className="px-3 py-1 text-sm" />
           <span className="text-2xl font-bold tabular-nums text-foreground">
             {overallPct}%
           </span>

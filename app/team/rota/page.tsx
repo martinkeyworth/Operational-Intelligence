@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { redirect } from "next/navigation"
+import { AccessNotice, NO_APPRENTICES_REASON } from "@/components/access-notice"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
@@ -35,7 +35,9 @@ export default async function RotaPage({
     : null
 
   const viewable = [...(ownApprentice ? [ownApprentice] : []), ...manageable.filter((a) => a.barberId !== ownApprentice?.barberId)]
-  if (viewable.length === 0) redirect("/team")
+  if (viewable.length === 0) {
+    return <AccessNotice user={user} meta="Apprentice rota" title="No apprentices to show" reason={NO_APPRENTICES_REASON} />
+  }
 
   const requestedId = Number(params.barber)
   if (!params.barber && !ownApprentice && viewable.length > 1) {

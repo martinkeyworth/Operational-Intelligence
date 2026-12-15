@@ -13,6 +13,8 @@ import { MarketingEntryCard } from "@/components/marketing-entry-card"
 import { SubletCard } from "@/components/sublet-card"
 import { TrainingCard } from "@/components/training-card"
 import { WeekSelector } from "@/components/week-selector"
+import { StandardsCheckCard } from "@/components/standards-check-card"
+import { getStandardsCheck } from "@/lib/governance"
 import { CheckCircle2, ClipboardEdit, CalendarClock, Share2 } from "lucide-react"
 import {
   getSelectableWeeks,
@@ -90,6 +92,7 @@ export default async function MySitePage({
           ?.kpis ?? []
       : []
   const capacity = week ? await getCapacityKpis(siteId, week) : null
+  const standardsCheck = week ? await getStandardsCheck(siteId, week) : null
   const trainingConfirm =
     isTraining && week
       ? await getTrainingConfirmation(siteId, week)
@@ -299,6 +302,15 @@ export default async function MySitePage({
             )}
 
             {sublet && <SubletCard sublet={sublet} history={subletHistory} />}
+
+            {week && (
+              <StandardsCheckCard
+                siteId={siteId}
+                weekEnding={week}
+                weekLabel={`Week ending ${fmtWeekLong(week)}`}
+                existing={standardsCheck}
+              />
+            )}
           </>
         )}
       </div>

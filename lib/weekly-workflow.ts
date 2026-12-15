@@ -2249,6 +2249,8 @@ export const STEPS = {
   "red-action-reminders": remindRedActionOwners,
   "raid-ai-analysis": raidAiAnalysis,
   escalate: runDailyEscalation,
+  "raid-enforce": async () => (await import("@/lib/raid-enforcement")).runRaidEnforcement(),
+  "daily-exceptions": async () => (await import("@/lib/daily-exceptions")).runDailyExceptionCheck(),
 } as const
 
 export type StepName = keyof typeof STEPS

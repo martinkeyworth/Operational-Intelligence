@@ -24,45 +24,28 @@ export default async function FunctionsPage() {
     (scorecard?.areas ?? []).map((a) => [a.key, a]),
   )
 
+  // Factual counts only (RAG retired). Same source as Leadership + Continuity.
   const totalOpen = areas.reduce((s, a) => s + a.open, 0)
-  const greenAreas = (scorecard?.areas ?? []).filter(
-    (a) => a.rag === "green",
-  ).length
-  const redAreas = (scorecard?.areas ?? []).filter((a) => a.rag === "red").length
+  const totalOverdue = areas.reduce((s, a) => s + a.overdue, 0)
+  const totalEscalated = areas.reduce((s, a) => s + a.escalated, 0)
+  const areasWithOverdue = areas.filter((a) => a.overdue > 0).length
 
   return (
     <AppShell user={user}>
       <PageHeader
         meta="Functional Reporting"
         title="Functional Areas"
-        subtitle="Every business function inputs weekly data, is scored against its KPIs, and rolls up to a single overall business RAG. Drill into any area to see its KPIs and manage actions."
-      >
-        {scorecard && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">
-              Business RAG · {scorecard.overallPct}%
-            </span>
-            <RagBadge rag={scorecard.overallRag} className="px-3 py-1 text-sm" />
-          </div>
-        )}
-      </PageHeader>
+        subtitle="Every business function inputs weekly data and owns a RAID register. Figures below are counts and values only — drill into any area to see its KPIs and manage actions."
+      />
       <div className="space-y-8 px-5 py-6 md:px-8">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <StatCard label="Open items" value={totalOpen} sub="Across all areas" />
+          <StatCard label="Overdue items" value={totalOverdue} sub="Past due date" />
+          <StatCard label="Escalated items" value={totalEscalated} sub="Lead or CEO" />
           <StatCard
-            label="Overall Business RAG"
-            value={scorecard ? `${scorecard.overallPct}%` : "—"}
-            sub={week ? `W/E ${fmtWeekLong(week)}` : "No data"}
-          />
-          <StatCard
-            label="Areas On Track"
-            value={`${greenAreas}/${scorecard?.areas.length ?? areas.length}`}
-            sub="Green this week"
-          />
-          <StatCard label="Open Actions" value={totalOpen} />
-          <StatCard
-            label="Areas In The Red"
-            value={redAreas}
-            sub={redAreas > 0 ? "Need attention" : "All clear"}
+            label="Areas with overdue items"
+            value={`${areasWithOverdue}/${areas.length}`}
+            sub={week ? `KPIs W/E ${fmtWeekLong(week)}` : "No KPI week yet"}
           />
         </div>
 

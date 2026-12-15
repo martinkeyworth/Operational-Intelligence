@@ -78,7 +78,7 @@ export function GroupDashboard({
   submissions: SubmissionSummary
 }) {
   const risks = actions
-    .filter((a) => a.status !== "Closed" && (a.rag === "red" || a.escalated))
+    .filter((a) => a.status !== "Closed" && (a.escalated || a.overdue))
     .slice(0, 5)
 
   // The overview measures against ONE consistent yardstick: the current
@@ -96,7 +96,7 @@ export function GroupDashboard({
       <PageHeader
         meta="Group Executive View"
         title="Operational Intelligence & Governance"
-        subtitle="Weekly group performance, RAG status and key risks across all LTZ sites. Saturday-to-Saturday reporting with worst-status roll-up at every level."
+        subtitle="Weekly group performance, open RAID items and key risks across all LTZ sites. Saturday-to-Saturday reporting — figures are counts and values only."
       >
         <Link href="/reports/submissions" aria-label="View weekly submissions">
           <RagBadge
@@ -108,9 +108,8 @@ export function GroupDashboard({
                   : "red"
             }
             label={
-              submissions.complete
-                ? `${summary.confirmedSites}/${summary.siteCount} confirmed · all data in`
-                : `${summary.confirmedSites}/${summary.siteCount} confirmed · ${submissions.outstandingCount} outstanding`
+              // Data completeness only — never read as an outcome/assurance signal.
+              `Data in: ${summary.confirmedSites}/${summary.siteCount} sites · ${submissions.outstandingCount} submissions outstanding`
             }
             className="px-3 py-1 text-sm"
           />
@@ -219,52 +218,6 @@ export function GroupDashboard({
           />
         </div>
 
-        {/* Business scorecard — every functional area scored & rolled up */}
-        <Card className="p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">
-                Business Scorecard
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Weighted RAG across all six functional areas
-              </p>
-            </div>
-            <Link
-              href="/functions"
-              className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-            >
-              Functions
-              <ArrowRight className="h-3 w-3" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-            {scorecard.areas.map((a) => (
-              <Link
-                key={a.key}
-                href={`/functions/${encodeURIComponent(a.key)}`}
-                className="group rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary/40"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                    <RagDot rag={a.rag} />
-                    <span className="truncate">{a.label}</span>
-                  </span>
-                </div>
-                <p className="mt-2 text-lg font-semibold tabular-nums text-foreground">
-                  {a.pct}%
-                </p>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={`h-full rounded-full ${barFill(a.rag)}`}
-                    style={{ width: `${Math.max(4, Math.min(100, a.pct))}%` }}
-                  />
-                </div>
-              </Link>
-            ))}
-          </div>
-        </Card>
-
         {/* Group weekly takings: actual vs target */}
         <Card className="p-5">
           <div className="mb-4">
@@ -333,7 +286,7 @@ export function GroupDashboard({
                   <div className="mt-3">
                     <SiteDimension
                       label="Learner capacity"
-                      valueText={s.trainingRag === "green" ? "On track" : "Below"}
+                      valueText={`${s.activeBarbers} learners`}
                       pct={100}
                       rag={s.trainingRag}
                     />
@@ -383,7 +336,7 @@ export function GroupDashboard({
                 Decisions &amp; Interventions Required
               </h2>
               <p className="text-xs text-muted-foreground">
-                Critical &amp; escalated items — what must happen, who owns it,
+                Escalated &amp; overdue items — what must happen, who owns it,
                 and by when
               </p>
             </div>

@@ -14,7 +14,8 @@ import {
   getActivitySummary,
   getSiteOptions,
 } from "@/lib/registers"
-import { getReviewCadence } from "@/lib/cadence"
+import { getDefaultWeek } from "@/lib/data"
+import { getAssurance, getForumEvidence } from "@/lib/governance"
 
 /**
  * Governance hub — one place for the full RAID model plus leading-indicator
@@ -38,7 +39,12 @@ export default async function GovernancePage() {
       getSiteOptions(),
     ])
 
-  const cadence = getReviewCadence()
+  const assuranceWeek = await getDefaultWeek()
+  const [forums, assurance] = await Promise.all([
+    getForumEvidence(),
+    getAssurance(assuranceWeek),
+  ])
+  const cadence = { forums, assurance, assuranceWeek }
 
   return (
     <AppShell user={user}>

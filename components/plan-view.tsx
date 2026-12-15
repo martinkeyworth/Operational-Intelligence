@@ -50,7 +50,7 @@ export function PlanView({
       >
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground">
-            Plan RAG · {planProgress.chairAttainmentPct}%
+            Plan attainment · {planProgress.chairAttainmentPct}%
           </span>
           <RagBadge rag={planProgress.chairRag} className="px-3 py-1 text-sm" />
         </div>

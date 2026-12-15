@@ -180,20 +180,7 @@ export function AddActionDialog({
                   <option value="Low">Low</option>
                 </select>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="rag">RAG</Label>
-                <select
-                  id="rag"
-                  name="rag"
-                  defaultValue="auto"
-                  className={fieldClass()}
-                >
-                  <option value="auto">Auto (calculated)</option>
-                  <option value="red">Red</option>
-                  <option value="amber">Amber</option>
-                  <option value="green">Green</option>
-                </select>
-              </div>
+              <input type="hidden" name="rag" value="auto" />
               <div className="grid gap-2">
                 <Label htmlFor="dueDate">Due date</Label>
                 <Input id="dueDate" name="dueDate" type="date" />

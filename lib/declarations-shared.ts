@@ -37,6 +37,12 @@ export const DECLARATION_QUESTIONS: DeclarationQuestion[] = [
     concernAnswer: "yes",
   },
   {
+    key: "sicknessRecorded",
+    manager: "Is every day they were off sick recorded on Sickness & SSP (answer yes if they weren't off sick)?",
+    apprentice: "Is every day you were off sick recorded correctly (answer yes if you weren't off sick)?",
+    concernAnswer: "no",
+  },
+  {
     key: "paidInFull",
     manager: "Were they paid in full and on time for their last wage that was due?",
     apprentice: "Were you paid in full and on time for your last wage that was due?",

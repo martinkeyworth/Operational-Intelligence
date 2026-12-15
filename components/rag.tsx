@@ -1,35 +1,16 @@
 import { cn } from "@/lib/utils"
 import type { Rag } from "@/lib/data"
 
-const LABELS: Record<Rag, string> = {
-  green: "On track",
-  amber: "At risk",
-  red: "Critical",
-}
+// RAG is retired (stage 5) until the scoring process is redesigned. These
+// components stay as no-colour shims so existing call sites keep compiling:
+// RagDot renders nothing, RagBadge only renders an explicit factual label in
+// a neutral style, and ragText never returns a status word.
 
-const DOT: Record<Rag, string> = {
-  green: "bg-rag-green",
-  amber: "bg-rag-amber",
-  red: "bg-rag-red",
-}
-
-const PILL: Record<Rag, string> = {
-  green: "bg-rag-green/15 text-rag-green border-rag-green/30",
-  amber: "bg-rag-amber/15 text-rag-amber border-rag-amber/30",
-  red: "bg-rag-red/15 text-rag-red border-rag-red/30",
-}
-
-export function RagDot({ rag, className }: { rag: Rag; className?: string }) {
-  return (
-    <span
-      className={cn("inline-block h-2.5 w-2.5 rounded-full", DOT[rag], className)}
-      aria-label={LABELS[rag]}
-    />
-  )
+export function RagDot(_props: { rag: Rag; className?: string }) {
+  return null
 }
 
 export function RagBadge({
-  rag,
   label,
   className,
 }: {
@@ -37,20 +18,19 @@ export function RagBadge({
   label?: string
   className?: string
 }) {
+  if (!label) return null
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
-        PILL[rag],
+        "inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground",
         className,
       )}
     >
-      <span className={cn("h-1.5 w-1.5 rounded-full", DOT[rag])} />
-      {label ?? LABELS[rag]}
+      {label}
     </span>
   )
 }
 
-export function ragText(rag: Rag): string {
-  return LABELS[rag]
+export function ragText(_rag: Rag): string {
+  return ""
 }

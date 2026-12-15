@@ -99,9 +99,9 @@ export async function getHoursPeople(user: AccessUser): Promise<HoursPerson[]> {
     isNotNull(barbers.leavingDate),
     gte(barbers.leavingDate, addDaysIso(londonToday(), -LEAVER_WINDOW_DAYS)),
   )
-  const scope = isHr(user)
-    ? and(eq(barbers.isApprentice, true), or(eq(barbers.active, true), recentLeaver))
-    : and(eq(barbers.isApprentice, true), eq(barbers.active, true), eq(barbers.managerUserId, user.id))
+  // Hours feed pay, so only HR sees other people's sheets; managers handle the rota.
+  if (!isHr(user)) return []
+  const scope = and(eq(barbers.isApprentice, true), or(eq(barbers.active, true), recentLeaver))
   const rows = await db
     .select(personColumns)
     .from(barbers)
@@ -122,8 +122,7 @@ export async function getHoursPerson(barberId: number): Promise<HoursPerson | nu
 
 /** Can this user record (edit / confirm) hours for this apprentice? */
 export function canRecordHoursFor(user: AccessUser, person: HoursPerson): boolean {
-  if (isHr(user)) return true
-  return person.active && person.managerUserId === user.id
+  return isHr(user) && person.barberId > 0
 }
 
 export function isEmployedOn(person: HoursPerson, date: string): boolean {

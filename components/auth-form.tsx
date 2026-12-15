@@ -62,7 +62,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
             <p className="text-sm text-muted-foreground mt-1">
               {isSignUp
                 ? "Register to access the governance platform"
-                : "Access group RAG, KPIs and the action register"}
+                : "Access group KPIs and the action register"}
             </p>
           </div>
 

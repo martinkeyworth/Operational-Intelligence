@@ -9,6 +9,7 @@ import {
   sites,
 } from "@/lib/db/schema"
 import type { AccessUser } from "@/lib/access-types"
+import { canManageApprentice, isRotaLeader } from "@/lib/access-rules"
 import { londonToday } from "@/lib/pay-rates"
 import {
   DAY_NAMES,
@@ -65,17 +66,23 @@ export type RotaView = {
 }
 
 function canManageAll(user: AccessUser): boolean {
-  return user.isOwner || user.isHrLead
+  return isRotaLeader(user)
 }
 
-/** Apprentices whose rota this user can edit: all for HR, else their direct reports. */
+function sitesRun(user: AccessUser): number[] {
+  return user.managedSiteIds ?? user.siteManagerSiteIds ?? []
+}
+
+/** Apprentices whose rota this user can edit: all for the five leaders, else those at sites they run. */
 export async function getManageableApprentices(user: AccessUser): Promise<RotaApprentice[]> {
+  const siteIds = sitesRun(user)
+  if (!canManageAll(user) && siteIds.length === 0) return []
   const scope = canManageAll(user)
     ? and(eq(barbers.active, true), eq(barbers.isApprentice, true))
     : and(
         eq(barbers.active, true),
         eq(barbers.isApprentice, true),
-        eq(barbers.managerUserId, user.id),
+        inArray(barbers.siteId, siteIds),
       )
   return db
     .select({ barberId: barbers.id, name: barbers.name, siteName: sites.name })
@@ -87,11 +94,11 @@ export async function getManageableApprentices(user: AccessUser): Promise<RotaAp
 
 export async function canManageRotaFor(user: AccessUser, barberId: number): Promise<boolean> {
   const [row] = await db
-    .select({ managerUserId: barbers.managerUserId, isApprentice: barbers.isApprentice, active: barbers.active })
+    .select({ siteId: barbers.siteId, isApprentice: barbers.isApprentice, active: barbers.active })
     .from(barbers)
     .where(eq(barbers.id, barberId))
-  if (!row || !row.active || !row.isApprentice) return false
-  return canManageAll(user) || row.managerUserId === user.id
+  if (!row || !row.isApprentice) return false
+  return canManageApprentice(user, { siteId: row.siteId, active: row.active })
 }
 
 export async function getApprentice(barberId: number): Promise<(RotaApprentice & { isApprentice: boolean }) | null> {
