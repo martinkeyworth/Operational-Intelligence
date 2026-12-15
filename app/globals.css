@@ -146,3 +146,27 @@
     @apply font-sans;
   }
 }
+
+/* Mobile tables: horizontal scroll with a visible edge-shadow affordance and a
+   sticky first column so the row label never scrolls away. */
+@layer components {
+  .table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background:
+      linear-gradient(to right, var(--card) 30%, transparent) left / 2rem 100% no-repeat local,
+      linear-gradient(to left, var(--card) 30%, transparent) right / 2rem 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, oklch(0 0 0 / 35%), transparent) left / 0.75rem 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, oklch(0 0 0 / 35%), transparent) right / 0.75rem 100% no-repeat scroll;
+  }
+  @media (max-width: 767px) {
+    .table-scroll table th:first-child,
+    .table-scroll table td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background: var(--card);
+      box-shadow: 1px 0 0 var(--border);
+    }
+  }
+}

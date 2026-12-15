@@ -9,6 +9,7 @@ import { ActionsTable } from "@/components/actions-table"
 import { OperationsActionCard } from "@/components/operations-action-card"
 import { AddActionDialog } from "@/components/add-action-dialog"
 import { ProposedActionsPanel } from "@/components/proposed-actions-panel"
+import { RegisterToolbar, useRegisterFilter, matchesQuery } from "@/components/register-toolbar"
 import type { ActionRow, AssignableOwner, RiskRegister } from "@/lib/data"
 import type { SiteOption } from "@/lib/registers-types"
 import { User } from "lucide-react"
@@ -43,11 +44,63 @@ export function ActionsRegister({
   // not mixed into the live register until a leader accepts them.
   const proposed = actions.filter((a) => a.status === "Proposed")
   const liveActions = actions.filter((a) => a.status !== "Proposed")
+  const filter = useRegisterFilter(liveActions)
+  const [section, setSection] = useState<"register" | "proposals">("register")
+  const ownerGroups = register.groups
+    .map((g) => ({ ...g, risks: g.risks.filter((r) => matchesQuery(r, filter.query)) }))
+    .filter((g) => g.risks.length > 0)
 
   return (
     <div className="space-y-6">
-      <ProposedActionsPanel proposed={proposed} />
+      <div
+        role="tablist"
+        aria-label="Governance register sections"
+        className="flex gap-1 border-b border-border"
+      >
+        {(
+          [
+            { id: "register", label: "Register", count: null },
+            { id: "proposals", label: "AI proposals — review", count: proposed.length },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={section === t.id}
+            onClick={() => setSection(t.id)}
+            className={cn(
+              "-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+              section === t.id
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {t.label}
+            {t.count !== null && (
+              <span
+                className={cn(
+                  "rounded-full px-1.5 py-0.5 text-[11px] font-semibold",
+                  t.count > 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                )}
+              >
+                {t.count}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
 
+      {section === "proposals" ? (
+        proposed.length > 0 ? (
+          <ProposedActionsPanel proposed={proposed} />
+        ) : (
+          <Card className="p-8 text-center text-sm text-muted-foreground">
+            No AI proposals waiting for review.
+          </Card>
+        )
+      ) : (
+      <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Live actions" value={register.total} />
         <StatCard label="Open" value={register.open} />
@@ -104,16 +157,31 @@ export function ActionsRegister({
         <AddActionDialog owners={owners} sites={sites} />
       </div>
 
+      <RegisterToolbar
+        query={filter.query}
+        onQueryChange={filter.setQuery}
+        showClosed={filter.showClosed}
+        onShowClosedChange={filter.setShowClosed}
+        openCount={filter.openCount}
+        closedCount={filter.closedCount}
+      />
+
       {view === "all" ? (
-        <ActionsTable actions={liveActions} owners={owners} focusId={focusId} />
-      ) : register.groups.length === 0 ? (
+        filter.visible.length === 0 ? (
+          <Card className="p-8 text-center text-sm text-muted-foreground">
+            No matching actions.
+          </Card>
+        ) : (
+          <ActionsTable actions={filter.visible} owners={owners} focusId={focusId} />
+        )
+      ) : ownerGroups.length === 0 ? (
         <Card className="p-8 text-center text-sm text-muted-foreground">
           No live actions. New actions you raise will appear here grouped by
           their assigned owner for the weekly operational meeting.
         </Card>
       ) : (
         <div className="space-y-5">
-          {register.groups.map((group) => (
+          {ownerGroups.map((group) => (
             <section
               key={group.ownerUserId ?? "unassigned"}
               className="space-y-2.5"
@@ -139,6 +207,8 @@ export function ActionsRegister({
             </section>
           ))}
         </div>
+      )}
+      </>
       )}
     </div>
   )

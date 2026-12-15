@@ -2,7 +2,7 @@ import { requireUser, canManageLearning } from "@/lib/access"
 import { redirect } from "next/navigation"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader } from "@/components/ui-bits"
-import { PlansRoster } from "@/components/learning/plans-roster"
+import { PlansRosterFilter } from "@/components/learning/plans-roster-filter"
 import { getLearningRoster, hasDirectReports } from "@/lib/learning"
 
 export const dynamic = "force-dynamic"
@@ -34,7 +34,7 @@ export default async function LearningPlansPage() {
         subtitle="Development plans, monthly 1-2-1 status and PBC scores"
       />
       <div className="px-5 py-6 md:px-8">
-        <PlansRoster rows={rows} />
+        <PlansRosterFilter rows={rows} />
       </div>
     </AppShell>
   )

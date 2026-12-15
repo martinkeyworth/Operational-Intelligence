@@ -250,7 +250,7 @@ export function ActionsTable({
 
   return (
     <Card className="p-0">
-      <div className="overflow-x-auto">
+      <div className="table-scroll">
         <Table>
           <TableHeader>
             <TableRow>

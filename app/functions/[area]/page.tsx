@@ -4,7 +4,6 @@ import { requireDashboard, canInputArea } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { areaDisplayLabel } from "@/lib/nav"
 import { PageHeader, StatCard } from "@/components/ui-bits"
-import { ActionsTable } from "@/components/actions-table"
 import { AreaLog } from "@/components/area-log"
 import { KpiScorecard } from "@/components/kpi-scorecard"
 import { MarketingConfirmCard } from "@/components/marketing-confirm-card"
@@ -64,7 +63,22 @@ export default async function FunctionAreaPage({
   const open = actions.filter((a) => a.status !== "Closed")
   const red = open.filter((a) => a.rag === "red").length
   const amber = open.filter((a) => a.rag === "amber").length
-  const rag = red > 0 ? "red" : amber > 0 ? "amber" : "green"
+  // Header status = worst of the open RAID items AND the entered weekly KPIs,
+  // so a clean RAID log can't say "On track" over red KPIs.
+  const enteredKpis = [
+    ...kpis,
+    ...siteKpis.flatMap((s) => s.kpis),
+  ].filter((k) => k.entered)
+  const kpiRed = enteredKpis.some((k) => k.rag === "red")
+  const kpiAmber = enteredKpis.some((k) => k.rag === "amber")
+  const rag =
+    red > 0 || kpiRed ? "red" : amber > 0 || kpiAmber ? "amber" : "green"
+  const ragLabel =
+    open.length === 0 && enteredKpis.length === 0
+      ? "No data yet"
+      : `${rag === "red" ? "Critical" : rag === "amber" ? "At risk" : "On track"} · ${
+          enteredKpis.length > 0 ? "KPIs + RAID" : "RAID only"
+        }`
 
   // Areas with a dedicated, lead-owned weekly input page. Marketing is entered
   // per-site, but the Marketing lead (Mario) can enter or override EVERY site's
@@ -86,7 +100,7 @@ export default async function FunctionAreaPage({
         title={areaDisplayLabel(area.key, area.label)}
         subtitle={area.description}
       >
-        <RagBadge rag={rag} className="px-3 py-1 text-sm" />
+        <RagBadge rag={rag} label={ragLabel} className="px-3 py-1 text-sm" />
         {canInput && (
           <Link
             href={`/functions/${area.key}/input`}
@@ -208,15 +222,6 @@ export default async function FunctionAreaPage({
           owners={owners}
           canManage={isLead}
         />
-
-        <details className="group">
-          <summary className="cursor-pointer text-sm font-semibold text-foreground">
-            Full register table
-          </summary>
-          <div className="mt-3">
-            <ActionsTable actions={actions} owners={owners} />
-          </div>
-        </details>
       </div>
     </AppShell>
   )

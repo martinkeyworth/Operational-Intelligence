@@ -27,6 +27,8 @@ import { Plus, Pencil, Check, Clock, ShieldAlert, AlertCircle, ListTodo } from "
 import { createLogEntry, editLogEntry, closeLogEntry } from "@/app/functions/log-actions"
 import { ENTRY_TYPES, type EntryType } from "@/lib/access-types"
 import type { ActionRow, AssignableOwner } from "@/lib/data"
+import { ActionsTable } from "@/components/actions-table"
+import { RegisterToolbar, useRegisterFilter } from "@/components/register-toolbar"
 
 const UNASSIGNED = "__none__"
 const TYPE_META: Record<
@@ -49,9 +51,11 @@ type Props = {
 }
 
 export function AreaLog({ areaKey, areaLabel, entries, owners, canManage }: Props) {
+  const filter = useRegisterFilter(entries)
+  const [view, setView] = useState<"cards" | "table">("cards")
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-foreground">
             {areaLabel} RAID Log
@@ -60,17 +64,57 @@ export function AreaLog({ areaKey, areaLabel, entries, owners, canManage }: Prop
             Risks, issues and actions for this area — rolls up to the group dashboard.
           </p>
         </div>
-        {canManage && (
-          <EntryDialog areaKey={areaKey} owners={owners} mode="create" />
-        )}
+        <div className="flex items-center gap-2">
+          <div role="tablist" aria-label="RAID log view" className="inline-flex items-center gap-1 rounded-lg bg-muted p-1">
+            {(["cards", "table"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={`inline-flex h-7 items-center rounded-md px-3 text-xs font-medium ${view === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                {v === "cards" ? "By type" : "Table"}
+              </button>
+            ))}
+          </div>
+          {canManage && (
+            <EntryDialog areaKey={areaKey} owners={owners} mode="create" />
+          )}
+        </div>
       </div>
 
+      <RegisterToolbar
+        query={filter.query}
+        onQueryChange={filter.setQuery}
+        showClosed={filter.showClosed}
+        onShowClosedChange={filter.setShowClosed}
+        openCount={filter.openCount}
+        closedCount={filter.closedCount}
+      />
+
+      {entries.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
+          Nothing logged for this area yet.
+          {canManage ? " Use \u201cNew entry\u201d to add the first risk, issue or action." : ""}
+        </p>
+      ) : view === "table" ? (
+        filter.visible.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
+            No matching entries.
+          </p>
+        ) : (
+          <ActionsTable actions={filter.visible} owners={owners} />
+        )
+      ) : (
       <div className="grid gap-4 lg:grid-cols-3">
         {ENTRY_TYPES.map((type) => {
-          const list = entries.filter((e) => (e.entryType ?? "Action") === type)
+          const all = entries.filter((e) => (e.entryType ?? "Action") === type)
+          const list = filter.visible.filter((e) => (e.entryType ?? "Action") === type)
           const meta = TYPE_META[type]
           const Icon = meta.icon
-          const openCount = list.filter((e) => e.status !== "Closed").length
+          const openCount = all.filter((e) => e.status !== "Closed").length
           return (
             <Card key={type} className="flex flex-col gap-3 p-4">
               <div className="flex items-center justify-between">
@@ -89,7 +133,9 @@ export function AreaLog({ areaKey, areaLabel, entries, owners, canManage }: Prop
               <div className="flex flex-col gap-2">
                 {list.length === 0 && (
                   <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-                    No {meta.label.toLowerCase()} logged.
+                    {all.length === 0
+                      ? `No ${meta.label.toLowerCase()} logged.`
+                      : `No open ${meta.label.toLowerCase()}${filter.query ? " matching the filter" : ""}.`}
                   </p>
                 )}
                 {list.map((e) => (
@@ -105,6 +151,7 @@ export function AreaLog({ areaKey, areaLabel, entries, owners, canManage }: Prop
           )
         })}
       </div>
+      )}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import { canManagePay, requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader } from "@/components/ui-bits"
+import { PersonPicker } from "@/components/person-picker"
 import { HoursEditor } from "@/components/hours-editor"
 import { HoursReopen } from "@/components/hours-reopen"
 import { WageSummary } from "@/components/wage-summary"
@@ -35,6 +36,14 @@ export default async function HoursPage({
   const viewable = [...(own ? [own] : []), ...manageable.filter((p) => p.barberId !== own?.barberId)]
   if (viewable.length === 0) redirect("/team")
 
+  if (!params.barber && !own && viewable.length > 1) {
+    return (
+      <AppShell user={user}>
+        <PageHeader meta="Apprentice hours" title="Choose an apprentice" subtitle="Pick whose weekly hours you want to view or confirm." />
+        <PersonPicker people={viewable} hrefFor={(id) => `/team/hours?barber=${id}`} />
+      </AppShell>
+    )
+  }
   const selected = viewable.find((p) => p.barberId === Number(params.barber)) ?? viewable[0]
   const isOwnView = own?.barberId === selected.barberId
   const canEdit = !isOwnView && canRecordHoursFor(user, selected)
@@ -64,7 +73,7 @@ export default async function HoursPage({
 
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
         {viewable.length > 1 && (
-          <nav aria-label="Choose apprentice" className="-mx-5 overflow-x-auto px-5">
+          <nav aria-label="Choose apprentice" className="-mx-5 table-scroll px-5">
             <ul className="flex gap-2">
               {viewable.map((p) => {
                 const active = p.barberId === selected.barberId

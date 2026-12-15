@@ -140,7 +140,9 @@ export function BarberEntryCard({
               id={`site-${barber.id}`}
               className="mt-2 h-10 w-full text-base sm:max-w-xs"
             >
-              <SelectValue placeholder="Select a site" />
+              <SelectValue placeholder="Select a site">
+                {siteOptions.find((s) => String(s.id) === siteId)?.name ?? "Select a site"}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {siteOptions.map((s) => (

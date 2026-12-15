@@ -184,7 +184,7 @@ export function RoadmapView({
               profit, tax and dividends are indicative and recompute from the
               editable assumptions — placeholders are flagged there.
             </p>
-            <div className="overflow-x-auto">
+            <div className="table-scroll">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -584,7 +584,7 @@ function SalaryTable({
   canEdit: boolean
 }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="table-scroll">
       <Table>
         <TableHeader>
           <TableRow>

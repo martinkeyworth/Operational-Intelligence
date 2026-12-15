@@ -10,6 +10,8 @@ import { GROUP_BRAND } from "@/lib/brands"
 import { buildNavSections, findActiveHref, type NavUser } from "@/lib/nav"
 import { Button } from "@/components/ui/button"
 import { LogOut, ChevronDown } from "lucide-react"
+import { Breadcrumbs, buildCrumbs } from "@/components/breadcrumbs"
+import { GlobalSearch } from "@/components/global-search"
 
 type ShellUser = NavUser & {
   name: string
@@ -45,6 +47,7 @@ export function AppShell({
   // Same sections, in the same order, as the front-screen tiles (/start).
   const sections = buildNavSections(user)
   const activeHref = findActiveHref(sections, pathname)
+  const crumbs = buildCrumbs(sections, activeHref, pathname)
   const activeSectionId = sections.find((s) =>
     s.items.some((i) => i.href === activeHref),
   )?.id
@@ -239,6 +242,8 @@ export function AppShell({
             />
             <span className="text-sm font-semibold">LTZ Group</span>
           </Link>
+          <div className="flex items-center gap-1">
+          <GlobalSearch className="w-9 justify-center px-0" />
           <Button
             variant="ghost"
             size="icon"
@@ -247,6 +252,7 @@ export function AppShell({
           >
             <LogOut className="h-4 w-4" />
           </Button>
+          </div>
         </div>
         {/* Mobile section tabs — only the section holding the current page is highlighted. */}
         <nav
@@ -316,6 +322,12 @@ export function AppShell({
             })}
           </div>
         )}
+        <div className="flex items-center gap-3 border-b border-border px-4 py-2 md:h-14 md:px-8">
+          <div className="min-w-0 flex-1">
+            <Breadcrumbs crumbs={crumbs} />
+          </div>
+          <GlobalSearch className="hidden md:flex md:w-64" />
+        </div>
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>

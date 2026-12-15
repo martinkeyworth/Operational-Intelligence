@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import { requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader } from "@/components/ui-bits"
+import { PersonPicker } from "@/components/person-picker"
 import { RotaWeek } from "@/components/rota-week"
 import { RotaEditor } from "@/components/rota-editor"
 import { RotaAcknowledge } from "@/components/rota-acknowledge"
@@ -37,6 +38,14 @@ export default async function RotaPage({
   if (viewable.length === 0) redirect("/team")
 
   const requestedId = Number(params.barber)
+  if (!params.barber && !ownApprentice && viewable.length > 1) {
+    return (
+      <AppShell user={user}>
+        <PageHeader meta="Apprentice rota" title="Choose an apprentice" subtitle="Pick whose rota you want to view or change." />
+        <PersonPicker people={viewable} hrefFor={(id) => `/team/rota?barber=${id}`} />
+      </AppShell>
+    )
+  }
   const selected = viewable.find((a) => a.barberId === requestedId) ?? viewable[0]
   const canEdit = manageable.some((a) => a.barberId === selected.barberId)
   const isOwnView = ownApprentice?.barberId === selected.barberId
@@ -59,7 +68,7 @@ export default async function RotaPage({
 
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
         {viewable.length > 1 && (
-          <nav aria-label="Choose apprentice" className="-mx-5 overflow-x-auto px-5">
+          <nav aria-label="Choose apprentice" className="-mx-5 table-scroll px-5">
             <ul className="flex gap-2">
               {viewable.map((a) => {
                 const active = a.barberId === selected.barberId

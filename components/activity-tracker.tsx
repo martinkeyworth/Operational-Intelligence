@@ -160,11 +160,21 @@ export function ActivityTracker({
         <LogActivityDialog sites={sites} />
       </div>
 
+      {summary.byType.every((t) => t.count === 0) ? (
+        <div className="rounded-lg border border-dashed border-border p-5">
+          <p className="text-sm font-semibold text-foreground">No activity logged this week</p>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            Counts appear once activity is logged. Next step: use &quot;Log activity&quot; above to record visits,
+            trainings or reviews.
+          </p>
+        </div>
+      ) : (
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
         {summary.byType.map((t) => (
           <StatCard key={`${t.area}-${t.type}`} label={t.label} value={t.count} sub={t.area} />
         ))}
       </div>
+      )}
 
       <div className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-4 py-3">

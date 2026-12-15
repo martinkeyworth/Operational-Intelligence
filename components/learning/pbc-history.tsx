@@ -30,7 +30,7 @@ export function PbcHistory({ history }: { history: PbcHistoryRow[] }) {
 
   // history arrives newest-first; compute movement vs the next (older) row.
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div className="table-scroll rounded-lg border border-border">
       <table className="w-full min-w-[36rem] text-left text-sm">
         <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
           <tr>

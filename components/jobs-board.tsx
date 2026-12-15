@@ -532,7 +532,7 @@ function ReferralsTable({ referrals }: { referrals: ReferralWithJob[] }) {
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div className="table-scroll rounded-lg border border-border">
       <Table>
         <TableHeader>
           <TableRow>

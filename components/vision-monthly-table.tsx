@@ -50,7 +50,7 @@ export function VisionMonthlyTable({ plan }: { plan: VisionMonthlyPlan }) {
         amber within 10%, red below).
       </p>
 
-      <div className="mt-2 overflow-x-auto rounded-md border border-border">
+      <div className="mt-2 table-scroll rounded-md border border-border">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
             <tr>

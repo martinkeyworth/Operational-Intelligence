@@ -250,9 +250,20 @@ export function RecruitmentFunnelView({
 }) {
   const top = funnel.stages[0]?.count || 0
 
+  const isEmpty = funnel.candidates.length === 0 && funnel.active === 0 && funnel.hired === 0
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {isEmpty && (
+        <div className="rounded-lg border border-amber-500/50 bg-card p-4">
+          <p className="text-sm font-semibold text-foreground">No candidates tracked yet</p>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            The funnel fills in as candidates are added. Next step: use &quot;Add candidate&quot; below for anyone
+            you&apos;ve contacted, then move them through each stage.
+          </p>
+        </div>
+      )}
+      <div className={`grid grid-cols-2 gap-3 md:grid-cols-4 ${isEmpty ? "hidden" : ""}`}>
         <StatCard label="In pipeline" value={funnel.active} />
         <StatCard label="Hired" value={funnel.hired} />
         <StatCard

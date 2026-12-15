@@ -57,7 +57,7 @@ export default async function DeclarationsPage({
       />
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
         {viewable.length > 1 && (
-          <nav aria-label="Choose apprentice" className="-mx-5 overflow-x-auto px-5">
+          <nav aria-label="Choose apprentice" className="-mx-5 table-scroll px-5">
             <ul className="flex gap-2">
               {viewable.map((p) => (
                 <li key={p.barberId}>
@@ -85,7 +85,7 @@ export default async function DeclarationsPage({
           </Card>
         ) : (
           <>
-            <nav aria-label="Choose week" className="-mx-5 overflow-x-auto px-5">
+            <nav aria-label="Choose week" className="-mx-5 table-scroll px-5">
               <ul className="flex gap-2">
                 {weeks.map((w) => (
                   <li key={w}>

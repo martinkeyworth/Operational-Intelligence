@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { RagDot } from "@/components/rag"
 import { BarberRtbChart } from "@/components/barber-rtb-chart"
 import { TeamSelfService } from "@/components/team-self-service"
+import { PageContents } from "@/components/page-contents"
 import { MyLearning } from "@/components/learning/my-learning"
 import { RoleGuidePanel } from "@/components/team/role-guide-panel"
 import { buildPersonGuide } from "@/lib/role-guide"
@@ -131,6 +132,15 @@ export default async function TeamHomePage({
       )}
 
       <div className="space-y-6 px-5 py-6 md:px-8">
+        <PageContents
+          items={[
+            { href: "#holiday", label: "Holiday & sickness" },
+            { href: "#one-to-one", label: "1-2-1 & 360" },
+            { href: "#my-development", label: "My development" },
+            ...(myDetails ? [{ href: "#my-details", label: "My details" }] : []),
+            ...(guide ? [{ href: "#guide", label: "Guide" }] : []),
+          ]}
+        />
         {/* Leadership don't submit takings, so their holiday/sickness self-service
             comes first — one tap from the pinned "My Holiday" tab, no scrolling. */}
         {!showTakings && selfServiceBlock}
@@ -200,7 +210,11 @@ export default async function TeamHomePage({
           </div>
         )}
 
-        {myDetails && <MyDetailsCard details={myDetails} readOnly={isPreview} />}
+        {myDetails && (
+          <div id="my-details" className="scroll-mt-24">
+            <MyDetailsCard details={myDetails} readOnly={isPreview} />
+          </div>
+        )}
 
         {/* 1. Weekly submission status — top of the page for actual barbers. */}
         {showTakings && (
@@ -242,7 +256,11 @@ export default async function TeamHomePage({
         )}
 
         {/* Your personalised guide to the dashboard (combines all your roles). */}
-        {guide && <RoleGuidePanel guide={guide} />}
+        {guide && (
+          <div id="guide" className="scroll-mt-24">
+            <RoleGuidePanel guide={guide} />
+          </div>
+        )}
 
         {/* Apprentice gate banner */}
         {self.apprentice && (
@@ -279,7 +297,7 @@ export default async function TeamHomePage({
               No takings recorded yet. Submit your first week to start tracking.
             </p>
           ) : (
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4 table-scroll">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -330,7 +348,9 @@ export default async function TeamHomePage({
         {showTakings && selfServiceBlock}
 
         {/* 5. My development: 1-2-1 self-prep + self-scoring, plan, PBC history. */}
-        <MyLearning data={myLearning} />
+        <div id="my-development" className="scroll-mt-24">
+          <MyLearning data={myLearning} />
+        </div>
       </div>
     </AppShell>
   )
