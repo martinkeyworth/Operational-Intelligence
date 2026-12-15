@@ -8,6 +8,8 @@ import { WagePaymentForm } from "@/components/wage-payment-form"
 import { londonToday } from "@/lib/pay-rates"
 import { getHoursPeople, getHoursStatusForWeek } from "@/lib/hours"
 import { getOutstandingWages, getWageViewsForWeek } from "@/lib/wages"
+import { getWageReconciliation } from "@/lib/compliance"
+import { WageReconciliationPanel } from "@/components/wage-reconciliation-panel"
 import { addDaysIso, dayOfWeek, fmtMins, isIsoDate, weekEndingFor } from "@/lib/rota-shared"
 import { fmtDay, fmtMoney } from "@/lib/pay-shared"
 
@@ -21,11 +23,12 @@ export default async function WagesPage({ searchParams }: { searchParams: Promis
   const requested = params.week && isIsoDate(params.week) && dayOfWeek(params.week) === 6 ? params.week : null
   const weekEnding = requested && requested <= currentWeek ? requested : addDaysIso(currentWeek, -7)
 
-  const [people, hoursStatus, wages, outstanding] = await Promise.all([
+  const [people, hoursStatus, wages, outstanding, reconciliation] = await Promise.all([
     getHoursPeople(hr),
     getHoursStatusForWeek(weekEnding),
     getWageViewsForWeek(weekEnding),
     getOutstandingWages(),
+    getWageReconciliation(),
   ])
   const otherOutstanding = outstanding.filter((w) => w.weekEnding !== weekEnding)
   const totalOwed = outstanding.reduce((s, w) => s + Math.max(0, w.balance ?? 0), 0)
@@ -45,6 +48,8 @@ export default async function WagesPage({ searchParams }: { searchParams: Promis
       </PageHeader>
 
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
+        <WageReconciliationPanel rec={reconciliation} />
+
         <section aria-labelledby="owed-heading" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="owed-heading" className="text-sm font-semibold text-foreground">

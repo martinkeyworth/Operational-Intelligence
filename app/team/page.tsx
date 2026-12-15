@@ -304,7 +304,7 @@ export default async function TeamHomePage({
                     <th className="pb-2 font-medium">Week ending</th>
                     <th className="pb-2 text-right font-medium">Takings</th>
                     <th className="pb-2 text-right font-medium">vs £{RTB_TARGET}</th>
-                    <th className="pb-2 text-right font-medium">RAG</th>
+                    <th className="pb-2 text-right font-medium">vs target</th>
                   </tr>
                 </thead>
                 <tbody>

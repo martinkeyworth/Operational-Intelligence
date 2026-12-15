@@ -10,6 +10,9 @@ export type FunctionAreaDef = {
   aliases: string[]
   description: string
   ownerRole: string
+  // Single named accountable owner (display + escalation routing). Distinct
+  // from user.lead_areas, which only grants input rights.
+  accountable: { name: string; title: string; email: string }
   // lucide-react icon name, resolved in the client component.
   icon: string
 }
@@ -22,6 +25,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Chair occupancy across barbershops — keeping every chair filled and reallocating or recruiting where seats sit empty.",
     ownerRole: "Operations",
+    accountable: { name: "Cosmin Șustăr", title: "COO", email: "cosmin@lessthanzerobarbers.com" },
     icon: "Armchair",
   },
   {
@@ -31,6 +35,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Rent returned to the business per barber against the £/barber assumption. Flags sites returning below the expected contribution.",
     ownerRole: "Finance / Operations",
+    accountable: { name: "Mario Karaj", title: "Brand & Operations", email: "mario@lessthanzerobarbers.com" },
     icon: "Banknote",
   },
   {
@@ -40,6 +45,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Weekly chair/room rent income per site against target. Below-target weeks raise a quarterly review.",
     ownerRole: "Operations",
+    accountable: { name: "Cosmin Șustăr", title: "COO", email: "cosmin@lessthanzerobarbers.com" },
     icon: "Building2",
   },
   {
@@ -49,6 +55,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Academy throughput — private learners and apprentices against weekly capacity across training sites.",
     ownerRole: "Training Lead",
+    accountable: { name: "Ravi Bhachoo", title: "CTO", email: "ravi@lessthanzerobarbers.com" },
     icon: "GraduationCap",
   },
   {
@@ -58,6 +65,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Recruitment, retention, onboarding and people compliance across the group.",
     ownerRole: "HR Lead",
+    accountable: { name: "Luke Dilly", title: "CPO", email: "luke@lessthanzerobarbers.com" },
     icon: "Users",
   },
   {
@@ -67,6 +75,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Brand, social media reach and marketing-driven demand generation across all sites.",
     ownerRole: "Social Media",
+    accountable: { name: "Mario Karaj", title: "Brand & Operations", email: "mario@lessthanzerobarbers.com" },
     icon: "Megaphone",
   },
   {
@@ -76,6 +85,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "The 5x5 expansion strategy — market analysis, growth, partnerships, financial oversight and the director-level milestones behind the 2025–2030 plan.",
     ownerRole: "Director / COO",
+    accountable: { name: "Martin Wallis-Keyworth", title: "CEO", email: "martin@lessthanzerobarbers.com" },
     icon: "Compass",
   },
 ]
@@ -98,4 +108,9 @@ export function findFunctionArea(key: string): FunctionAreaDef | undefined {
 /** Map any raw action.functionArea string onto a canonical area key. */
 export function canonicalAreaKey(raw: string): string {
   return findFunctionArea(raw)?.key ?? raw
+}
+
+/** The single accountable owner for a raw or canonical area string. */
+export function accountableFor(raw: string): FunctionAreaDef["accountable"] | null {
+  return findFunctionArea(raw)?.accountable ?? null
 }

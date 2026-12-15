@@ -61,24 +61,12 @@ export default async function FunctionAreaPage({
     ])
 
   const open = actions.filter((a) => a.status !== "Closed")
-  const red = open.filter((a) => a.rag === "red").length
-  const amber = open.filter((a) => a.rag === "amber").length
-  // Header status = worst of the open RAID items AND the entered weekly KPIs,
-  // so a clean RAID log can't say "On track" over red KPIs.
-  const enteredKpis = [
-    ...kpis,
-    ...siteKpis.flatMap((s) => s.kpis),
-  ].filter((k) => k.entered)
-  const kpiRed = enteredKpis.some((k) => k.rag === "red")
-  const kpiAmber = enteredKpis.some((k) => k.rag === "amber")
-  const rag =
-    red > 0 || kpiRed ? "red" : amber > 0 || kpiAmber ? "amber" : "green"
-  const ragLabel =
-    open.length === 0 && enteredKpis.length === 0
-      ? "No data yet"
-      : `${rag === "red" ? "Critical" : rag === "amber" ? "At risk" : "On track"} · ${
-          enteredKpis.length > 0 ? "KPIs + RAID" : "RAID only"
-        }`
+  // Factual header (RAG retired): counts only, no status word or colour.
+  const allKpis = [...kpis, ...siteKpis.flatMap((s) => s.kpis)]
+  const enteredKpiCount = allKpis.filter((k) => k.entered).length
+  const overdueCount = open.filter((a) => a.overdue).length
+  const rag = "green" as const
+  const ragLabel = `${open.length} open · ${overdueCount} overdue · KPIs ${enteredKpiCount}/${allKpis.length} entered`
 
   // Areas with a dedicated, lead-owned weekly input page. Marketing is entered
   // per-site, but the Marketing lead (Mario) can enter or override EVERY site's
@@ -96,7 +84,7 @@ export default async function FunctionAreaPage({
   return (
     <AppShell user={user}>
       <PageHeader
-        meta={`Functional Area · ${area.ownerRole}`}
+        meta={`Functional Area · ${area.accountable.name} (${area.accountable.title})`}
         title={areaDisplayLabel(area.key, area.label)}
         subtitle={area.description}
       >
@@ -132,8 +120,8 @@ export default async function FunctionAreaPage({
 
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <StatCard label="Open Actions" value={open.length} />
-          <StatCard label="Critical (Red)" value={red} />
-          <StatCard label="At Risk (Amber)" value={amber} />
+          <StatCard label="Overdue" value={overdueCount} />
+          <StatCard label="Escalated" value={open.filter((a) => a.escalated).length} />
           <StatCard label="Total Logged" value={actions.length} />
         </div>
 

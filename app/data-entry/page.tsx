@@ -211,7 +211,7 @@ export default async function DataEntryPage({
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground text-pretty">
                 Record weekly private learners and apprentices for each academy.
-                Below capacity is flagged red and feeds the Training RAG.
+                Capacity is recorded against the site's chair count.
               </p>
             </div>
             {trainingSites.map((t) => (

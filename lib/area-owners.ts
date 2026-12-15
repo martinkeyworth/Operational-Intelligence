@@ -15,7 +15,7 @@
 //                         Owns Capacity, RTB, Subletting (utilisation) too.
 //  - Cosmin (Strategy)  — Governance, property/site-finding for growth, driving
 //                         delivery and interlocking actions as a programme plan.
-import { canonicalAreaKey } from "@/lib/function-areas"
+import { canonicalAreaKey, FUNCTION_AREAS } from "@/lib/function-areas"
 import { ROLES } from "@/lib/roles"
 
 // Canonical function-area key -> default owner email.
@@ -24,14 +24,9 @@ import { ROLES } from "@/lib/roles"
 //  - Finance/P&L, Compliance/Risk and Stock sit with Cosmin via the COO remit.
 //  - Customer Experience/retention sits with Mario (brand).
 const AREA_OWNER_EMAIL: Record<string, string> = {
-  HR: "luke@lessthanzerobarbers.com",
-  Training: "ravi@lessthanzerobarbers.com",
-  Marketing: "mario@lessthanzerobarbers.com",
-  Capacity: "mario@lessthanzerobarbers.com",
-  RTB: "mario@lessthanzerobarbers.com",
-  Subletting: "mario@lessthanzerobarbers.com",
+  // Core areas come from the single accountable owner in FUNCTION_AREAS.
+  ...Object.fromEntries(FUNCTION_AREAS.map((a) => [a.key, a.accountable.email])),
   CustomerExperience: "mario@lessthanzerobarbers.com",
-  Strategy: "cosmin@lessthanzerobarbers.com",
   Finance: "cosmin@lessthanzerobarbers.com",
   Compliance: "cosmin@lessthanzerobarbers.com",
   Stock: "cosmin@lessthanzerobarbers.com",

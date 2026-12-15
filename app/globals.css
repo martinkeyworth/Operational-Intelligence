@@ -79,12 +79,14 @@
   --chart-4: oklch(0.7 0.16 50);
   --chart-5: oklch(0.6 0.18 25);
   --radius: 0.5rem;
-  --rag-green: oklch(0.7 0.15 150);
-  --rag-green-foreground: oklch(0.16 0.02 150);
-  --rag-amber: oklch(0.8 0.14 78);
-  --rag-amber-foreground: oklch(0.18 0.02 78);
-  --rag-red: oklch(0.63 0.21 27);
-  --rag-red-foreground: oklch(0.98 0.01 27);
+  /* RAG retired (stage 5): traffic-light tokens are neutral until the
+     scoring process is redesigned. Do not reintroduce colour here. */
+  --rag-green: oklch(0.66 0.008 285);
+  --rag-green-foreground: oklch(0.97 0.003 285);
+  --rag-amber: oklch(0.66 0.008 285);
+  --rag-amber-foreground: oklch(0.97 0.003 285);
+  --rag-red: oklch(0.66 0.008 285);
+  --rag-red-foreground: oklch(0.97 0.003 285);
   --sidebar: oklch(0.11 0.005 285);
   --sidebar-foreground: oklch(0.97 0.003 285);
   --sidebar-primary: oklch(0.78 0.13 78);
@@ -119,12 +121,12 @@
   --chart-3: oklch(0.65 0.17 150);
   --chart-4: oklch(0.7 0.16 50);
   --chart-5: oklch(0.6 0.18 25);
-  --rag-green: oklch(0.7 0.15 150);
-  --rag-green-foreground: oklch(0.16 0.02 150);
-  --rag-amber: oklch(0.8 0.14 78);
-  --rag-amber-foreground: oklch(0.18 0.02 78);
-  --rag-red: oklch(0.63 0.21 27);
-  --rag-red-foreground: oklch(0.98 0.01 27);
+  --rag-green: oklch(0.66 0.008 285);
+  --rag-green-foreground: oklch(0.97 0.003 285);
+  --rag-amber: oklch(0.66 0.008 285);
+  --rag-amber-foreground: oklch(0.97 0.003 285);
+  --rag-red: oklch(0.66 0.008 285);
+  --rag-red-foreground: oklch(0.97 0.003 285);
   --sidebar: oklch(0.11 0.005 285);
   --sidebar-foreground: oklch(0.97 0.003 285);
   --sidebar-primary: oklch(0.78 0.13 78);

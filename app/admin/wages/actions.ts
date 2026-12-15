@@ -25,6 +25,21 @@ function str(fd: FormData, key: string): string {
 function refresh() {
   revalidatePath("/admin/wages")
   revalidatePath("/team/hours")
+  revalidatePath("/admin/compliance")
+}
+
+/**
+ * Keep Compliance in step with the Wages ledger the moment money moves: a
+ * payment that clears a week closes its "Wage owed" issue; removing one
+ * re-raises it. Never blocks the payment itself.
+ */
+async function syncCompliance() {
+  try {
+    const { runComplianceChecks } = await import("@/lib/compliance")
+    await runComplianceChecks()
+  } catch (e) {
+    console.error("[wages] compliance sync failed", e)
+  }
 }
 
 /** HR: record a bank or cash payment against a week's wage. Part payments allowed. */
@@ -111,6 +126,7 @@ export async function recordWagePayment(formData: FormData): Promise<Result> {
       console.error("[wages] cash receipt email failed", e)
     }
   }
+  await syncCompliance()
   refresh()
   return { ok: true }
 }
@@ -137,6 +153,7 @@ export async function removeWagePayment(formData: FormData): Promise<Result> {
     detail: { amount: row.amount, paidOn: row.paidOn, method: row.method, receiptNumber: row.receiptNumber },
     actor: { id: hr.id, name: hr.name },
   })
+  await syncCompliance()
   refresh()
   return { ok: true }
 }
@@ -156,6 +173,7 @@ export async function recalculateWage(formData: FormData): Promise<Result> {
   if (hours?.status !== "confirmed")
     return { ok: false, error: "The hours for this week have been reopened. Confirm them first." }
   await calculateWageRecord(record.hoursId)
+  await syncCompliance()
   refresh()
   return { ok: true }
 }

@@ -336,19 +336,6 @@ function EntryDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="rag">RAG</Label>
-              <Select value={rag} onValueChange={(v) => v && setRag(v)}>
-                <SelectTrigger id="rag">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="red">Red</SelectItem>
-                  <SelectItem value="amber">Amber</SelectItem>
-                  <SelectItem value="green">Green</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
               <Label htmlFor="priority">Priority</Label>
               <Select value={priority} onValueChange={(v) => v && setPriority(v)}>
                 <SelectTrigger id="priority">

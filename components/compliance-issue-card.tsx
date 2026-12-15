@@ -29,6 +29,7 @@ export function ComplianceIssueCard({ issue, showPerson = true }: { issue: Compl
       const res = mode === "reopen" ? await reopenIssue(fd) : await closeIssue(fd)
       if (res.ok) {
         setMode(null)
+        if ("message" in res && res.message) setError(res.message)
         router.refresh()
       } else setError(res.error)
     })
@@ -54,6 +55,13 @@ export function ComplianceIssueCard({ issue, showPerson = true }: { issue: Compl
         )}
         {issue.detail && <p className="text-sm leading-relaxed text-muted-foreground">{issue.detail}</p>}
       </div>
+
+      {open && issue.closureRequestedAt && (
+        <p className="rounded-md border border-border bg-secondary px-3 py-2 text-sm leading-relaxed text-foreground">
+          <span className="font-semibold">Closure without payment requested</span> by {issue.closureRequestedByName} on{" "}
+          {fmtDay(issue.closureRequestedAt.slice(0, 10))}: {issue.closureReason}. A different HR person must approve it.
+        </p>
+      )}
 
       {!open && (
         <p className="rounded-md bg-secondary px-3 py-2 text-sm leading-relaxed text-foreground">

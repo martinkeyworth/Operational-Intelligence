@@ -76,7 +76,7 @@ export default async function MonthlyReportPage() {
                       <th className="px-4 py-2.5 text-right font-medium">Turnover</th>
                       <th className="px-4 py-2.5 text-right font-medium">Plan target</th>
                       <th className="px-4 py-2.5 text-right font-medium">Attainment</th>
-                      <th className="px-4 py-2.5 text-center font-medium">RAG</th>
+                      <th className="px-4 py-2.5 text-center font-medium">Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -120,7 +120,7 @@ export default async function MonthlyReportPage() {
               <section>
                 <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
                   <TrendingUp className="h-4 w-4 text-muted-foreground" />
-                  Functional area RAG · W/E {fmtWeekLong(areaData.week)}
+                  Functional areas · W/E {fmtWeekLong(areaData.week)}
                 </h2>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                   {areaData.scorecard.areas.map((a) => (

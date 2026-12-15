@@ -73,9 +73,11 @@ export async function getContinuityBriefing(): Promise<ContinuityBriefing | null
     actions,
   })
 
+  // RAG retired: "needs attention" = areas with overdue or escalated items
+  // (same factual definition as the Functions page), most overdue first.
   const offTrackAreas = areas
-    .filter((a) => a.rag !== "green")
-    .sort((a, b) => RAG_RANK[a.rag] - RAG_RANK[b.rag])
+    .filter((a) => a.overdue > 0 || a.escalated > 0)
+    .sort((a, b) => b.overdue - a.overdue || b.escalated - a.escalated)
 
   const objectivesAtRisk = objectives
     .filter((o) => o.rag !== "green")
@@ -93,7 +95,6 @@ export async function getContinuityBriefing(): Promise<ContinuityBriefing | null
   for (const a of [
     ...overdueActions,
     ...open.filter((a) => a.escalated),
-    ...open.filter((a) => a.rag === "red"),
   ]) {
     if (nextSeen.has(a.id)) continue
     nextSeen.add(a.id)

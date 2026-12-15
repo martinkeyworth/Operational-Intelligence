@@ -120,6 +120,15 @@ export function wageStatus(w: {
   return w.paidTotal > 0 ? "part-paid" : "due"
 }
 
+/**
+ * THE single definition of an owed week, shared by the Wages ledger and the
+ * Compliance checks so the two always reconcile: anything not paid in full.
+ */
+export const OWED_STATUSES: WageStatus[] = ["unpriced", "due", "overdue", "part-paid"]
+export function isOwed(status: WageStatus): boolean {
+  return OWED_STATUSES.includes(status)
+}
+
 export const WAGE_STATUS_LABEL: Record<WageStatus, string> = {
   unpriced: "Can't calculate",
   due: "Due",

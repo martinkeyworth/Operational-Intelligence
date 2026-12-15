@@ -28,18 +28,7 @@ export function ContinuityBriefingView({ data }: { data: ContinuityBriefing }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Card className="p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Business RAG
-          </p>
-          <div className="mt-2 flex items-center gap-2">
-            <RagDot rag={data.overallRag} />
-            <span className="text-2xl font-semibold tracking-tight">
-              {data.overallPct}%
-            </span>
-          </div>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Areas off track
+            Areas with overdue items
           </p>
           <p className="mt-2 text-2xl font-semibold tracking-tight">
             {c.areasOffTrack}
@@ -47,7 +36,7 @@ export function ContinuityBriefingView({ data }: { data: ContinuityBriefing }) {
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Objectives at risk
+            Objectives below target
           </p>
           <p className="mt-2 text-2xl font-semibold tracking-tight">
             {c.objectivesAtRisk}
@@ -76,10 +65,10 @@ export function ContinuityBriefingView({ data }: { data: ContinuityBriefing }) {
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-rag-amber" />
-            <h2 className="text-sm font-semibold">What is off track &amp; why</h2>
+            <h2 className="text-sm font-semibold">Areas with overdue or escalated items</h2>
           </div>
           {data.offTrackAreas.length === 0 ? (
-            <EmptyState label="Every functional area is on track." />
+            <EmptyState label="No functional area has overdue or escalated items." />
           ) : (
             <ul className="space-y-3">
               {data.offTrackAreas.map((area) => (
@@ -90,7 +79,6 @@ export function ContinuityBriefingView({ data }: { data: ContinuityBriefing }) {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <RagDot rag={area.rag} />
                         <Link
                           href={`/functions/${area.key}`}
                           className="truncate text-sm font-medium hover:underline"
@@ -106,18 +94,16 @@ export function ContinuityBriefingView({ data }: { data: ContinuityBriefing }) {
                     </div>
                     <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
                       <UserCircle2 className="h-3.5 w-3.5" />
-                      {area.ownerRole}
+                      {area.accountable.name} · {area.accountable.title}
                     </span>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
-                    {area.red > 0 && (
-                      <span className="rounded-full bg-rag-red/15 px-2 py-0.5 font-semibold text-rag-red">
-                        {area.red} red
-                      </span>
-                    )}
-                    {area.amber > 0 && (
-                      <span className="rounded-full bg-rag-amber/15 px-2 py-0.5 font-semibold text-rag-amber">
-                        {area.amber} amber
+                    <span className="rounded-full bg-muted px-2 py-0.5 font-semibold text-foreground">
+                      {area.open} open
+                    </span>
+                    {area.escalated > 0 && (
+                      <span className="rounded-full bg-muted px-2 py-0.5 font-semibold text-foreground">
+                        {area.escalated} escalated
                       </span>
                     )}
                     {area.overdue > 0 && (

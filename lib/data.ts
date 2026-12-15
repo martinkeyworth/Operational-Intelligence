@@ -966,6 +966,7 @@ export type FunctionAreaSummary = {
   label: string
   description: string
   ownerRole: string
+  accountable: { name: string; title: string; email: string }
   icon: string
   rag: Rag
   total: number
@@ -1015,6 +1016,7 @@ export async function getFunctionAreaSummaries(): Promise<FunctionAreaSummary[]>
       label: area.label,
       description: area.description,
       ownerRole: area.ownerRole,
+      accountable: area.accountable,
       icon: area.icon,
       rag,
       total: items.length,

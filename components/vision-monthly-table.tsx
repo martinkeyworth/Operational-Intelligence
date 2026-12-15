@@ -59,7 +59,7 @@ export function VisionMonthlyTable({ plan }: { plan: VisionMonthlyPlan }) {
               <th className="px-3 py-2 text-right font-medium">Required</th>
               <th className="px-3 py-2 text-right font-medium">Actual</th>
               <th className="px-3 py-2 text-right font-medium">Attainment</th>
-              <th className="px-3 py-2 text-center font-medium">RAG</th>
+              <th className="px-3 py-2 text-center font-medium">vs plan</th>
             </tr>
           </thead>
           <tbody>

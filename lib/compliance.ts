@@ -15,7 +15,7 @@ import { londonToday } from "@/lib/pay-rates"
 import { ageOn, bandFor, bandLabel, fmtDay, fmtMoney } from "@/lib/pay-shared"
 import { addDaysIso, weekEndingFor } from "@/lib/rota-shared"
 import { summariseWeek, type HoursDay } from "@/lib/hours-shared"
-import { wageStatus } from "@/lib/wages-shared"
+import { isOwed, wageStatus } from "@/lib/wages-shared"
 import {
   compareDeclarations,
   declarationDueDate,
@@ -47,9 +47,10 @@ const SELF_CLEARING: IssueKind[] = [
   "hours-missing",
   "declaration-missing",
   "cash-unconfirmed",
-  "wage-unpriced",
   "missing-data",
 ]
+/** Money kinds clear only when a payment (or recalculation) removes the balance. */
+const PAYMENT_CLEARING: IssueKind[] = ["wage-owed", "wage-unpriced"]
 
 export type CompliancePerson = {
   barberId: number
@@ -117,6 +118,7 @@ function employedInWeek(p: CompliancePerson, weekEnding: string): boolean {
 
 type Finding = {
   dedupeKey: string
+  wageRecordId?: number
   barberId: number
   weekEnding: string | null
   kind: IssueKind
@@ -313,9 +315,10 @@ async function collectFindings(today: string): Promise<{ findings: Finding[]; ch
     }
 
     // --- Wages (all weeks, since money owed doesn't expire) --------------
+    // No start-week filter: the Wages ledger lists every owed week, so the
+    // compliance check must see exactly the same set (one issue per week).
     for (const r of wages.filter((x) => x.barberId === p.barberId)) {
       const w = String(r.weekEnding)
-      if (w < COMPLIANCE_START_WEEK) continue
       const mine = payments.filter((x) => x.wageRecordId === r.id)
       const grossPay = r.grossPay == null ? null : Number(r.grossPay)
       const paidTotal = mine.reduce((s, x) => s + Number(x.amount), 0)
@@ -328,6 +331,7 @@ async function collectFindings(today: string): Promise<{ findings: Finding[]; ch
           barberId: p.barberId,
           weekEnding: w,
           kind: "wage-unpriced",
+          wageRecordId: r.id,
           title: `Wage for week ending ${fmtDay(w)} can't be calculated`,
           detail: r.issues.join(" "),
         })
@@ -340,17 +344,26 @@ async function collectFindings(today: string): Promise<{ findings: Finding[]; ch
           title: `Hourly rate below minimum wage, week ending ${fmtDay(w)}`,
           detail: "One or more paid days were priced below the minimum wage for their band. Correct the rate and pay any arrears.",
         })
+      if (isOwed(status) && status !== "unpriced")
+        findings.push({
+          dedupeKey: `wage-owed:${p.barberId}:${w}`,
+          barberId: p.barberId,
+          weekEnding: w,
+          kind: "wage-owed",
+          wageRecordId: r.id,
+          severity: status === "overdue" ? "high" : "medium",
+          title: `${fmtMoney(balance ?? 0)} owed for week ending ${fmtDay(w)}`,
+          detail: `${status === "overdue" ? "Overdue — was due" : "Due"} ${fmtDay(dueDate)}. Closes automatically when payment is recorded.`,
+          dueDate,
+        })
       const latePaid = mine.some((x) => String(x.paidOn) > dueDate)
-      if (status === "overdue" || latePaid)
+      if (latePaid && w >= COMPLIANCE_START_WEEK)
         findings.push({
           dedupeKey: `late-payment:${p.barberId}:${w}`,
           barberId: p.barberId,
           weekEnding: w,
           kind: "late-payment",
-          title:
-            status === "overdue"
-              ? `${fmtMoney(balance ?? 0)} still owed for week ending ${fmtDay(w)}`
-              : `Wage for week ending ${fmtDay(w)} was paid after it was due`,
+          title: `Wage for week ending ${fmtDay(w)} was paid after it was due`,
           detail: `Due ${fmtDay(dueDate)}.`,
           dueDate,
         })
@@ -404,6 +417,7 @@ export async function runComplianceChecks(): Promise<CheckRunResult> {
         title: f.title,
         detail: f.detail,
         dueDate: f.dueDate ?? null,
+        wageRecordId: f.wageRecordId ?? null,
       })
       .onConflictDoNothing({ target: hrComplianceIssues.dedupeKey })
       .returning({ id: hrComplianceIssues.id })
@@ -449,11 +463,97 @@ export async function runComplianceChecks(): Promise<CheckRunResult> {
     })
   }
 
+  // Money issues close only when the balance is gone (payment recorded).
+  const openMoney = await db
+    .select()
+    .from(hrComplianceIssues)
+    .where(and(eq(hrComplianceIssues.status, "open"), inArray(hrComplianceIssues.kind, PAYMENT_CLEARING)))
+  for (const issue of openMoney) {
+    if (checkedKeys.has(issue.dedupeKey)) continue
+    await db
+      .update(hrComplianceIssues)
+      .set({
+        status: "resolved",
+        resolutionNote: "Closed automatically — payment recorded and the week's balance is now £0.00.",
+        resolvedByName: "System (payment)",
+        resolvedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(hrComplianceIssues.id, issue.id))
+    cleared++
+    await audit({
+      barberId: issue.barberId,
+      entity: "compliance_issue",
+      entityId: issue.id,
+      action: "auto-resolved-by-payment",
+      summary: issue.title,
+      actor: SYSTEM_ACTOR,
+    })
+  }
+
   const open = await db
     .select({ id: hrComplianceIssues.id })
     .from(hrComplianceIssues)
     .where(eq(hrComplianceIssues.status, "open"))
   return { raised, cleared, open: open.length }
+}
+
+export type ReconciliationRow = {
+  barberId: number
+  name: string
+  weekEnding: string
+  balance: number | null
+  status: string
+  issueId: number | null
+}
+export type WageReconciliation = {
+  owedWeeks: number
+  openOwedIssues: number
+  /** Owed in Wages but no open compliance issue. */
+  missingIssue: ReconciliationRow[]
+  /** Open money issue but Wages says nothing is owed. */
+  orphanIssues: { id: number; barberId: number; weekEnding: string | null; title: string }[]
+  reconciled: boolean
+}
+
+/**
+ * Cross-check: every owed week in the Wages ledger has exactly one open
+ * compliance issue, and no open money issue exists for a settled week.
+ * Shown on both the Wages and Compliance screens.
+ */
+export async function getWageReconciliation(): Promise<WageReconciliation> {
+  const { getOutstandingWages } = await import("@/lib/wages")
+  const [owed, openIssues] = await Promise.all([
+    getOutstandingWages(),
+    db
+      .select()
+      .from(hrComplianceIssues)
+      .where(and(eq(hrComplianceIssues.status, "open"), inArray(hrComplianceIssues.kind, PAYMENT_CLEARING))),
+  ])
+  const keyFor = (v: { status: string; barberId: number; weekEnding: string }) =>
+    `${v.status === "unpriced" ? "wage-unpriced" : "wage-owed"}:${v.barberId}:${v.weekEnding}`
+  const issueByKey = new Map(openIssues.map((i) => [i.dedupeKey, i]))
+  const owedKeys = new Set(owed.map(keyFor))
+  const missingIssue = owed
+    .filter((v) => !issueByKey.has(keyFor(v)))
+    .map((v) => ({
+      barberId: v.barberId,
+      name: v.name,
+      weekEnding: v.weekEnding,
+      balance: v.balance,
+      status: v.status,
+      issueId: null,
+    }))
+  const orphanIssues = openIssues
+    .filter((i) => !owedKeys.has(i.dedupeKey))
+    .map((i) => ({ id: i.id, barberId: i.barberId, weekEnding: i.weekEnding ? String(i.weekEnding) : null, title: i.title }))
+  return {
+    owedWeeks: owed.length,
+    openOwedIssues: openIssues.length,
+    missingIssue,
+    orphanIssues,
+    reconciled: missingIssue.length === 0 && orphanIssues.length === 0,
+  }
 }
 
 function toIssue(
@@ -477,6 +577,10 @@ function toIssue(
     resolvedByName: r.resolvedByName,
     resolvedAt: r.resolvedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
+    closureRequestedByName: r.closureRequestedByName,
+    closureRequestedAt: r.closureRequestedAt?.toISOString() ?? null,
+    closureReason: r.closureReason,
+    closureOutcome: r.closureOutcome,
   }
 }
 

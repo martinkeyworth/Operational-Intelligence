@@ -12,7 +12,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: 'LTZ Group · Operational Intelligence & Governance',
   description:
-    'Group-wide operational intelligence and governance platform for the LTZ Group — RAG status, KPI performance, site comparison and action management.',
+    'Group-wide operational intelligence and governance platform for the LTZ Group — KPI performance, site comparison and action management.',
   generator: 'v0.app',
   icons: {
     icon: [

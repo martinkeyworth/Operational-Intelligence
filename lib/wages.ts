@@ -20,8 +20,7 @@ import {
   wageStatus,
   type WageLine,
   type WagePayment,
-  type WageView,
-} from "@/lib/wages-shared"
+  type WageView, isOwed } from "@/lib/wages-shared"
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -262,5 +261,5 @@ export async function getOutstandingWages(): Promise<OutstandingWage[]> {
   const views = await loadViews(rows.map((r) => r.record))
   return views
     .map((v, i) => ({ ...v, name: rows[i].name, siteName: rows[i].siteName ?? "No site", active: rows[i].active }))
-    .filter((v) => v.status !== "paid")
+    .filter((v) => isOwed(v.status))
 }
