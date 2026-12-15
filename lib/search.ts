@@ -5,14 +5,17 @@ import { actions, barbers, decisions, sites } from "@/lib/db/schema"
 import type { AccessUser } from "@/lib/access-types"
 import { buildNavSections, isAdminUser, areaDisplayLabel } from "@/lib/nav"
 import { FUNCTION_AREAS } from "@/lib/function-areas"
+import { getStaffLinksForUser } from "@/lib/staff-links"
+import { staffLinkHost } from "@/lib/staff-links-shared"
 
-export type SearchResultType = "Page" | "Person" | "Site" | "Action" | "Risk" | "Issue" | "Decision" | "Area"
+export type SearchResultType = "Page" | "Person" | "Site" | "Action" | "Risk" | "Issue" | "Decision" | "Area" | "External"
 
 export type SearchResult = {
   type: SearchResultType
   title: string
   subtitle: string
   href: string
+  external?: boolean
 }
 
 const LIMIT = 6
@@ -44,6 +47,18 @@ export async function searchForUser(user: AccessUser, raw: string): Promise<Sear
         seen.add(item.href)
         results.push({ type: "Page", title: item.label, subtitle: s.title, href: item.href })
       }
+    }
+  }
+
+  for (const link of await getStaffLinksForUser(user)) {
+    if (`${link.label} ${link.description ?? ""} ${staffLinkHost(link.url)}`.toLowerCase().includes(needle)) {
+      results.push({
+        type: "External",
+        title: link.label,
+        subtitle: `Staff tool · ${staffLinkHost(link.url)} · opens in new tab`,
+        href: link.url,
+        external: true,
+      })
     }
   }
 

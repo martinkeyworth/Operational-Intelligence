@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Wallet,
   ShieldCheck,
+  Link2,
 } from "lucide-react"
 
 type Tab = { href: string; label: string; icon: typeof Users }
@@ -26,6 +27,7 @@ export function AdminTabs({ isOwner, canManagePay }: { isOwner: boolean; canMana
     { href: "/admin/people", label: "People & Access", icon: Users },
     { href: "/admin/barbers", label: "Barbers", icon: Scissors },
     { href: "/admin/team", label: "Team roster", icon: UserCog },
+    { href: "/admin/staff-links", label: "Staff links", icon: Link2 },
     ...(canManagePay
       ? [
           { href: "/admin/pay-rates", label: "Hourly Pay", icon: PoundSterling },
