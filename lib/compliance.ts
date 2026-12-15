@@ -9,6 +9,8 @@ import {
   barberPayRates,
   barbers,
   hrComplianceIssues,
+  leaveRequests,
+  sicknessAbsences,
   sites,
 } from "@/lib/db/schema"
 import { londonToday } from "@/lib/pay-rates"
@@ -32,6 +34,7 @@ import {
   type IssueStatus,
 } from "@/lib/compliance-shared"
 import { audit, SYSTEM_ACTOR } from "@/lib/hr-audit"
+import { SELF_CERT_MAX_DAYS, needsFitNote } from "@/lib/ssp-shared"
 
 /**
  * First week the compliance programme tracks. Weeks before it were never
@@ -48,6 +51,8 @@ const SELF_CLEARING: IssueKind[] = [
   "declaration-missing",
   "cash-unconfirmed",
   "missing-data",
+  "sickness-unconfirmed",
+  "fit-note-missing",
 ]
 /** Money kinds clear only when a payment (or recalculation) removes the balance. */
 const PAYMENT_CLEARING: IssueKind[] = ["wage-owed", "wage-unpriced"]
@@ -388,6 +393,51 @@ async function collectFindings(today: string): Promise<{ findings: Finding[]; ch
           })
       }
     }
+  }
+
+  // --- Sickness: every absence confirmed by a manager, fit note when over 7 days
+  const sickness = await db
+    .select({
+      id: leaveRequests.id,
+      barberId: leaveRequests.barberId,
+      start: leaveRequests.startDate,
+      end: leaveRequests.endDate,
+      evidence: sicknessAbsences.evidence,
+      confirmedAt: sicknessAbsences.confirmedAt,
+    })
+    .from(leaveRequests)
+    .leftJoin(sicknessAbsences, eq(sicknessAbsences.leaveRequestId, leaveRequests.id))
+    .where(
+      and(
+        inArray(leaveRequests.barberId, ids),
+        eq(leaveRequests.kind, "sickness"),
+        inArray(leaveRequests.status, ["Recorded", "Approved"]),
+        gte(leaveRequests.endDate, addDaysIso(COMPLIANCE_START_WEEK, -6)),
+      ),
+    )
+  for (const s of sickness) {
+    const start = String(s.start)
+    const end = String(s.end)
+    const range = start === end ? fmtDay(start) : `${fmtDay(start)} to ${fmtDay(end)}`
+    if (!s.confirmedAt && addDaysIso(start, 2) <= today)
+      findings.push({
+        dedupeKey: `sickness-unconfirmed:${s.id}`,
+        barberId: s.barberId,
+        weekEnding: weekEndingFor(start),
+        kind: "sickness-unconfirmed",
+        title: `Sickness ${range} not confirmed by a manager`,
+        detail: "These days are unpaid until the manager confirms the absence on Sickness & SSP.",
+        dueDate: addDaysIso(start, 2),
+      })
+    if (needsFitNote(start, end, s.evidence ?? "none") && addDaysIso(start, SELF_CERT_MAX_DAYS + 3) <= today)
+      findings.push({
+        dedupeKey: `fit-note-missing:${s.id}`,
+        barberId: s.barberId,
+        weekEnding: weekEndingFor(start),
+        kind: "fit-note-missing",
+        title: `Fit note needed for sickness ${range}`,
+        detail: `Absences over ${SELF_CERT_MAX_DAYS} days need a fit note recorded.`,
+      })
   }
 
   // Keys the check could have produced this run, so self-clearing issues

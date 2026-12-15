@@ -15,6 +15,8 @@ export const ISSUE_KINDS = {
   "cash-disputed": { label: "Cash payment disputed", severity: "high" },
   "missing-data": { label: "Missing pay details", severity: "medium" },
   "rate-change-due": { label: "Minimum-wage band change coming", severity: "low" },
+  "sickness-unconfirmed": { label: "Sickness not confirmed", severity: "medium" },
+  "fit-note-missing": { label: "Fit note missing", severity: "medium" },
   manual: { label: "Raised by HR", severity: "medium" },
 } as const
 

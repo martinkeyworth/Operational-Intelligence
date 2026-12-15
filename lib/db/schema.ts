@@ -1184,3 +1184,41 @@ export const siteStandardsChecks = pgTable(
   },
   (t) => [unique("site_standards_checks_site_week").on(t.siteId, t.weekEnding)],
 )
+
+// Statutory Sick Pay rules, effective-dated like the minimum-wage bands. The
+// row in force on a sick day decides the weekly rate, AWE cap, waiting days,
+// lower earnings limit (null = none) and the maximum entitlement.
+export const sspRates = pgTable("ssp_rates", {
+  id: serial("id").primaryKey(),
+  effectiveFrom: date("effective_from").notNull(),
+  weeklyRate: numeric("weekly_rate").notNull(),
+  awePercent: integer("awe_percent").notNull().default(80),
+  waitingDays: integer("waiting_days").notNull().default(0),
+  lowerEarningsLimit: numeric("lower_earnings_limit"),
+  maxWeeks: integer("max_weeks").notNull().default(28),
+  aweWeeks: integer("awe_weeks").notNull().default(8),
+  note: text("note"),
+  createdByName: text("created_by_name"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+// SSP detail for a sickness absence (one per leave_requests sickness row).
+// SSP is only paid once a manager or HR has confirmed the absence.
+export const sicknessAbsences = pgTable(
+  "sickness_absences",
+  {
+    id: serial("id").primaryKey(),
+    leaveRequestId: integer("leave_request_id").notNull(),
+    barberId: integer("barber_id").notNull(),
+    // self-cert | fit-note | none
+    evidence: text("evidence").notNull().default("none"),
+    fitNoteFrom: date("fit_note_from"),
+    fitNoteTo: date("fit_note_to"),
+    confirmedAt: timestamp("confirmed_at"),
+    confirmedByUserId: text("confirmed_by_user_id"),
+    confirmedByName: text("confirmed_by_name"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [unique("sickness_absences_leave").on(t.leaveRequestId)],
+)

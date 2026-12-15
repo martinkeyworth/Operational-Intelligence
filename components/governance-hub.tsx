@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ActionsRegister } from "@/components/actions-register"
 import { DecisionRegister } from "@/components/decision-register"
 import { ActivityTracker } from "@/components/activity-tracker"
-import { CadencePanel, type CadenceCeremony } from "@/components/cadence-panel"
+import { CadencePanel, type CadenceData } from "@/components/cadence-panel"
 import { RolesResponsibilities } from "@/components/roles-responsibilities"
 import { getRoles } from "@/lib/roles"
 import type { ActionRow, AssignableOwner, RiskRegister } from "@/lib/data"
@@ -53,7 +53,7 @@ export function GovernanceHub({
   sites: SiteOption[]
   decisions: DecisionRow[]
   activity: ActivitySummary
-  cadence: CadenceCeremony[]
+  cadence: CadenceData
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()

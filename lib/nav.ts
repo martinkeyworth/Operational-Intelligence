@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   Clock,
   CalendarClock,
+  Thermometer,
   Percent,
   UserRound,
   Plane,
@@ -149,6 +150,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
     actionItems.push(
       { href: "/team/hours", label: "Apprentice hours", icon: Clock },
       { href: "/team/rota", label: "Apprentice rota", icon: CalendarClock },
+      { href: "/team/sickness", label: "Sickness & SSP", icon: Thermometer },
     )
   }
   if (user.managesTeam && !user.isOwner) {

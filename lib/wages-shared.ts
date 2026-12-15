@@ -45,6 +45,8 @@ export function checkMinimumWage(
 ): { lines: WageLine[]; issues: string[]; belowMinimum: boolean } {
   const issues = new Set<string>()
   const checked = lines.map((line) => {
+    // SSP is a statutory weekly amount, not an hourly wage — minimum wage doesn't apply.
+    if (line.kind === "ssp") return line
     const { band, missing, reason } = bandFor(profile, line.date)
     const minimumRate = band ? minimumInForce(minimums, band, line.date) : null
     if (line.hourlyRate == null) issues.add("No hourly rate is set for one or more paid days.")
@@ -63,7 +65,9 @@ export const WAGE_DUE_AFTER_DAYS = 7
 
 export type WageLine = {
   date: string
-  kind: "worked" | "holiday"
+  kind: "worked" | "holiday" | "ssp"
+  /** For SSP lines: why the day was paid or unpaid (see SSP_STATUS_LABEL). */
+  sspStatus?: string
   paidMins: number
   hourlyRate: number | null
   amount: number | null
