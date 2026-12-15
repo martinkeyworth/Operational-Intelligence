@@ -1,5 +1,62 @@
 // Client-safe wage-record types and rules.
-import type { MinWageBand } from "@/lib/pay-shared"
+import { bandFor, bandLabel, type MinWageBand } from "@/lib/pay-shared"
+
+export type BandProfile = {
+  dateOfBirth: string | null
+  isApprentice: boolean
+  apprenticeStartDate: string | null
+}
+
+export type MinimumRateRow = {
+  band: string
+  hourlyRate: string | number
+  effectiveFrom: string | Date
+  createdAt: Date | string
+}
+
+function isoDay(v: string | Date): string {
+  return v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10)
+}
+
+/** The row in force on a date: latest effective date, then latest entry. */
+export function minimumInForce(rows: MinimumRateRow[], band: MinWageBand, date: string): number | null {
+  let best: MinimumRateRow | null = null
+  for (const r of rows) {
+    if (r.band !== band || isoDay(r.effectiveFrom) > date) continue
+    if (
+      !best ||
+      isoDay(r.effectiveFrom) > isoDay(best.effectiveFrom) ||
+      (isoDay(r.effectiveFrom) === isoDay(best.effectiveFrom) &&
+        new Date(r.createdAt).getTime() > new Date(best.createdAt).getTime())
+    )
+      best = r
+  }
+  return best ? Number(best.hourlyRate) : null
+}
+
+/**
+ * Re-run the minimum-wage check on priced lines against the current band
+ * rules and minimum-wage table. Never changes hours, rates or amounts.
+ */
+export function checkMinimumWage(
+  lines: WageLine[],
+  profile: BandProfile,
+  minimums: MinimumRateRow[],
+): { lines: WageLine[]; issues: string[]; belowMinimum: boolean } {
+  const issues = new Set<string>()
+  const checked = lines.map((line) => {
+    const { band, missing, reason } = bandFor(profile, line.date)
+    const minimumRate = band ? minimumInForce(minimums, band, line.date) : null
+    if (line.hourlyRate == null) issues.add("No hourly rate is set for one or more paid days.")
+    if (missing) issues.add(`Add their ${missing} to check minimum wage.`)
+    if (band && minimumRate == null)
+      issues.add(`No minimum wage is set for the ${bandLabel(band)} band on ${line.date}.`)
+    const below = line.hourlyRate != null && minimumRate != null && line.hourlyRate < minimumRate
+    if (below) issues.add("The hourly rate is below minimum wage on one or more days.")
+    return { ...line, band, bandReason: reason, minimumRate, below }
+  })
+  return { lines: checked, issues: [...issues], belowMinimum: checked.some((l) => l.below) }
+}
 
 /** Wages are due this many days after the week ends (the following Saturday). */
 export const WAGE_DUE_AFTER_DAYS = 7
@@ -11,6 +68,8 @@ export type WageLine = {
   hourlyRate: number | null
   amount: number | null
   band: MinWageBand | null
+  /** Why that band applied (age, apprenticeship year). */
+  bandReason?: string
   minimumRate: number | null
   below: boolean
 }

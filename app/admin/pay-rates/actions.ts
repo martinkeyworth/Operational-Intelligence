@@ -7,6 +7,7 @@ import { barbers, barberPayRates, minimumWageRates } from "@/lib/db/schema"
 import { requirePayAdmin } from "@/lib/access"
 import { londonToday } from "@/lib/pay-rates"
 import { isMinWageBand } from "@/lib/pay-shared"
+import { recheckMinimumWage } from "@/lib/wages"
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -144,8 +145,10 @@ export async function setPayDates(formData: FormData): Promise<Result> {
     .set({ dateOfBirth: dob || null, apprenticeStartDate: start || null, leavingDate: leaving || null })
     .where(eq(barbers.id, barberId))
 
+  await recheckMinimumWage(barberId)
   revalidatePath("/admin/pay-rates")
   revalidatePath("/team/hours")
+  revalidatePath("/admin/wages")
   return { ok: true }
 }
 
@@ -179,7 +182,10 @@ export async function addMinimumWage(formData: FormData): Promise<Result> {
     setByName: hr.name,
   })
 
+  await recheckMinimumWage()
   revalidatePath("/admin/pay-rates")
+  revalidatePath("/team/hours")
+  revalidatePath("/admin/wages")
   return { ok: true }
 }
 
@@ -196,6 +202,9 @@ export async function removeMinimumWage(formData: FormData): Promise<Result> {
     return { ok: false, error: "This rate is already in use. Add a new rate to change it." }
 
   await db.delete(minimumWageRates).where(eq(minimumWageRates.id, id))
+  await recheckMinimumWage()
   revalidatePath("/admin/pay-rates")
+  revalidatePath("/team/hours")
+  revalidatePath("/admin/wages")
   return { ok: true }
 }

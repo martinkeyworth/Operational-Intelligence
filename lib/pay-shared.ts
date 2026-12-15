@@ -36,21 +36,37 @@ function addYears(iso: string, years: number): string {
 export function bandFor(
   person: { dateOfBirth: string | null; isApprentice: boolean; apprenticeStartDate: string | null },
   onDate: string,
-): { band: MinWageBand | null; missing: string | null } {
-  if (!person.dateOfBirth) return { band: null, missing: "date of birth" }
+): { band: MinWageBand | null; missing: string | null; reason: string } {
+  if (!person.dateOfBirth)
+    return { band: null, missing: "date of birth", reason: "Date of birth not recorded" }
   const age = ageOn(person.dateOfBirth, onDate)
 
   if (person.isApprentice) {
-    if (age < 19) return { band: "apprentice", missing: null }
+    if (age < 19) return { band: "apprentice", missing: null, reason: `Apprentice aged ${age} (under 19)` }
     if (!person.apprenticeStartDate)
-      return { band: null, missing: "apprenticeship start date" }
-    if (onDate < addYears(person.apprenticeStartDate, 1))
-      return { band: "apprentice", missing: null }
+      return {
+        band: null,
+        missing: "apprenticeship start date",
+        reason: `Apprentice aged ${age}: apprenticeship start date needed`,
+      }
+    const firstYearEnds = addYears(person.apprenticeStartDate, 1)
+    if (onDate < firstYearEnds)
+      return {
+        band: "apprentice",
+        missing: null,
+        reason: `Apprentice aged ${age}, in first year (until ${fmtDay(firstYearEnds)})`,
+      }
+    const ageBand: MinWageBand = age >= 21 ? "21plus" : "18to20"
+    return {
+      band: ageBand,
+      missing: null,
+      reason: `Aged ${age}, past first apprenticeship year: age band applies`,
+    }
   }
 
-  if (age >= 21) return { band: "21plus", missing: null }
-  if (age >= 18) return { band: "18to20", missing: null }
-  return { band: "under18", missing: null }
+  if (age >= 21) return { band: "21plus", missing: null, reason: `Aged ${age}` }
+  if (age >= 18) return { band: "18to20", missing: null, reason: `Aged ${age}` }
+  return { band: "under18", missing: null, reason: `Aged ${age}` }
 }
 
 export function weeklyWage(hourlyRate: number, contractedHours: number | null): number | null {

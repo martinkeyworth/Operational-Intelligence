@@ -11,11 +11,12 @@ import {
   sites,
 } from "@/lib/db/schema"
 import { londonToday } from "@/lib/pay-rates"
-import { bandFor, bandLabel } from "@/lib/pay-shared"
 import { addDaysIso } from "@/lib/rota-shared"
 import { dayPaidMinutes, type HoursDay } from "@/lib/hours-shared"
 import {
   WAGE_DUE_AFTER_DAYS,
+  checkMinimumWage,
+  type BandProfile,
   wageStatus,
   type WageLine,
   type WagePayment,
@@ -62,45 +63,81 @@ export async function priceWeek(barberId: number, days: HoursDay[]) {
     apprenticeStartDate: person?.apprenticeStartDate ? String(person.apprenticeStartDate) : null,
   }
 
-  const issues = new Set<string>()
-  const lines: WageLine[] = []
+  const pricedLines: WageLine[] = []
   for (const day of days) {
     const paidMins = dayPaidMinutes(day)
     if (paidMins <= 0) continue
     const rate = inForceOn(rates, day.date)
     const hourlyRate = rate ? Number(rate.hourlyRate) : null
-    const { band, missing } = bandFor(profile, day.date)
-    const min = band ? inForceOn(minimums.filter((m) => m.band === band), day.date) : null
-    const minimumRate = min ? Number(min.hourlyRate) : null
-
-    if (hourlyRate == null) issues.add("No hourly rate is set for one or more paid days.")
-    if (missing) issues.add(`Add their ${missing} to check minimum wage.`)
-    if (band && minimumRate == null) issues.add(`No minimum wage is set for the ${bandLabel(band)} band.`)
-
-    const below = hourlyRate != null && minimumRate != null && hourlyRate < minimumRate
-    if (below) issues.add("The hourly rate is below minimum wage on one or more days.")
-
-    lines.push({
+    pricedLines.push({
       date: day.date,
       kind: day.kind === "holiday" ? "holiday" : "worked",
       paidMins,
       hourlyRate,
       amount: hourlyRate == null ? null : round2((paidMins / 60) * hourlyRate),
-      band,
-      minimumRate,
-      below,
+      band: null,
+      minimumRate: null,
+      below: false,
     })
   }
+  const { lines, issues, belowMinimum } = checkMinimumWage(pricedLines, profile, minimums)
 
   const priced = lines.every((l) => l.amount != null)
   const grossPay = priced ? round2(lines.reduce((s, l) => s + (l.amount ?? 0), 0)) : null
   return {
     lines,
     grossPay,
-    issues: [...issues],
-    belowMinimum: lines.some((l) => l.below),
+    issues,
+    belowMinimum,
     paidMins: lines.reduce((s, l) => s + l.paidMins, 0),
   }
+}
+
+async function bandProfile(barberId: number): Promise<BandProfile> {
+  const [person] = await db
+    .select({
+      dateOfBirth: barbers.dateOfBirth,
+      isApprentice: barbers.isApprentice,
+      apprenticeStartDate: barbers.apprenticeStartDate,
+    })
+    .from(barbers)
+    .where(eq(barbers.id, barberId))
+  return {
+    dateOfBirth: person?.dateOfBirth ? String(person.dateOfBirth) : null,
+    isApprentice: person?.isApprentice ?? true,
+    apprenticeStartDate: person?.apprenticeStartDate ? String(person.apprenticeStartDate) : null,
+  }
+}
+
+/**
+ * Refresh only the minimum-wage check (band, minimum, issues) on stored wage
+ * records — e.g. after HR adds a minimum-wage rate or a date of birth. Hours,
+ * hourly rates, amounts, gross pay and payments are left exactly as they are.
+ */
+export async function recheckMinimumWage(barberId?: number): Promise<number> {
+  const [records, minimums] = await Promise.all([
+    barberId == null
+      ? db.select().from(apprenticeWageRecords)
+      : db.select().from(apprenticeWageRecords).where(eq(apprenticeWageRecords.barberId, barberId)),
+    db.select().from(minimumWageRates),
+  ])
+  const profiles = new Map<number, BandProfile>()
+  let changed = 0
+  for (const r of records) {
+    if (!profiles.has(r.barberId)) profiles.set(r.barberId, await bandProfile(r.barberId))
+    const result = checkMinimumWage((r.lines as WageLine[]) ?? [], profiles.get(r.barberId)!, minimums)
+    const same =
+      JSON.stringify(result.lines) === JSON.stringify(r.lines) &&
+      JSON.stringify(result.issues) === JSON.stringify(r.issues) &&
+      result.belowMinimum === r.belowMinimum
+    if (same) continue
+    await db
+      .update(apprenticeWageRecords)
+      .set({ lines: result.lines, issues: result.issues, belowMinimum: result.belowMinimum })
+      .where(eq(apprenticeWageRecords.id, r.id))
+    changed++
+  }
+  return changed
 }
 
 /** Create or refresh the wage record for a confirmed hours week. */

@@ -98,22 +98,18 @@ export function isAdminUser(user: NavUser): boolean {
   return Boolean(user.isCompany && user.canViewDashboard)
 }
 
-/** A non-dashboard user who is named as a site's manager or has direct
- *  reports. Plain barbers are excluded even though they can open their own
- *  workplace's site page. */
+/** A non-dashboard user who runs a site (named manager or Manager role).
+ *  Plain barbers are excluded — the same rule gates /my-site by direct URL. */
 export function isSiteManagerUser(user: NavUser): boolean {
   if (user.canViewDashboard) return false
-  return Boolean(
-    (user.siteManagerSiteIds?.length ?? 0) > 0 ||
-      (user.managesTeam && (user.managedSiteIds?.length ?? 0) > 0),
-  )
+  return (user.siteManagerSiteIds?.length ?? 0) > 0
 }
 
 /** Where the weekly site check lives for this user, or null if not theirs. */
 export function weeklySiteCheckHref(user: NavUser): string | null {
   if (user.canViewDashboard) return "/data-entry"
   if (!isSiteManagerUser(user)) return null
-  const siteId = user.siteManagerSiteIds?.[0] ?? user.managedSiteIds?.[0]
+  const siteId = user.siteManagerSiteIds?.[0]
   return siteId ? `/my-site/${siteId}` : null
 }
 

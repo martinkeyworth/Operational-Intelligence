@@ -78,7 +78,7 @@ export default async function PlanDetailPage({
   return (
     <AppShell user={user}>
       <PageHeader
-        meta={`L&D · ${basics.siteName}`}
+        meta={`Training · ${basics.siteName}`}
         title={basics.name}
         subtitle={`${basics.role} · Target: ${plan.targetRoleTitle}`}
       />

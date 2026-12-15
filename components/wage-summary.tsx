@@ -94,6 +94,7 @@ export function WageSummary({ wage, showLines = true }: { wage: WageView; showLi
                   <td className="py-1.5 pr-3 text-muted-foreground">
                     {l.minimumRate == null ? "—" : fmtMoney(l.minimumRate)}
                     {l.band ? ` (${bandLabel(l.band)})` : ""}
+                    {l.bandReason && <span className="block text-xs">{l.bandReason}</span>}
                   </td>
                   <td className="py-1.5 text-right font-mono text-foreground">
                     {l.amount == null ? "—" : fmtMoney(l.amount)}

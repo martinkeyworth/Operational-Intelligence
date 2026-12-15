@@ -32,6 +32,9 @@ export default async function DataEntryPage({
   // list — they enter their own figures and confirm from their site page.
   const siteLanding = managerSiteLanding(user)
   if (siteLanding) redirect(siteLanding)
+  // Barbers and apprentices don't do the weekly site check; their figures come
+  // from daily input, which rolls up into the week automatically.
+  if (!user.canViewDashboard) redirect("/today")
 
   // A barber who can't view the dashboard is restricted to their own entry
   // card — they must never see colleagues' takings. Managers/dashboard users
