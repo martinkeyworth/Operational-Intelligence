@@ -69,6 +69,13 @@ export async function GET(req: Request) {
 
   const step = searchParams.get("step")
 
+  // --- Stage 9 automation: GOV.UK rules watch + owner exception digests.
+  // Blocked in preview and until the Stage 9 migration exists.
+  if (step === "automation-daily") {
+    const { runAutomationDaily } = await import("@/lib/automation-jobs")
+    return NextResponse.json({ ok: true, step, result: await runAutomationDaily() })
+  }
+
   // --- Apprentice pay compliance: checks, reminders, escalations, rate alerts ---
   // Two UTC schedules (08:00 + 09:00) cover 09:00 UK across BST/GMT; the job
   // only runs when it is 09:00 in London, and is idempotent per day anyway.
