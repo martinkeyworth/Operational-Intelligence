@@ -8,8 +8,10 @@ import {
   type RuleUser,
 } from "../lib/access-rules"
 import {
+  buildConfirmJobs,
   buildReportCsv,
   classifyImport,
+  parseRecord,
   dedupeKey,
   parseImportFile,
   parseManualPayslip,
@@ -103,6 +105,66 @@ function file(payslips: unknown[], counts?: Record<string, number>, count?: numb
 }
 
 const pdfFor = (week: number) => `2025-26-week-${String(week).padStart(2, "0")}-2025-05-09.pdf`
+
+test("confirm pairs every row (incl. the last) with its own PDF, regardless of upload order", () => {
+  const who = (employee: string, slug: string, week: number) => {
+    const nn = String(week).padStart(2, "0")
+    return rec({
+      employee,
+      tax_week: week,
+      source_filename: `${slug}-${nn}.pdf`,
+      file: `files/${slug}/2025-26-week-${nn}-${slug}.pdf`,
+    })
+  }
+  const payslips = [
+    who("Logan Stead", "logan-stead", 16),
+    who("Logan Stead", "logan-stead", 17),
+    who("Leland Procter", "leland-procter", 20),
+    who("Finlay Wattam", "finlay-wattam", 47),
+    who("Finlay Wattam", "finlay-wattam", 48),
+  ]
+  const pdfName = (p: { file: unknown }) => String(p.file).split("/").pop()!
+  // Uploaded in reverse, a different order from the JSON rows.
+  const pdfs = [...payslips].reverse().map((p) => ({ name: pdfName(p) }))
+
+  const parsed = parseImportFile(file(payslips))
+  const c = classifyImport({
+    parsed,
+    matches: { "logan stead": 10, "leland procter": 11, "finlay wattam": 19 },
+    existingKeys: new Set(),
+    pdfNames: pdfs.map((f) => f.name),
+  })
+  assert.equal(c.counts.create, 5)
+
+  const { jobs, errors } = buildConfirmJobs(c.rows, JSON.parse(file(payslips)).payslips, pdfs)
+  assert.deepEqual(errors, {})
+  assert.equal(jobs.length, 5)
+  for (const job of jobs) {
+    // What the server re-checks: the row sent must parse and accept the PDF sent with it.
+    const sent = parseRecord(JSON.parse(JSON.stringify(job.row)), job.index)
+    assert.ok(sent.record, `row ${job.index} must be valid JSON`)
+    assert.ok(sent.record.pdfCandidates.includes(job.pdf.name.toLowerCase()), `row ${job.index} got ${job.pdf.name}`)
+    assert.deepEqual(job.row, payslips[job.index - 1])
+  }
+  const last = jobs.find((j) => j.index === payslips.length)!
+  assert.equal(last.pdf.name, pdfName(payslips[4]))
+  assert.equal(last.barberId, 19)
+})
+
+test("confirm refuses a row whose data no longer matches the preview", () => {
+  const payslips = [rec({ tax_week: 5 }), rec({ tax_week: 6 })]
+  const parsed = parseImportFile(file(payslips))
+  const c = classifyImport({
+    parsed,
+    matches: { "logan stead": 10 },
+    existingKeys: new Set(),
+    pdfNames: [pdfFor(5), pdfFor(6)],
+  })
+  const { jobs, errors } = buildConfirmJobs(c.rows, [payslips[1], payslips[0]], [{ name: pdfFor(5) }, { name: pdfFor(6) }])
+  assert.equal(jobs.length, 0)
+  assert.match(errors[1], /no longer matches/)
+  assert.match(errors[2], /no longer matches/)
+})
 
 test("money is held in pence with no float drift", () => {
   assert.equal(toHundredths(7.55, "rate"), 755)

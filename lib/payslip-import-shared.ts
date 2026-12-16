@@ -481,3 +481,44 @@ export function autoMatch<T extends { id: number; name: string }>(employee: stri
   const hits = people.filter((p) => normName(p.name) === normName(employee))
   return hits.length === 1 ? hits[0] : null
 }
+
+export type ConfirmJob<F> = { index: number; barberId: number; row: unknown; pdf: F }
+
+/**
+ * Packages each "create" row for the confirm step. Row `index` is the 1-based
+ * row number shown to HR, so the raw record lives at `payslips[index - 1]`.
+ * Each row is re-parsed and must still be the record the preview classified,
+ * and its PDF is chosen by that record's own file names — never by position.
+ */
+export function buildConfirmJobs<F extends { name: string }>(
+  rows: ClassifiedRow[],
+  payslips: unknown[],
+  pdfs: F[],
+): { jobs: ConfirmJob<F>[]; errors: Record<number, string> } {
+  const byName = new Map<string, F>()
+  for (const f of pdfs) byName.set(basename(f.name).toLowerCase(), f)
+  const jobs: ConfirmJob<F>[] = []
+  const errors: Record<number, string> = {}
+
+  for (const r of rows) {
+    if (r.status !== "create") continue
+    const raw = payslips[r.index - 1]
+    const parsed = raw === undefined ? null : parseRecord(raw, r.index)
+    const rec = parsed?.record
+    if (!rec || r.barberId == null) {
+      errors[r.index] = "error: row could not be read for import"
+      continue
+    }
+    if (rec.taxYear !== r.taxYear || rec.taxWeek !== r.taxWeek || normName(rec.employee) !== normName(r.employee)) {
+      errors[r.index] = "error: row no longer matches the preview — check the files again"
+      continue
+    }
+    const key = rec.pdfCandidates.find((c) => byName.has(c))
+    if (!key) {
+      errors[r.index] = `error: no uploaded PDF named ${rec.pdfCandidates.join(" or ")}`
+      continue
+    }
+    jobs.push({ index: r.index, barberId: r.barberId, row: raw, pdf: byName.get(key)! })
+  }
+  return { jobs, errors }
+}
