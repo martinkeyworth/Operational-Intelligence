@@ -4,20 +4,28 @@ import { db } from "@/lib/db"
 import { barbers } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
-import { requireOwner } from "@/lib/access"
+import { requireOwner, requirePayAdmin } from "@/lib/access"
+import { audit } from "@/lib/hr-audit"
 
 /**
- * Set a barber's profit-split %. Owner-only (Martin & Cosmin). The business
- * share is the remainder. Records who set it and when so the weekly review
- * can show stale splits.
+ * Set a barber's profit-split %. HR only (Martin, Cosmin, Luke) — same rule
+ * as hourly pay, no second approval. The business share is the remainder.
+ * Records who set it and when, and writes an HR audit line with before/after.
  */
 export async function setBarberSplit(formData: FormData) {
-  const owner = await requireOwner()
+  const owner = await requirePayAdmin()
 
   const id = Number(formData.get("id"))
   const pct = Number(formData.get("barberPct"))
-  if (!id || Number.isNaN(pct)) throw new Error("Invalid input")
+  if (!Number.isInteger(id) || id <= 0 || Number.isNaN(pct)) throw new Error("Invalid input")
   if (pct < 0 || pct > 100) throw new Error("Percentage must be 0-100")
+
+  const [before] = await db
+    .select({ name: barbers.name, barberPct: barbers.barberPct })
+    .from(barbers)
+    .where(eq(barbers.id, id))
+    .limit(1)
+  if (!before) throw new Error("Barber not found")
 
   // Optional RTB card cap (£). Blank leaves the existing value untouched.
   const capRaw = formData.get("cardRtbCap")
@@ -60,6 +68,17 @@ export async function setBarberSplit(formData: FormData) {
       expectedWorkingDays,
     })
     .where(eq(barbers.id, id))
+
+  const from = before.barberPct == null ? "default" : `${Number(before.barberPct)}%`
+  await audit({
+    barberId: id,
+    entity: "barber_split",
+    entityId: id,
+    action: "update",
+    summary: `${before.name} split ${from} → ${pct}%`,
+    detail: { from: before.barberPct == null ? null : Number(before.barberPct), to: pct },
+    actor: { id: owner.id, name: owner.name },
+  })
 
   // Splits drive payout figures on the dashboard, every site detail page and
   // the splits review, so revalidate the whole tree to keep them in sync.

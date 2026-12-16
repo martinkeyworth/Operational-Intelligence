@@ -37,9 +37,11 @@ import {
   Compass,
   ShieldAlert,
   Settings,
+  Workflow,
   type LucideIcon,
 } from "lucide-react"
 import { canSeeApprenticeRota } from "./access-rules"
+import { canSeeAutomationHub } from "./ownership-shared"
 
 export type NavUser = {
   email?: string
@@ -170,7 +172,12 @@ export function buildNavSections(user: NavUser): NavSection[] {
   if (user.managesTeam || user.isOwner || user.isHrLead) {
     actionItems.push({ href: "/team/sickness", label: "Sickness & SSP", icon: Thermometer })
   }
-  if (user.managesTeam && !user.isOwner) {
+  // % splits: HR edit everyone's on Profit split; other managers see their own
+  // direct reports read-only. Listed here so both are in the sidebar and search
+  // (Stage 1 left Profit Split only as a tab inside Admin).
+  if (user.isOwner || user.isHrLead) {
+    actionItems.push({ href: "/admin/splits", label: "Profit splits", icon: Percent })
+  } else if (user.managesTeam) {
     actionItems.push({ href: "/team/splits", label: "Team splits", icon: Percent })
   }
   sections.push({
@@ -277,6 +284,31 @@ export function buildNavSections(user: NavUser): NavSection[] {
       href: "/governance",
       description: "Actions & risks, decisions, roles and the review cadence.",
       items: [{ href: "/governance", label: "Governance", icon: ShieldAlert }],
+    })
+  }
+
+  if (canSeeAutomationHub({ id: "", email: user.email, isCompany: !!user.isCompany, canViewDashboard: !!user.canViewDashboard, isOwner: !!user.isOwner, isHrLead: !!user.isHrLead })) {
+    sections.push({
+      id: "automation",
+      title: "Automation",
+      shortTitle: "Auto",
+      icon: Workflow,
+      href: "/automation",
+      description: "Payslip intake, weekly close, evidence packs, rule watch and daily exceptions.",
+      items: [
+        { href: "/automation", label: "Automation hub", icon: Workflow },
+        { href: "/automation/exceptions", label: "Daily exceptions", icon: ShieldAlert },
+        { href: "/automation/intake", label: "Payslip intake", icon: Inbox },
+        { href: "/automation/week-close", label: "Weekly close", icon: CalendarCheck },
+        { href: "/automation/evidence", label: "HMRC evidence pack", icon: FileText },
+        { href: "/automation/rules", label: "Rule watch", icon: Banknote },
+        { href: "/automation/access-review", label: "Access review", icon: Users },
+        { href: "/automation/cadence", label: "Cadence proof", icon: CalendarRange },
+        { href: "/automation/changes", label: "Change control", icon: ClipboardCheck },
+        { href: "/automation/site-photos", label: "Site photos", icon: Store },
+        { href: "/automation/people", label: "People rhythm", icon: UserSearch },
+        { href: "/automation/customers", label: "Customer loop", icon: Megaphone },
+      ],
     })
   }
 

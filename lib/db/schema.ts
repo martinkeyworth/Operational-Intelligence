@@ -1368,3 +1368,214 @@ export const payslipPersonSettings = pgTable("payslip_person_settings", {
   setByName: text("set_by_name").notNull(),
   setAt: timestamp("set_at").notNull().defaultNow(),
 })
+
+// --- Stage 9 automation (scripts/stage-9-automation.sql). Only touch these
+// after stage9SchemaReady() is true: the live DB may not have them yet. ---
+
+export const payslipIntakeItems = pgTable("payslip_intake_items", {
+  id: serial("id").primaryKey(),
+  source: text("source").notNull(),
+  sourceRef: text("source_ref"),
+  receivedAt: timestamp("received_at").notNull().defaultNow(),
+  fileName: text("file_name").notNull(),
+  fileHash: text("file_hash").notNull(),
+  fileSize: integer("file_size").notNull(),
+  pdf: bytea("pdf"),
+  extracted: jsonb("extracted"),
+  detectedBarberId: integer("detected_barber_id"),
+  detectedName: text("detected_name"),
+  taxYear: text("tax_year"),
+  taxWeek: integer("tax_week"),
+  status: text("status").notNull().default("queued"),
+  validationErrors: jsonb("validation_errors").notNull().default([]),
+  duplicateReason: text("duplicate_reason"),
+  duplicateOfIntakeId: integer("duplicate_of_intake_id"),
+  duplicateOfPayslipId: integer("duplicate_of_payslip_id"),
+  reviewedByUserId: text("reviewed_by_user_id"),
+  reviewedByName: text("reviewed_by_name"),
+  reviewedAt: timestamp("reviewed_at"),
+  rejectReason: text("reject_reason"),
+  importedPayslipId: integer("imported_payslip_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+export const apprenticeWeekCloses = pgTable("apprentice_week_closes", {
+  id: serial("id").primaryKey(),
+  barberId: integer("barber_id").notNull(),
+  weekEnding: date("week_ending").notNull(),
+  status: text("status").notNull().default("closed"),
+  checklist: jsonb("checklist").notNull(),
+  missing: jsonb("missing").notNull().default([]),
+  overrideReason: text("override_reason"),
+  overrideByUserId: text("override_by_user_id"),
+  overrideByName: text("override_by_name"),
+  closedByUserId: text("closed_by_user_id"),
+  closedByName: text("closed_by_name").notNull(),
+  closedAt: timestamp("closed_at").notNull().defaultNow(),
+  reopenedByName: text("reopened_by_name"),
+  reopenedAt: timestamp("reopened_at"),
+  reopenReason: text("reopen_reason"),
+})
+
+export const hrEvidenceExports = pgTable("hr_evidence_exports", {
+  id: serial("id").primaryKey(),
+  barberId: integer("barber_id").notNull(),
+  periodFrom: date("period_from").notNull(),
+  periodTo: date("period_to").notNull(),
+  fileHash: text("file_hash").notNull(),
+  counts: jsonb("counts").notNull(),
+  exportedByUserId: text("exported_by_user_id").notNull(),
+  exportedByName: text("exported_by_name").notNull(),
+  exportedAt: timestamp("exported_at").notNull().defaultNow(),
+})
+
+export const ruleWatchSources = pgTable("rule_watch_sources", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull(),
+  ruleKind: text("rule_kind").notNull(),
+  url: text("url").notNull(),
+  title: text("title").notNull(),
+  lastCheckedAt: timestamp("last_checked_at"),
+  lastHash: text("last_hash"),
+  lastStatus: text("last_status"),
+  lastError: text("last_error"),
+})
+
+export const ruleChangeProposals = pgTable("rule_change_proposals", {
+  id: serial("id").primaryKey(),
+  ruleKind: text("rule_kind").notNull(),
+  sourceKey: text("source_key").notNull(),
+  sourceUrl: text("source_url").notNull(),
+  sourceTitle: text("source_title"),
+  detectedAt: timestamp("detected_at").notNull().defaultNow(),
+  effectiveFrom: date("effective_from"),
+  oldValues: jsonb("old_values"),
+  newValues: jsonb("new_values").notNull(),
+  impactSummary: text("impact_summary").notNull(),
+  contentHash: text("content_hash").notNull(),
+  status: text("status").notNull().default("proposed"),
+  decidedByUserId: text("decided_by_user_id"),
+  decidedByName: text("decided_by_name"),
+  decidedAt: timestamp("decided_at"),
+  decisionNote: text("decision_note"),
+  appliedRef: text("applied_ref"),
+})
+
+export const accessReviews = pgTable("access_reviews", {
+  id: serial("id").primaryKey(),
+  period: text("period").notNull(),
+  dueOn: date("due_on").notNull(),
+  status: text("status").notNull().default("open"),
+  completedAt: timestamp("completed_at"),
+  completedByName: text("completed_by_name"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+export const accessReviewDecisions = pgTable("access_review_decisions", {
+  id: serial("id").primaryKey(),
+  reviewId: integer("review_id").notNull(),
+  subjectKey: text("subject_key").notNull(),
+  snapshot: jsonb("snapshot").notNull(),
+  decision: text("decision").notNull(),
+  note: text("note"),
+  decidedByUserId: text("decided_by_user_id").notNull(),
+  decidedByName: text("decided_by_name").notNull(),
+  decidedAt: timestamp("decided_at").notNull().defaultNow(),
+  approvedByUserId: text("approved_by_user_id"),
+  approvedByName: text("approved_by_name"),
+  approvedAt: timestamp("approved_at"),
+  changeMadeNote: text("change_made_note"),
+})
+
+export const cadenceAttestations = pgTable("cadence_attestations", {
+  id: serial("id").primaryKey(),
+  periodStart: date("period_start").notNull(),
+  periodEnd: date("period_end").notNull(),
+  snapshot: jsonb("snapshot").notNull(),
+  note: text("note"),
+  attestedByUserId: text("attested_by_user_id").notNull(),
+  attestedByName: text("attested_by_name").notNull(),
+  attestedAt: timestamp("attested_at").notNull().defaultNow(),
+})
+
+export const changeRegister = pgTable("change_register", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  category: text("category").notNull(),
+  requestedByUserId: text("requested_by_user_id").notNull(),
+  requestedByName: text("requested_by_name").notNull(),
+  prRef: text("pr_ref"),
+  deployRef: text("deploy_ref"),
+  hasMigration: boolean("has_migration"),
+  migrationRef: text("migration_ref"),
+  risk: text("risk").notNull(),
+  rollbackNote: text("rollback_note"),
+  approvedByUserId: text("approved_by_user_id"),
+  approvedByName: text("approved_by_name"),
+  approvedAt: timestamp("approved_at"),
+  approvalNote: text("approval_note"),
+  status: text("status").notNull().default("draft"),
+  rejectedReason: text("rejected_reason"),
+  publishedByName: text("published_by_name"),
+  publishedAt: timestamp("published_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+export const automationNudges = pgTable("automation_nudges", {
+  id: serial("id").primaryKey(),
+  recipient: text("recipient").notNull(),
+  nudgeKey: text("nudge_key").notNull(),
+  channel: text("channel").notNull(),
+  sentAt: timestamp("sent_at").notNull().defaultNow(),
+  detail: jsonb("detail"),
+})
+
+export const siteStandardsPhotos = pgTable("site_standards_photos", {
+  id: serial("id").primaryKey(),
+  siteId: integer("site_id").notNull(),
+  weekEnding: date("week_ending").notNull(),
+  itemKey: text("item_key"),
+  fileName: text("file_name").notNull(),
+  mime: text("mime").notNull(),
+  fileSize: integer("file_size").notNull(),
+  fileHash: text("file_hash").notNull(),
+  data: bytea("data").notNull(),
+  uploadedByUserId: text("uploaded_by_user_id").notNull(),
+  uploadedByName: text("uploaded_by_name").notNull(),
+  uploadedAt: timestamp("uploaded_at").notNull().defaultNow(),
+  deletedAt: timestamp("deleted_at"),
+})
+
+export const siteStandardsReviews = pgTable("site_standards_reviews", {
+  id: serial("id").primaryKey(),
+  siteId: integer("site_id").notNull(),
+  weekEnding: date("week_ending").notNull(),
+  status: text("status").notNull(),
+  reason: text("reason"),
+  reviewedByUserId: text("reviewed_by_user_id").notNull(),
+  reviewedByName: text("reviewed_by_name").notNull(),
+  reviewedAt: timestamp("reviewed_at").notNull().defaultNow(),
+  supersededAt: timestamp("superseded_at"),
+})
+
+export const customerSignals = pgTable("customer_signals", {
+  id: serial("id").primaryKey(),
+  source: text("source").notNull(),
+  kind: text("kind").notNull(),
+  siteId: integer("site_id"),
+  receivedOn: date("received_on").notNull(),
+  customerRef: text("customer_ref"),
+  summary: text("summary").notNull(),
+  externalRef: text("external_ref"),
+  status: text("status").notNull().default("open"),
+  ownerEmail: text("owner_email").notNull().default("mario@lessthanzerobarbers.com"),
+  response: text("response"),
+  actionedAt: timestamp("actioned_at"),
+  actionedByName: text("actioned_by_name"),
+  closedAt: timestamp("closed_at"),
+  closedByName: text("closed_by_name"),
+  enteredByName: text("entered_by_name").notNull(),
+  entryMethod: text("entry_method").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})

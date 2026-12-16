@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader } from "@/components/ui-bits"
 import { getTeamSplits } from "@/lib/team-splits"
+import { canEditSplits } from "@/lib/access-rules"
 import { DEFAULT_BARBER_PCT, effectiveBarberPct } from "@/lib/split-config"
 import { fmtDate } from "@/lib/format"
 
@@ -13,8 +14,8 @@ export const dynamic = "force-dynamic"
 export default async function TeamSplitsPage() {
   const user = await requireUser()
 
-  // Owners set splits on the full Profit Split page.
-  if (user.isOwner) redirect("/admin/splits")
+  // HR set splits on the full Profit Split page.
+  if (canEditSplits(user)) redirect("/admin/splits")
 
   const rows = await getTeamSplits(user.id)
   if (rows.length === 0) {
