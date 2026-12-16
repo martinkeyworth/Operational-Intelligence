@@ -9,7 +9,10 @@ import { DeletePayslipForm, PayslipForm } from "@/components/payslip-form"
 import { PayslipSchemaBanner } from "@/components/payslip-notices"
 import { canManagePayslips } from "@/lib/access-rules"
 import { getMatchablePeople, getPayslipDetail } from "@/lib/payslips"
-import { payslipSchemaReady, payslipWriteBlock } from "@/lib/payslip-schema"
+import { confirmWriteBlock, payslipSchemaReady, payslipWriteBlock } from "@/lib/payslip-schema"
+import { getConfirmStatus, getManagerConfirmView } from "@/lib/payslip-confirm"
+import { periodLabel } from "@/lib/payslip-confirm-shared"
+import { PayslipConfirmationPanel } from "@/components/payslip-confirmation-panel"
 import { fmtDay, fmtMoney } from "@/lib/pay-shared"
 import { ArrowLeft, FileDown } from "lucide-react"
 
@@ -24,8 +27,53 @@ export default async function PayslipDetailPage({ params }: { params: Promise<{ 
   const { id } = await params
   const payslipId = Number(id)
   // Missing and not-permitted look identical, so a payslip's existence never leaks.
-  const detail = Number.isInteger(payslipId) && payslipId > 0 ? await getPayslipDetail(user, payslipId) : null
+  const validId = Number.isInteger(payslipId) && payslipId > 0
+  const detail = validId ? await getPayslipDetail(user, payslipId) : null
   if (!detail) {
+    // A manager-side confirmer sees only the figures needed to confirm, never the full payslip or PDF.
+    const managerView = validId ? await getManagerConfirmView(user.id, payslipId) : null
+    if (managerView) {
+      const locked = await confirmWriteBlock()
+      return (
+        <AppShell user={user}>
+          <PageHeader
+            meta={`Payslip confirmation · ${managerView.personName}`}
+            title={periodLabel(managerView.taxYear, managerView.taxWeek)}
+            subtitle={managerView.payDate ? `Paid ${fmtDay(managerView.payDate)}` : undefined}
+          />
+          <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
+            <Card className="flex flex-col gap-3 p-5">
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                You&apos;re confirming this payment as {managerView.personName}&apos;s manager. You see the payment summary
+                only — the full payslip and PDF stay private to them and HR.
+              </p>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                {(
+                  [
+                    ["Hours paid", num(managerView.hours)],
+                    ["Gross pay", fmtMoney(managerView.grossPay)],
+                    ["Net pay", fmtMoney(managerView.netPay)],
+                    ["Pay method", managerView.payMethod ?? "—"],
+                  ] as [string, string][]
+                ).map(([k, v]) => (
+                  <div key={k} className="flex items-baseline justify-between gap-3 border-b border-border py-1.5">
+                    <dt className="text-muted-foreground">{k}</dt>
+                    <dd className="text-right font-medium tabular-nums">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+            <PayslipConfirmationPanel
+              payslipId={managerView.payslipId}
+              status={managerView.status}
+              viewerId={user.id}
+              isHr={false}
+              locked={locked}
+            />
+          </div>
+        </AppShell>
+      )
+    }
     return (
       <AccessNotice
         user={user}
@@ -43,6 +91,10 @@ export default async function PayslipDetailPage({ params }: { params: Promise<{ 
   const [people, ready, writeBlock] = isHr
     ? await Promise.all([getMatchablePeople(user), payslipSchemaReady(), payslipWriteBlock()])
     : [[], true, null]
+  const [confirmStatus, confirmLocked] = await Promise.all([
+    getConfirmStatus({ id: p.id, barberId: p.barberId }),
+    confirmWriteBlock(),
+  ])
 
   const lines: [string, string][] = [
     ["Tax year / week", payslipPeriod(p)],
@@ -115,6 +167,14 @@ export default async function PayslipDetailPage({ params }: { params: Promise<{ 
             {p.updatedByName ? ` · last edited by ${p.updatedByName}` : ""}
           </p>
         </Card>
+
+        <PayslipConfirmationPanel
+          payslipId={p.id}
+          status={confirmStatus}
+          viewerId={user.id}
+          isHr={isHr}
+          locked={confirmLocked}
+        />
 
         {isHr && (
           <>

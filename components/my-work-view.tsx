@@ -5,6 +5,7 @@ import {
   Clock,
   PartyPopper,
   ClipboardEdit,
+  Receipt,
   UserX,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -206,6 +207,33 @@ export function MyWorkView({
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-foreground">{s.label}</p>
                   <p className="text-xs text-muted-foreground">{s.detail}</p>
+                </div>
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {work.payslipTasks.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">Payslips to confirm</h2>
+            <span className="text-xs text-muted-foreground">Clears when you confirm</span>
+          </div>
+          <div className="flex flex-col gap-2">
+            {work.payslipTasks.map((t) => (
+              <Link
+                key={t.key}
+                href={t.href}
+                className="group flex items-center gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/20 hover:bg-accent/40 min-h-11"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-rag-amber/15">
+                  <Receipt className="h-4 w-4 text-rag-amber" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-foreground">{t.title}</p>
+                  <p className="text-xs text-muted-foreground">{t.detail}</p>
                 </div>
                 <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
               </Link>

@@ -1,0 +1,304 @@
+import "server-only"
+import { and, eq, inArray, isNull } from "drizzle-orm"
+import { db } from "@/lib/db"
+import {
+  apprenticePayslips,
+  barbers,
+  payslipConfirmations,
+  payslipPersonSettings,
+  sites,
+  user as userTable,
+} from "@/lib/db/schema"
+import { isManagerRole } from "@/lib/access-rules"
+import { payslipConfirmSchemaReady, payslipSchemaReady } from "@/lib/payslip-schema"
+import {
+  HR_FALLBACK_EMAILS,
+  confirmStatus,
+  matchSiteManagerNames,
+  payslipConfirmFindings,
+  resolveIndividualConfirmer,
+  resolveManagerConfirmer,
+  tasksForUser,
+  type CandidateUser,
+  type ConfirmContext,
+  type ConfirmTask,
+  type ConfirmerBasis,
+  type LiveConfirmation,
+  type PayslipConfirmFinding,
+  type PayslipConfirmStatus,
+  type PersonFacts,
+} from "@/lib/payslip-confirm-shared"
+
+type Loaded = {
+  ctx: ConfirmContext
+  people: Map<number, PersonFacts>
+  emailByUserId: Map<string, string>
+}
+
+/** Everyone who could be a confirmer, plus every staff record's facts. */
+async function loadContext(): Promise<Loaded> {
+  const [users, staff, siteRows, settings] = await Promise.all([
+    db
+      .select({ id: userTable.id, name: userTable.name, email: userTable.email, suspendedAt: userTable.suspendedAt })
+      .from(userTable),
+    db
+      .select({
+        id: barbers.id,
+        name: barbers.name,
+        userId: barbers.userId,
+        active: barbers.active,
+        role: barbers.role,
+        siteId: barbers.siteId,
+        managerUserId: barbers.managerUserId,
+      })
+      .from(barbers)
+      .orderBy(barbers.id),
+    db.select({ id: sites.id, managerName: sites.managerName }).from(sites),
+    db.select({ barberId: payslipPersonSettings.barberId, noManagerRequired: payslipPersonSettings.noManagerRequired }).from(payslipPersonSettings),
+  ])
+
+  const staffByUser = new Map<string, typeof staff>()
+  for (const s of staff) if (s.userId) staffByUser.set(s.userId, [...(staffByUser.get(s.userId) ?? []), s])
+
+  const candidates = new Map<string, CandidateUser>()
+  const emailByUserId = new Map<string, string>()
+  for (const u of users) {
+    emailByUserId.set(u.id, u.email)
+    const records = staffByUser.get(u.id) ?? []
+    const onlyInactive = records.length > 0 && records.every((r) => !r.active)
+    candidates.set(u.id, {
+      id: u.id,
+      name: u.name,
+      eligible: !u.suspendedAt && !onlyInactive,
+      ineligibleReason: u.suspendedAt ? "login suspended" : onlyInactive ? "inactive" : undefined,
+    })
+  }
+
+  const siteManagersBySite = new Map<number, string[]>()
+  for (const site of siteRows) {
+    const ids: string[] = []
+    for (const s of staff)
+      if (s.siteId === site.id && s.active && s.userId && isManagerRole(s.role) && !ids.includes(s.userId)) ids.push(s.userId)
+    for (const id of matchSiteManagerNames(site.managerName, users)) if (!ids.includes(id)) ids.push(id)
+    siteManagersBySite.set(site.id, ids)
+  }
+
+  const idByEmail = new Map(users.map((u) => [u.email.toLowerCase(), u.id]))
+  const hrFallbackUserIds = HR_FALLBACK_EMAILS.map((e) => idByEmail.get(e)).filter((x): x is string => Boolean(x))
+
+  const suspended = new Set(users.filter((u) => u.suspendedAt).map((u) => u.id))
+  const noManager = new Set(settings.filter((s) => s.noManagerRequired).map((s) => s.barberId))
+  const people = new Map<number, PersonFacts>()
+  for (const s of staff)
+    people.set(s.id, {
+      barberId: s.id,
+      name: s.name,
+      userId: s.userId,
+      loginSuspended: s.userId ? suspended.has(s.userId) : false,
+      managerUserId: s.managerUserId,
+      siteId: s.siteId,
+      noManagerRequired: noManager.has(s.id),
+    })
+
+  return { ctx: { users: candidates, siteManagersBySite, hrFallbackUserIds }, people, emailByUserId }
+}
+
+type SlipRef = { id: number; barberId: number }
+
+async function liveConfirmations(payslipIds: number[]): Promise<Map<number, LiveConfirmation[]>> {
+  const out = new Map<number, LiveConfirmation[]>()
+  if (!payslipIds.length) return out
+  const rows = await db
+    .select()
+    .from(payslipConfirmations)
+    .where(and(inArray(payslipConfirmations.payslipId, payslipIds), isNull(payslipConfirmations.withdrawnAt)))
+  for (const r of rows) {
+    const list = out.get(r.payslipId) ?? []
+    list.push({
+      side: r.side as LiveConfirmation["side"],
+      byUserId: r.confirmedByUserId,
+      byName: r.confirmedByName,
+      basis: r.confirmerBasis as ConfirmerBasis,
+      at: r.confirmedAt.toISOString(),
+      note: r.note,
+    })
+    out.set(r.payslipId, list)
+  }
+  return out
+}
+
+function statusesFrom(loaded: Loaded, slips: SlipRef[], live: Map<number, LiveConfirmation[]>) {
+  const out = new Map<number, PayslipConfirmStatus>()
+  for (const s of slips) {
+    const person = loaded.people.get(s.barberId)
+    if (!person) continue
+    out.set(
+      s.id,
+      confirmStatus(
+        resolveManagerConfirmer(person, loaded.ctx),
+        resolveIndividualConfirmer(person, loaded.ctx),
+        live.get(s.id) ?? [],
+      ),
+    )
+  }
+  return out
+}
+
+/** Confirmation status for the given payslips. Null until the Stage 8 migration is applied. */
+export async function getConfirmStatuses(slips: SlipRef[]): Promise<Map<number, PayslipConfirmStatus> | null> {
+  if (!(await payslipConfirmSchemaReady())) return null
+  const [loaded, live] = await Promise.all([loadContext(), liveConfirmations(slips.map((s) => s.id))])
+  return statusesFrom(loaded, slips, live)
+}
+
+export async function getConfirmStatus(slip: SlipRef): Promise<PayslipConfirmStatus | null> {
+  const map = await getConfirmStatuses([slip])
+  return map?.get(slip.id) ?? null
+}
+
+/** The confirmer's login email (for HR reminders). */
+export async function getUserEmail(userId: string): Promise<string | null> {
+  const [row] = await db.select({ email: userTable.email }).from(userTable).where(eq(userTable.id, userId))
+  return row?.email ?? null
+}
+
+type AllSlip = SlipRef & {
+  taxYear: string | null
+  taxWeek: number | null
+  payDate: string | null
+  createdAt: Date
+}
+
+async function allLiveSlips(): Promise<AllSlip[]> {
+  if (!(await payslipSchemaReady())) return []
+  const rows = await db
+    .select({
+      id: apprenticePayslips.id,
+      barberId: apprenticePayslips.barberId,
+      taxYear: apprenticePayslips.taxYear,
+      taxWeek: apprenticePayslips.taxWeek,
+      payDate: apprenticePayslips.payDate,
+      createdAt: apprenticePayslips.createdAt,
+    })
+    .from(apprenticePayslips)
+    .where(isNull(apprenticePayslips.deletedAt))
+  return rows.map((r) => ({ ...r, payDate: r.payDate ? String(r.payDate) : null }))
+}
+
+/** Open confirmation tasks for this user (My actions). Computed live, so they clear the moment a side is confirmed. */
+export async function getMyPayslipConfirmTasks(userId: string): Promise<ConfirmTask[]> {
+  try {
+    if (!(await payslipConfirmSchemaReady())) return []
+    const slips = await allLiveSlips()
+    const [loaded, live] = await Promise.all([loadContext(), liveConfirmations(slips.map((s) => s.id))])
+    const statuses = statusesFrom(loaded, slips, live)
+    return tasksForUser(
+      userId,
+      slips
+        .filter((s) => statuses.has(s.id))
+        .map((s) => ({
+          id: s.id,
+          personName: loaded.people.get(s.barberId)?.name ?? "Unknown",
+          taxYear: s.taxYear,
+          taxWeek: s.taxWeek,
+          payDate: s.payDate,
+          status: statuses.get(s.id)!,
+        })),
+    )
+  } catch (e) {
+    console.error("[payslip-confirm] tasks failed", e)
+    return []
+  }
+}
+
+/** Compliance findings for every live payslip. Empty until the migration is applied. */
+export async function getPayslipConfirmFindings(today: string): Promise<PayslipConfirmFinding[]> {
+  if (!(await payslipConfirmSchemaReady())) return []
+  const slips = await allLiveSlips()
+  const [loaded, live] = await Promise.all([loadContext(), liveConfirmations(slips.map((s) => s.id))])
+  const statuses = statusesFrom(loaded, slips, live)
+  return payslipConfirmFindings(
+    slips
+      .filter((s) => statuses.has(s.id))
+      .map((s) => ({
+        id: s.id,
+        barberId: s.barberId,
+        personName: loaded.people.get(s.barberId)?.name ?? "Unknown",
+        taxYear: s.taxYear,
+        taxWeek: s.taxWeek,
+        payDate: s.payDate,
+        uploadedOn: s.createdAt.toISOString().slice(0, 10),
+        status: statuses.get(s.id)!,
+      })),
+    today,
+  )
+}
+
+/**
+ * What a manager-side confirmer may see: enough to check the payment, nothing
+ * else — no PDF, tax code, NI, pension, deductions breakdown or notes.
+ */
+export type ManagerConfirmView = {
+  payslipId: number
+  barberId: number
+  personName: string
+  taxYear: string | null
+  taxWeek: number | null
+  payDate: string | null
+  hours: number | null
+  grossPay: number
+  netPay: number
+  payMethod: string | null
+  status: PayslipConfirmStatus
+}
+
+/** Null unless this user is (or was) the manager-side confirmer for this payslip. */
+export async function getManagerConfirmView(userId: string, payslipId: number): Promise<ManagerConfirmView | null> {
+  if (!(await payslipConfirmSchemaReady()) || !(await payslipSchemaReady())) return null
+  const [row] = await db
+    .select({
+      id: apprenticePayslips.id,
+      barberId: apprenticePayslips.barberId,
+      taxYear: apprenticePayslips.taxYear,
+      taxWeek: apprenticePayslips.taxWeek,
+      payDate: apprenticePayslips.payDate,
+      hours: apprenticePayslips.hoursPaid,
+      grossPay: apprenticePayslips.grossPay,
+      netPay: apprenticePayslips.netPay,
+      payMethod: apprenticePayslips.payMethod,
+    })
+    .from(apprenticePayslips)
+    .where(and(eq(apprenticePayslips.id, payslipId), isNull(apprenticePayslips.deletedAt)))
+  if (!row) return null
+  const [loaded, live] = await Promise.all([loadContext(), liveConfirmations([row.id])])
+  const status = statusesFrom(loaded, [row], live).get(row.id)
+  if (!status) return null
+  const m = status.manager
+  const isConfirmer =
+    (m.state === "pending" && m.confirmerUserId === userId) || (m.state === "confirmed" && m.byUserId === userId)
+  if (!isConfirmer) return null
+  return {
+    payslipId: row.id,
+    barberId: row.barberId,
+    personName: loaded.people.get(row.barberId)?.name ?? "Unknown",
+    taxYear: row.taxYear,
+    taxWeek: row.taxWeek,
+    payDate: row.payDate ? String(row.payDate) : null,
+    hours: row.hours == null ? null : Number(row.hours),
+    grossPay: Number(row.grossPay),
+    netPay: Number(row.netPay),
+    payMethod: row.payMethod,
+    status,
+  }
+}
+
+/** Distinct manager-side confirmers across payslips (HR filter options). */
+export function managerOptions(statuses: Iterable<PayslipConfirmStatus>): { id: string; name: string }[] {
+  const seen = new Map<string, string>()
+  for (const s of statuses) {
+    const m = s.manager
+    if (m.state === "pending") seen.set(m.confirmerUserId, m.confirmerName)
+    else if (m.state === "confirmed") seen.set(m.byUserId, m.byName)
+  }
+  return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+}

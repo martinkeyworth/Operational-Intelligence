@@ -4,6 +4,8 @@ import { getSubmissionStatus, submissionHref } from "@/lib/submissions"
 import { FUNCTION_AREAS, canonicalAreaKey } from "@/lib/function-areas"
 import { canInputArea } from "@/lib/access"
 import type { AccessUser } from "@/lib/access-types"
+import { getMyPayslipConfirmTasks } from "@/lib/payslip-confirm"
+import type { ConfirmTask } from "@/lib/payslip-confirm-shared"
 
 // ---------------------------------------------------------------------------
 // "What needs my attention" — a single, personal feed shown to every user on
@@ -52,6 +54,7 @@ export type MyWork = {
   assigned: MyWorkItem[]
   watch: MyWorkItem[]
   submissions: MyWorkSubmission[]
+  payslipTasks: ConfirmTask[]
   totalCount: number
   weekLabel: string | null
 }
@@ -182,11 +185,14 @@ export async function getMyWork(user: AccessUser): Promise<MyWork> {
   assigned.sort(sortItems)
   watch.sort(sortItems)
 
+  const payslipTasks = await getMyPayslipConfirmTasks(user.id)
+
   return {
     assigned,
     watch,
     submissions,
-    totalCount: assigned.length + watch.length + submissions.length,
+    payslipTasks,
+    totalCount: assigned.length + watch.length + submissions.length + payslipTasks.length,
     weekLabel,
   }
 }

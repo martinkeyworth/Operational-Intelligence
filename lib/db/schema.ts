@@ -1342,3 +1342,29 @@ export const holidayYearClosures = pgTable(
   },
   (t) => [unique("holiday_year_closures_barber_year").on(t.barberId, t.leaveYear)],
 )
+
+// --- Stage 8: payslip payment confirmation ----------------------------------
+// scripts/stage-8-payslip-confirmation.sql. Separate tables (not new columns)
+// so nothing that already reads apprentice_payslips/barbers changes shape.
+export const payslipConfirmations = pgTable("payslip_confirmations", {
+  id: serial("id").primaryKey(),
+  payslipId: integer("payslip_id").notNull(),
+  side: text("side").notNull(), // manager | individual
+  confirmedByUserId: text("confirmed_by_user_id").notNull(),
+  confirmedByName: text("confirmed_by_name").notNull(),
+  confirmerBasis: text("confirmer_basis").notNull(), // manager | site-manager | hr-fallback | self
+  confirmedAt: timestamp("confirmed_at").notNull().defaultNow(),
+  note: text("note"),
+  withdrawnAt: timestamp("withdrawn_at"),
+  withdrawnByUserId: text("withdrawn_by_user_id"),
+  withdrawnByName: text("withdrawn_by_name"),
+  withdrawReason: text("withdraw_reason"),
+})
+
+export const payslipPersonSettings = pgTable("payslip_person_settings", {
+  barberId: integer("barber_id").primaryKey(),
+  noManagerRequired: boolean("no_manager_required").notNull().default(false),
+  reason: text("reason"),
+  setByName: text("set_by_name").notNull(),
+  setAt: timestamp("set_at").notNull().defaultNow(),
+})

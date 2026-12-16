@@ -6,6 +6,7 @@ import { AccessNotice } from "@/components/access-notice"
 import { PayslipTable } from "@/components/payslips-card"
 import { canManagePayslips } from "@/lib/access-rules"
 import { getOwnBarberIds, searchPayslips } from "@/lib/payslips"
+import { getConfirmStatuses } from "@/lib/payslip-confirm"
 import { redirect } from "next/navigation"
 
 export const dynamic = "force-dynamic"
@@ -31,6 +32,8 @@ export default async function MyPayslipsPage({ searchParams }: { searchParams: P
   }
 
   const rows = await searchPayslips(user, q, 200)
+  const statuses = await getConfirmStatuses(rows)
+  const confirmations = statuses ? Object.fromEntries(statuses) : undefined
 
   return (
     <AppShell user={user}>
@@ -62,7 +65,7 @@ export default async function MyPayslipsPage({ searchParams }: { searchParams: P
             </button>
           </form>
           {rows.length ? (
-            <PayslipTable payslips={rows} />
+            <PayslipTable payslips={rows} confirmations={confirmations} />
           ) : (
             <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
               {q ? "No payslips match that search." : "No payslips have been added to your record yet."}

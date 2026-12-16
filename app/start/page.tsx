@@ -33,7 +33,7 @@ export default async function StartPage() {
     getStaffLinksForUser(user),
   ])
 
-  const assignedCount = work?.assigned.length ?? 0
+  const assignedCount = (work?.assigned.length ?? 0) + (work?.payslipTasks.length ?? 0)
   const reviewCount = (work?.watch.length ?? 0) + (work?.submissions.length ?? 0)
   const actionCounts = [
     { label: "assigned to you", value: assignedCount },
