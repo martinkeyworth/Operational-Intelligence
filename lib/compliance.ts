@@ -17,7 +17,8 @@ import { londonToday } from "@/lib/pay-rates"
 import { ageOn, bandFor, bandLabel, fmtDay, fmtMoney } from "@/lib/pay-shared"
 import { addDaysIso, weekEndingFor } from "@/lib/rota-shared"
 import { summariseWeek, type HoursDay } from "@/lib/hours-shared"
-import { isOwed, wageStatus } from "@/lib/wages-shared"
+import { isOwed, reconcileWageLines, wageStatus, zeroSspDays, type WageLine } from "@/lib/wages-shared"
+import { holidayFindings } from "@/lib/holiday-compliance"
 import {
   compareDeclarations,
   declarationDueDate,
@@ -34,7 +35,14 @@ import {
   type IssueStatus,
 } from "@/lib/compliance-shared"
 import { audit, SYSTEM_ACTOR } from "@/lib/hr-audit"
-import { SELF_CERT_MAX_DAYS, needsFitNote } from "@/lib/ssp-shared"
+import {
+  QUALIFYING_SOURCE_LABEL,
+  SELF_CERT_MAX_DAYS,
+  SSP_STATUS_LABEL,
+  needsFitNote,
+  type QualifyingSource,
+  type SspDayStatus,
+} from "@/lib/ssp-shared"
 
 /**
  * First week the compliance programme tracks. Weeks before it were never
@@ -349,6 +357,30 @@ async function collectFindings(today: string): Promise<{ findings: Finding[]; ch
           title: `Hourly rate below minimum wage, week ending ${fmtDay(w)}`,
           detail: "One or more paid days were priced below the minimum wage for their band. Correct the rate and pay any arrears.",
         })
+      const wageLines = (r.lines as WageLine[]) ?? []
+      for (const z of zeroSspDays(wageLines))
+        findings.push({
+          dedupeKey: `ssp-zero:${p.barberId}:${z.date}`,
+          barberId: p.barberId,
+          weekEnding: w,
+          kind: "ssp-zero",
+          wageRecordId: r.id,
+          title: `${p.name} sick on ${fmtDay(z.date)}, a working day, but paid £0 SSP`,
+          detail: `Reason: ${SSP_STATUS_LABEL[z.status as SspDayStatus] ?? z.status}. Working day because: ${
+            QUALIFYING_SOURCE_LABEL[(z.source ?? "none") as QualifyingSource] ?? z.source
+          }. Check the SSP rate, earnings history and absence, then recalculate the week.`,
+        })
+      const mismatch = reconcileWageLines(grossPay, wageLines)
+      if (mismatch)
+        findings.push({
+          dedupeKey: `pay-lines-mismatch:${p.barberId}:${w}`,
+          barberId: p.barberId,
+          weekEnding: w,
+          kind: "pay-lines-mismatch",
+          wageRecordId: r.id,
+          title: `Pay lines don't add up for week ending ${fmtDay(w)}`,
+          detail: `${mismatch} The payment default would be wrong. Recalculate the week.`,
+        })
       if (isOwed(status) && status !== "unpriced")
         findings.push({
           dedupeKey: `wage-owed:${p.barberId}:${w}`,
@@ -439,6 +471,13 @@ async function collectFindings(today: string): Promise<{ findings: Finding[]; ch
         detail: `Absences over ${SELF_CERT_MAX_DAYS} days need a fit note recorded.`,
       })
   }
+
+  findings.push(
+    ...(await holidayFindings(
+      today,
+      wages.map((r) => ({ barberId: r.barberId, weekEnding: String(r.weekEnding), lines: (r.lines as WageLine[]) ?? [] })),
+    )),
+  )
 
   // Keys the check could have produced this run, so self-clearing issues
   // outside these people/weeks are left alone.

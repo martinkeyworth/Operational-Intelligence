@@ -1289,3 +1289,56 @@ export const payslipImportBatches = pgTable("payslip_import_batches", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   completedAt: timestamp("completed_at"),
 })
+
+// --- Stage 7: apprentice paid holiday entitlement ---------------------------
+// Created by scripts/stage-7-migration.sql (NOT applied until Martin approves).
+
+// Effective-dated holiday policy (carry-over, overdraw rule, reminders).
+export const holidayPolicies = pgTable("holiday_policies", {
+  id: serial("id").primaryKey(),
+  effectiveFrom: date("effective_from").notNull().unique(),
+  carryOverDays: numeric("carry_over_days").notNull().default("0"),
+  protectedCarryExpiryMonths: integer("protected_carry_expiry_months").notNull().default(18),
+  overdraw: text("overdraw").notNull().default("warn"),
+  largeBalancePct: integer("large_balance_pct").notNull().default(50),
+  note: text("note"),
+  setByName: text("set_by_name").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+// Contracted working pattern per apprentice (days a week), effective-dated.
+export const apprenticeWorkingPatterns = pgTable(
+  "apprentice_working_patterns",
+  {
+    id: serial("id").primaryKey(),
+    barberId: integer("barber_id").notNull(),
+    effectiveFrom: date("effective_from").notNull(),
+    contractedDays: numeric("contracted_days").notNull(),
+    note: text("note"),
+    setByUserId: text("set_by_user_id"),
+    setByName: text("set_by_name").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("apprentice_working_patterns_barber_from").on(t.barberId, t.effectiveFrom)],
+)
+
+// Closed leave years (archived, never deleted): what was left, carried, lost.
+export const holidayYearClosures = pgTable(
+  "holiday_year_closures",
+  {
+    id: serial("id").primaryKey(),
+    barberId: integer("barber_id").notNull(),
+    leaveYear: integer("leave_year").notNull(),
+    entitlementDays: numeric("entitlement_days"),
+    takenDays: numeric("taken_days").notNull(),
+    remainingDays: numeric("remaining_days").notNull(),
+    protectedCarryDays: numeric("protected_carry_days").notNull().default("0"),
+    carriedDays: numeric("carried_days").notNull(),
+    lostDays: numeric("lost_days").notNull(),
+    carryExpiresOn: date("carry_expires_on"),
+    snapshot: jsonb("snapshot").$type<Record<string, unknown>>(),
+    closedByName: text("closed_by_name").notNull(),
+    closedAt: timestamp("closed_at").notNull().defaultNow(),
+  },
+  (t) => [unique("holiday_year_closures_barber_year").on(t.barberId, t.leaveYear)],
+)

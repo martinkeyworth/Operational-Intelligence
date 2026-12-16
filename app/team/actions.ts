@@ -1,5 +1,7 @@
 "use server"
 
+import { deductibleDates, getHolidayPolicy, getHolidayRecord } from "@/lib/holiday"
+import { checkBooking } from "@/lib/holiday-shared"
 import { revalidatePath } from "next/cache"
 import { eq, and } from "drizzle-orm"
 import { db } from "@/lib/db"
@@ -113,6 +115,20 @@ async function allowanceError(
   return null
 }
 
+/**
+ * Apprentice booking check: only rostered days come off, measured against the
+ * holiday accrued by the time the holiday starts (overdraw rule per policy).
+ */
+async function apprenticeHolidayCheck(barberId: number, start: string, end: string) {
+  const [record, policy, dates] = await Promise.all([
+    getHolidayRecord(barberId, start),
+    getHolidayPolicy(start),
+    deductibleDates(barberId, start, end),
+  ])
+  if (!record) return { error: "Couldn't find your record.", warning: null }
+  return checkBooking(record.balance, dates.deductible.length, policy)
+}
+
 /** Days of notice between today and the holiday start date (min 0). */
 function noticeDaysUntil(start: string): number {
   const today = new Date()
@@ -144,7 +160,7 @@ export async function requestHoliday(formData: FormData) {
   const { user, barber } = await requireLinkedBarber()
   const start = String(formData.get("startDate") ?? "")
   const end = String(formData.get("endDate") ?? start)
-  const reason = String(formData.get("reason") ?? "").trim() || null
+  let reason = String(formData.get("reason") ?? "").trim() || null
   if (!start) return { ok: false, error: "Start date required" }
 
   const rangeError = invalidRangeError(start, end)
@@ -159,13 +175,24 @@ export async function requestHoliday(formData: FormData) {
   // 2027 holiday booked now eats the 2026 allowance and the balance goes
   // negative (the "-6 / 28 days left" bug).
   const leaveYear = leaveYearForDate(start)
-  const overAllowance = await allowanceError(
-    barber.id,
-    barber.holidayAllowance,
-    days,
-    leaveYear,
-  )
-  if (overAllowance) return { ok: false, error: overAllowance }
+  let entitlementWarning: string | null = null
+  if (barber.isApprentice) {
+    // Apprentices: statutory entitlement, rostered days only, checked against accrual.
+    if (leaveYearForDate(end) !== leaveYear)
+      return { ok: false, error: "Book holiday in one leave year at a time (the year resets on 1 January)." }
+    const check = await apprenticeHolidayCheck(barber.id, start, end)
+    if (check.error) return { ok: false, error: check.error }
+    entitlementWarning = check.warning
+  } else {
+    const overAllowance = await allowanceError(
+      barber.id,
+      barber.holidayAllowance,
+      days,
+      leaveYear,
+    )
+    if (overAllowance) return { ok: false, error: overAllowance }
+  }
+  if (entitlementWarning) reason = `${reason ?? ""}${reason ? " — " : ""}[${entitlementWarning}]`
 
   // Senior-leadership time-off rule (Martin/Cosmin/Mario), applied BEFORE the
   // per-site cap because it spans all sites: at most one of the trio may be off

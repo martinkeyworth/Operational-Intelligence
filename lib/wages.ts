@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, lt } from "drizzle-orm"
 import { db } from "@/lib/db"
 import {
   apprenticeWagePayments,
@@ -11,12 +11,15 @@ import {
   sites,
 } from "@/lib/db/schema"
 import { londonToday } from "@/lib/pay-rates"
-import { sspLinesForWeek } from "@/lib/ssp"
+import { resolveWeekQualifying, sspLinesForWeek } from "@/lib/ssp"
 import { addDaysIso } from "@/lib/rota-shared"
-import { dayPaidMinutes, type HoursDay } from "@/lib/hours-shared"
+import { dayPaidMinutes, holidayMinutes, type HoursDay } from "@/lib/hours-shared"
+import { HOLIDAY_PAY_REFERENCE_WEEKS, holidayDailyRate } from "@/lib/holiday-shared"
 import {
   WAGE_DUE_AFTER_DAYS,
   checkMinimumWage,
+  doublePaidDates,
+  wageTotals,
   type BandProfile,
   wageStatus,
   type WageLine,
@@ -63,15 +66,59 @@ export async function priceWeek(barberId: number, days: HoursDay[]) {
     apprenticeStartDate: person?.apprenticeStartDate ? String(person.apprenticeStartDate) : null,
   }
 
+  const weekEnding = days.map((d) => d.date).sort().at(-1) ?? ""
+  const qualifying = await resolveWeekQualifying(barberId, weekEnding, days)
+  const extraIssues: string[] = []
+
+  // Holiday pay: average weekly pay (worked pay only) of up to 52 earlier paid weeks.
+  let holidayRate: ReturnType<typeof holidayDailyRate> | null = null
+  if (days.some((d) => d.kind === "holiday")) {
+    const earlier = await db
+      .select({ lines: apprenticeWageRecords.lines })
+      .from(apprenticeWageRecords)
+      .where(and(eq(apprenticeWageRecords.barberId, barberId), lt(apprenticeWageRecords.weekEnding, weekEnding)))
+      .orderBy(desc(apprenticeWageRecords.weekEnding))
+      .limit(HOLIDAY_PAY_REFERENCE_WEEKS * 2)
+    const weeklyPay = earlier.map((r) => wageTotals((r.lines as WageLine[]) ?? []).worked)
+    const firstHoliday = days.find((d) => d.kind === "holiday")!
+    const rate = inForceOn(rates, firstHoliday.date)
+    holidayRate = holidayDailyRate({
+      weeklyPayNewestFirst: weeklyPay,
+      qualifyingDaysPerWeek: qualifying.count,
+      hourlyRate: rate ? Number(rate.hourlyRate) : null,
+      rotaPaidMins: firstHoliday.rotaPaidMins,
+    })
+    if (holidayRate.note) extraIssues.push(holidayRate.note)
+  }
+
   const pricedLines: WageLine[] = []
   for (const day of days) {
-    const paidMins = dayPaidMinutes(day)
-    if (paidMins <= 0) continue
     const rate = inForceOn(rates, day.date)
     const hourlyRate = rate ? Number(rate.hourlyRate) : null
+    if (day.kind === "holiday") {
+      const amount =
+        holidayRate?.basis === "hourly-rate"
+          ? hourlyRate == null || day.rotaPaidMins <= 0
+            ? null
+            : round2((day.rotaPaidMins / 60) * hourlyRate)
+          : (holidayRate?.dailyRate ?? null)
+      pricedLines.push({
+        date: day.date,
+        kind: "holiday",
+        paidMins: holidayMinutes(day),
+        hourlyRate,
+        amount,
+        band: null,
+        minimumRate: null,
+        below: false,
+      })
+      continue
+    }
+    const paidMins = dayPaidMinutes(day)
+    if (paidMins <= 0) continue
     pricedLines.push({
       date: day.date,
-      kind: day.kind === "holiday" ? "holiday" : "worked",
+      kind: "worked",
       paidMins,
       hourlyRate,
       amount: hourlyRate == null ? null : round2((paidMins / 60) * hourlyRate),
@@ -81,11 +128,16 @@ export async function priceWeek(barberId: number, days: HoursDay[]) {
     })
   }
   const checkedWage = checkMinimumWage(pricedLines, profile, minimums)
-  const weekEnding = days.map((d) => d.date).sort().at(-1) ?? ""
-  const ssp = await sspLinesForWeek(barberId, weekEnding, days)
-  const lines = [...checkedWage.lines, ...ssp.lines].sort((a, b) => a.date.localeCompare(b.date))
-  const issues = [...checkedWage.issues, ...ssp.issues]
+  const ssp = await sspLinesForWeek(barberId, weekEnding, days, qualifying)
+  let lines = [...checkedWage.lines, ...ssp.lines].sort((a, b) => a.date.localeCompare(b.date))
+  const issues = [...checkedWage.issues, ...extraIssues, ...ssp.issues]
   const belowMinimum = checkedWage.belowMinimum
+
+  const doubled = doublePaidDates(lines)
+  if (doubled.length) {
+    issues.push(`Paid twice on ${doubled.join(", ")} — a day can be worked, holiday or sick, not two. Fix the hours sheet.`)
+    lines = lines.map((l) => (doubled.includes(l.date) ? { ...l, amount: null } : l))
+  }
 
   const priced = lines.every((l) => l.amount != null)
   const grossPay = priced ? round2(lines.reduce((s, l) => s + (l.amount ?? 0), 0)) : null

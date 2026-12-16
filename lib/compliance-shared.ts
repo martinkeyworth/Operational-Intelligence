@@ -17,6 +17,13 @@ export const ISSUE_KINDS = {
   "rate-change-due": { label: "Minimum-wage band change coming", severity: "low" },
   "sickness-unconfirmed": { label: "Sickness not confirmed", severity: "medium" },
   "fit-note-missing": { label: "Fit note missing", severity: "medium" },
+  "ssp-zero": { label: "Sick working day paid £0 SSP", severity: "high" },
+  "pay-lines-mismatch": { label: "Pay lines don't add up", severity: "high" },
+  "holiday-overdrawn": { label: "Holiday balance overdrawn", severity: "high" },
+  "holiday-pattern-missing": { label: "Contracted days/hours missing", severity: "medium" },
+  "holiday-unapproved": { label: "Holiday not approved", severity: "medium" },
+  "holiday-at-risk": { label: "Holiday will be lost at year end", severity: "medium" },
+  "holiday-unpaid": { label: "Holiday taken but not paid", severity: "high" },
   manual: { label: "Raised by HR", severity: "medium" },
 } as const
 

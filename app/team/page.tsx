@@ -20,6 +20,9 @@ import { getApprenticeTasks } from "@/lib/hr-tasks"
 import { HrTasksCard } from "@/components/hr-tasks-card"
 import { MyDetailsCard } from "@/components/my-details-card"
 import { PayslipsCard } from "@/components/payslips-card"
+import { HolidayEntitlementCard } from "@/components/holiday-entitlement-card"
+import { getHolidayRecord } from "@/lib/holiday"
+import { londonToday } from "@/lib/pay-rates"
 import { getPayslipsFor } from "@/lib/payslips"
 import { canManagePayslips } from "@/lib/access-rules"
 import { db } from "@/lib/db"
@@ -61,7 +64,7 @@ export default async function TeamHomePage({
 
   const submitted = self.submission.submitted
   // The barber's own development area (1-2-1 self-prep, plan, PBC history).
-  const [myLearning, myPay, rotaPending, hrTasks, [myDetails], payslips] = await Promise.all([
+  const [myLearning, myPay, rotaPending, hrTasks, [myDetails], payslips, holidayRecord] = await Promise.all([
     getMyLearningData(self.barber.id),
     getMyPayTerms(self.barber.id),
     self.barber.isApprentice ? getPendingRotaCount(self.barber.id) : Promise.resolve(null),
@@ -79,6 +82,7 @@ export default async function TeamHomePage({
     // Not gated on isApprentice: historical/ex-apprentices keep their payslips.
     // getPayslipsFor returns null unless the viewer is this person or HR.
     getPayslipsFor(user, self.barber.id),
+    self.barber.isApprentice ? getHolidayRecord(self.barber.id, londonToday()) : Promise.resolve(null),
   ])
 
   // Leadership (e.g. the CEO) hold a barber record purely so they can book
@@ -156,6 +160,8 @@ export default async function TeamHomePage({
         {!isPreview && <HrTasksCard tasks={hrTasks} />}
 
         {myPay && <MyPayCard pay={myPay} readOnly={isPreview} />}
+
+        {holidayRecord && <HolidayEntitlementCard record={holidayRecord} />}
 
         {payslips && (
           <PayslipsCard

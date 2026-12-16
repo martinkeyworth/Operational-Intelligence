@@ -44,6 +44,12 @@ const isoDay = (v: string | Date) =>
   v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10)
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+/**
+ * The rule in force on `date`: the latest effective date on or before it.
+ * Two rules on the same date should be impossible (unique index, Stage 7),
+ * but if older data has them the LOWER weekly rate wins — policy is the
+ * statutory minimum, so the answer never depends on which row was typed last.
+ */
 export function sspRuleInForce(rows: SspRuleRow[], date: string): SspRule | null {
   let best: SspRuleRow | null = null
   for (const r of rows) {
@@ -51,8 +57,7 @@ export function sspRuleInForce(rows: SspRuleRow[], date: string): SspRule | null
     if (
       !best ||
       isoDay(r.effectiveFrom) > isoDay(best.effectiveFrom) ||
-      (isoDay(r.effectiveFrom) === isoDay(best.effectiveFrom) &&
-        new Date(r.createdAt).getTime() > new Date(best.createdAt).getTime())
+      (isoDay(r.effectiveFrom) === isoDay(best.effectiveFrom) && Number(r.weeklyRate) < Number(best.weeklyRate))
     )
       best = r
   }
@@ -66,6 +71,80 @@ export function sspRuleInForce(rows: SspRuleRow[], date: string): SspRule | null
     maxWeeks: best.maxWeeks,
     aweWeeks: best.aweWeeks,
   }
+}
+
+/** Effective dates that have more than one SSP rule (should be none). */
+export function duplicateSspRuleDates(rows: Pick<SspRuleRow, "effectiveFrom">[]): string[] {
+  const seen = new Map<string, number>()
+  for (const r of rows) seen.set(isoDay(r.effectiveFrom), (seen.get(isoDay(r.effectiveFrom)) ?? 0) + 1)
+  return [...seen].filter(([, n]) => n > 1).map(([d]) => d).sort()
+}
+
+/**
+ * SSP daily rate = weekly SSP / qualifying days, rounded DOWN to the penny,
+ * so the days of a full week never add up to more than the weekly figure
+ * (e.g. £99.66 / 4 = £24.915 → £24.91).
+ */
+export function sspDailyRate(weekly: number, qualifyingDaysPerWeek: number): number {
+  const qd = Math.max(1, qualifyingDaysPerWeek)
+  return Math.floor((weekly * 100) / qd + 1e-6) / 100
+}
+
+// --- Qualifying days ---------------------------------------------------------
+// Bug (Jake, Thu 10 Dec 2026): the hours sheet snapshots the rota when it is
+// built. Jake's rota was first entered on 11 Dec, so the week's snapshot had
+// no shift on Thu 10 Dec, the day was treated as "not rostered" and SSP was
+// £0 — and that same snapshot under-counted his qualifying days too. A
+// qualifying day is a day the person is contracted/rostered to work, so we
+// now resolve it from every source we have, in this order:
+//   1. the hours sheet snapshot (a shift was on the rota when the week was built)
+//   2. the live rota for that date (pattern in force or a one-off change)
+//   3. if no rota was in force yet: the person's first recorded rota pattern
+//   4. if there is no rota at all: weekdays worked in most recent confirmed weeks
+
+export type QualifyingSource = "hours-sheet" | "rota" | "first-rota-pattern" | "worked-history" | "none"
+
+export const QUALIFYING_SOURCE_LABEL: Record<QualifyingSource, string> = {
+  "hours-sheet": "rostered on the hours sheet",
+  rota: "rostered on the rota",
+  "first-rota-pattern": "working day in their first recorded rota pattern",
+  "worked-history": "a day they usually work (recent confirmed hours)",
+  none: "not a working day",
+}
+
+export type QualifyingContext = {
+  /** Live rota paid minutes per date; null when no rota was in force that day. */
+  liveRotaMins: Record<string, number | null>
+  /** Paid minutes Sun..Sat of the earliest recorded rota pattern, if any. */
+  firstPatternMins: number[] | null
+  /** Weekdays (0 = Sun) worked in at least half of recent confirmed weeks. */
+  historyWeekdays: number[]
+}
+
+const weekdayOf = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay()
+
+export function resolveQualifyingDay(
+  day: { date: string; rotaPaidMins: number },
+  ctx: QualifyingContext,
+): { qualifying: boolean; source: QualifyingSource } {
+  if (day.rotaPaidMins > 0) return { qualifying: true, source: "hours-sheet" }
+  const live = ctx.liveRotaMins[day.date]
+  if (live != null) return live > 0 ? { qualifying: true, source: "rota" } : { qualifying: false, source: "none" }
+  if (ctx.firstPatternMins)
+    return (ctx.firstPatternMins[weekdayOf(day.date)] ?? 0) > 0
+      ? { qualifying: true, source: "first-rota-pattern" }
+      : { qualifying: false, source: "none" }
+  if (ctx.historyWeekdays.includes(weekdayOf(day.date))) return { qualifying: true, source: "worked-history" }
+  return { qualifying: false, source: "none" }
+}
+
+/** Qualifying days for a whole week, and how many there are. */
+export function resolveQualifyingWeek(
+  days: { date: string; rotaPaidMins: number }[],
+  ctx: QualifyingContext,
+): { byDate: Map<string, { qualifying: boolean; source: QualifyingSource }>; count: number } {
+  const byDate = new Map(days.map((d) => [d.date, resolveQualifyingDay(d, ctx)]))
+  return { byDate, count: [...byDate.values()].filter((v) => v.qualifying).length }
 }
 
 /** Average weekly earnings from the gross pay of the weeks before the absence. */
@@ -96,7 +175,7 @@ export const SSP_STATUS_LABEL: Record<SspDayStatus, string> = {
   ssp: "SSP",
   waiting: "Waiting day (unpaid)",
   unconfirmed: "Unpaid until a manager confirms the absence",
-  "not-qualifying": "Not a rostered day (unpaid)",
+  "not-qualifying": "Not a qualifying (working) day (unpaid)",
   "below-lel": "Earnings below the lower earnings limit (unpaid)",
   exhausted: "SSP entitlement used up (unpaid)",
   "no-rule": "No SSP rate set for this date",
@@ -133,7 +212,7 @@ export function priceSspWeek(input: {
   const { rule, awe } = input
   const weekly = rule ? weeklySsp(rule, awe) : null
   const qd = Math.max(1, input.qualifyingDaysPerWeek)
-  const daily = weekly == null ? null : round2(weekly / qd)
+  const daily = weekly == null ? null : sspDailyRate(weekly, qd)
   const maxDays = rule ? rule.maxWeeks * qd : 0
   let qualifyingSoFar = input.priorQualifyingInPiw
   let paidSoFar = input.priorPaidDays
