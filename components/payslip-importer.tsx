@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useEffect, useMemo, useRef, useState } from "react"
+import { useActionState, useEffect, useRef, useState } from "react"
 import { CheckCircle2, Download, FileJson, FileStack, Loader2, UserPlus } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -16,7 +16,7 @@ import {
   type ImportPreview,
   type PersonFormState,
 } from "@/app/admin/payslips/actions"
-import { MAX_PDF_BYTES, basename, buildReportCsv, type RowStatus } from "@/lib/payslip-import-shared"
+import { MAX_PDF_BYTES, buildConfirmJobs, buildReportCsv, type RowStatus } from "@/lib/payslip-import-shared"
 import { fmtMoney } from "@/lib/pay-shared"
 
 type Site = { id: number; name: string }
@@ -59,11 +59,6 @@ export function PayslipImporter({ sites, writeBlock }: { sites: Site[]; writeBlo
   const [outcomes, setOutcomes] = useState<Record<number, string> | null>(null)
   const [creating, setCreating] = useState<string | null>(null)
 
-  const pdfByName = useMemo(() => {
-    const m = new Map<string, File>()
-    for (const f of pdfs) m.set(basename(f.name).toLowerCase(), f)
-    return m
-  }, [pdfs])
   const oversized = pdfs.filter((f) => f.size > MAX_PDF_BYTES).map((f) => f.name)
 
   async function check(matches?: Record<string, number | null>) {
@@ -113,29 +108,24 @@ export function PayslipImporter({ sites, writeBlock }: { sites: Site[]; writeBlo
       setRunning(false)
       return
     }
-    const todo = c.rows.filter((r) => r.status === "create")
-    const result: Record<number, string> = {}
+    const { jobs, errors } = buildConfirmJobs(c.rows, raw.payslips, pdfs)
+    const result: Record<number, string> = { ...errors }
     for (const r of c.rows) if (r.status !== "create") result[r.index] = `skipped: ${STATUS_LABEL[r.status].toLowerCase()}`
-    setProgress({ done: 0, total: todo.length })
-    for (const [i, r] of todo.entries()) {
-      const file = r.pdfName ? pdfByName.get(r.pdfName.toLowerCase()) : undefined
-      if (!file || r.barberId == null) {
-        result[r.index] = "error: PDF or employee missing"
-        continue
-      }
+    setProgress({ done: 0, total: jobs.length })
+    for (const [i, job] of jobs.entries()) {
       const fd = new FormData()
       fd.set("batchId", String(start.batchId))
-      fd.set("index", String(r.index))
-      fd.set("row", JSON.stringify(raw.payslips[r.index]))
-      fd.set("barberId", String(r.barberId))
-      fd.set("pdf", file)
+      fd.set("index", String(job.index))
+      fd.set("row", JSON.stringify(job.row))
+      fd.set("barberId", String(job.barberId))
+      fd.set("pdf", job.pdf)
       try {
         const res = await importPayslipRow(fd)
-        result[r.index] = res.reason ? `${res.status}: ${res.reason}` : res.status
+        result[job.index] = res.reason ? `${res.status}: ${res.reason}` : res.status
       } catch {
-        result[r.index] = "error: upload failed"
+        result[job.index] = "error: upload failed"
       }
-      setProgress({ done: i + 1, total: todo.length })
+      setProgress({ done: i + 1, total: jobs.length })
     }
     await finishPayslipImportBatch({ batchId: start.batchId, outcomes: result })
     setOutcomes(result)
@@ -335,7 +325,7 @@ export function PayslipImporter({ sites, writeBlock }: { sites: Site[]; writeBlo
                 <tbody>
                   {c.rows.map((r) => (
                     <tr key={r.index} className="border-b border-border align-top last:border-0">
-                      <td className="py-2 pr-3 tabular-nums text-muted-foreground">{r.index + 1}</td>
+                      <td className="py-2 pr-3 tabular-nums text-muted-foreground">{r.index}</td>
                       <td className="py-2 pr-3 text-foreground">{r.employee || "—"}</td>
                       <td className="py-2 pr-3 text-foreground">{r.taxYear ? `${r.taxYear} · ${r.taxWeek}` : "—"}</td>
                       <td className="py-2 pr-3 text-muted-foreground">{r.payDate ?? "—"}</td>
