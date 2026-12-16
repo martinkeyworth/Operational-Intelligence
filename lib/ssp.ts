@@ -2,22 +2,29 @@ import "server-only"
 import { and, asc, desc, eq, gte, inArray, lt } from "drizzle-orm"
 import { db } from "@/lib/db"
 import {
+  apprenticeRotaChanges,
+  apprenticeRotaPatterns,
   apprenticeWageRecords,
+  apprenticeWeeklyHours,
   barbers,
   barberPayRates,
   leaveRequests,
   sicknessAbsences,
   sspRates,
 } from "@/lib/db/schema"
-import type { HoursDay } from "@/lib/hours-shared"
+import { workedMinutes, type HoursDay } from "@/lib/hours-shared"
+import { dayOfWeek, paidMinutes, shiftMinutes, weekDates } from "@/lib/rota-shared"
 import type { WageLine } from "@/lib/wages-shared"
 import {
   PIW_LINK_DAYS,
+  QUALIFYING_SOURCE_LABEL,
   SSP_STATUS_LABEL,
   averageWeeklyEarnings,
   daysApart,
   priceSspWeek,
+  resolveQualifyingWeek,
   sspRuleInForce,
+  type QualifyingContext,
   type SspDayStatus,
 } from "@/lib/ssp-shared"
 
@@ -75,6 +82,62 @@ export function chainStartFor(periods: SicknessPeriod[], date: string): string {
   return start
 }
 
+const HISTORY_WEEKS = 8
+
+/** Everything needed to decide which days of a week are qualifying days. */
+export async function loadQualifyingContext(barberId: number, weekEnding: string): Promise<QualifyingContext> {
+  const dates = weekDates(weekEnding)
+  const [patterns, changes, history] = await Promise.all([
+    db.select().from(apprenticeRotaPatterns).where(eq(apprenticeRotaPatterns.barberId, barberId)),
+    db
+      .select()
+      .from(apprenticeRotaChanges)
+      .where(and(eq(apprenticeRotaChanges.barberId, barberId), inArray(apprenticeRotaChanges.date, dates))),
+    db
+      .select({ days: apprenticeWeeklyHours.days })
+      .from(apprenticeWeeklyHours)
+      .where(
+        and(
+          eq(apprenticeWeeklyHours.barberId, barberId),
+          eq(apprenticeWeeklyHours.status, "confirmed"),
+          lt(apprenticeWeeklyHours.weekEnding, weekEnding),
+        ),
+      )
+      .orderBy(desc(apprenticeWeeklyHours.weekEnding))
+      .limit(HISTORY_WEEKS),
+  ])
+  const shiftPaid = (s: { start: string; end: string } | null | undefined) => (s ? paidMinutes(shiftMinutes(s)) : 0)
+  const sorted = [...patterns].sort(
+    (a, b) =>
+      String(a.effectiveFrom).localeCompare(String(b.effectiveFrom)) || a.createdAt.getTime() - b.createdAt.getTime(),
+  )
+  const liveRotaMins: Record<string, number | null> = {}
+  for (const date of dates) {
+    const change = changes.filter((c) => String(c.date) === date).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
+    if (change) {
+      liveRotaMins[date] = change.startTime && change.endTime ? shiftPaid({ start: change.startTime, end: change.endTime }) : 0
+      continue
+    }
+    const inForce = sorted.filter((p) => String(p.effectiveFrom) <= date).at(-1)
+    liveRotaMins[date] = inForce ? shiftPaid(inForce.days[dayOfWeek(date)]) : null
+  }
+  const firstPatternMins = sorted.length ? sorted[0].days.map((s) => shiftPaid(s)) : null
+  const counts = [0, 0, 0, 0, 0, 0, 0]
+  for (const h of history)
+    for (const d of (h.days as HoursDay[]) ?? []) if (workedMinutes(d) > 0) counts[dayOfWeek(d.date)]++
+  const historyWeekdays = history.length
+    ? counts.flatMap((n, i) => (n * 2 >= history.length && n > 0 ? [i] : []))
+    : []
+  return { liveRotaMins, firstPatternMins, historyWeekdays }
+}
+
+export async function resolveWeekQualifying(barberId: number, weekEnding: string, days: HoursDay[]) {
+  const ctx = await loadQualifyingContext(barberId, weekEnding)
+  return resolveQualifyingWeek(days, ctx)
+}
+
+export type WeekQualifying = Awaited<ReturnType<typeof resolveWeekQualifying>>
+
 /**
  * Turn the sick days in a confirmed hours week into SSP wage lines, using the
  * SSP rule in force, average weekly earnings and the linked-period history.
@@ -83,6 +146,7 @@ export async function sspLinesForWeek(
   barberId: number,
   weekEnding: string,
   days: HoursDay[],
+  qualifying?: WeekQualifying,
 ): Promise<{ lines: WageLine[]; issues: string[] }> {
   const sickDays = days.filter((d) => d.kind === "sickness")
   if (!sickDays.length) return { lines: [], issues: [] }
@@ -139,10 +203,20 @@ export async function sspLinesForWeek(
 
   const confirmedOn = (date: string) =>
     periods.some((p) => p.start <= date && p.end >= date && p.confirmed)
-  const qualifyingDaysPerWeek = days.filter((d) => d.rotaPaidMins > 0).length
+  const week = qualifying ?? (await resolveWeekQualifying(barberId, weekEnding, days))
+  const qualifyingDaysPerWeek = week.count
+  for (const d of sickDays) {
+    const q = week.byDate.get(d.date)
+    if (q?.qualifying && q.source !== "hours-sheet")
+      issues.push(`${d.date} counted as a qualifying day: ${QUALIFYING_SOURCE_LABEL[q.source]}.`)
+  }
 
   const results = priceSspWeek({
-    days: sickDays.map((d) => ({ date: d.date, qualifying: d.rotaPaidMins > 0, confirmed: confirmedOn(d.date) })),
+    days: sickDays.map((d) => ({
+      date: d.date,
+      qualifying: week.byDate.get(d.date)?.qualifying ?? false,
+      confirmed: confirmedOn(d.date),
+    })),
     rule,
     awe,
     qualifyingDaysPerWeek,
@@ -155,6 +229,7 @@ export async function sspLinesForWeek(
     date: r.date,
     kind: "ssp",
     sspStatus: r.status,
+    qualifyingSource: week.byDate.get(r.date)?.source ?? "none",
     paidMins: 0,
     hourlyRate: null,
     amount: blocking.includes(r.status) ? null : r.amount,

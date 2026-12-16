@@ -1,5 +1,7 @@
 "use server"
 
+import { deductibleDates, getHolidayPolicy, getHolidayRecord } from "@/lib/holiday"
+import { checkBooking } from "@/lib/holiday-shared"
 import { revalidatePath } from "next/cache"
 import { eq, and } from "drizzle-orm"
 import { db } from "@/lib/db"
@@ -107,10 +109,21 @@ async function allowanceError(
   const left = allowance - used
   if (days > left) {
     return left <= 0
-      ? `You've used all ${allowance} days of your holiday allowance for this leave year, so this booking can't be added.`
-      : `That's ${days} days but you only have ${left} left of your ${allowance}-day allowance. Shorten the dates or cancel another booking.`
+      ? `You've used all of your ${allowance} days *suggested holiday allowance for this leave year, so this booking can't be added. (*Suggested only, not a statutory entitlement in this app.)`
+      : `That's ${days} days but you only have ${left} left of your ${allowance} days *suggested allowance. Shorten the dates or cancel another booking. (*Suggested only, not a statutory entitlement in this app.)`
   }
   return null
+}
+
+/**
+ * Apprentice booking check (HOURS): the rostered paid hours of each working
+ * day come off, measured against statutory hours accrued by the start date.
+ */
+async function apprenticeHolidayCheck(barberId: number, start: string, end: string) {
+  const [record, policy] = await Promise.all([getHolidayRecord(barberId, start), getHolidayPolicy(start)])
+  if (!record) return { error: "Couldn't find your record.", warning: null }
+  const dates = await deductibleDates(barberId, start, end, record.balance.hoursPerDay)
+  return checkBooking(record.balance, dates.hours, policy)
 }
 
 /** Days of notice between today and the holiday start date (min 0). */
@@ -144,7 +157,7 @@ export async function requestHoliday(formData: FormData) {
   const { user, barber } = await requireLinkedBarber()
   const start = String(formData.get("startDate") ?? "")
   const end = String(formData.get("endDate") ?? start)
-  const reason = String(formData.get("reason") ?? "").trim() || null
+  let reason = String(formData.get("reason") ?? "").trim() || null
   if (!start) return { ok: false, error: "Start date required" }
 
   const rangeError = invalidRangeError(start, end)
@@ -159,13 +172,24 @@ export async function requestHoliday(formData: FormData) {
   // 2027 holiday booked now eats the 2026 allowance and the balance goes
   // negative (the "-6 / 28 days left" bug).
   const leaveYear = leaveYearForDate(start)
-  const overAllowance = await allowanceError(
-    barber.id,
-    barber.holidayAllowance,
-    days,
-    leaveYear,
-  )
-  if (overAllowance) return { ok: false, error: overAllowance }
+  let entitlementWarning: string | null = null
+  if (barber.isApprentice) {
+    // Apprentices: statutory entitlement, rostered days only, checked against accrual.
+    if (leaveYearForDate(end) !== leaveYear)
+      return { ok: false, error: "Book holiday in one leave year at a time (the year resets on 1 January)." }
+    const check = await apprenticeHolidayCheck(barber.id, start, end)
+    if (check.error) return { ok: false, error: check.error }
+    entitlementWarning = check.warning
+  } else {
+    const overAllowance = await allowanceError(
+      barber.id,
+      barber.holidayAllowance,
+      days,
+      leaveYear,
+    )
+    if (overAllowance) return { ok: false, error: overAllowance }
+  }
+  if (entitlementWarning) reason = `${reason ?? ""}${reason ? " — " : ""}[${entitlementWarning}]`
 
   // Senior-leadership time-off rule (Martin/Cosmin/Mario), applied BEFORE the
   // per-site cap because it spans all sites: at most one of the trio may be off

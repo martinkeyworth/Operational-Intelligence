@@ -60,6 +60,72 @@ export function checkMinimumWage(
   return { lines: checked, issues: [...issues], belowMinimum: checked.some((l) => l.below) }
 }
 
+/**
+ * Dates paid under more than one kind of pay (e.g. holiday AND SSP, or
+ * worked AND holiday). A day is one thing; if this is ever non-empty the
+ * week is left unpriced until the hours sheet is corrected.
+ */
+export function doublePaidDates(lines: Pick<WageLine, "date" | "kind" | "amount">[]): string[] {
+  const kinds = new Map<string, Set<string>>()
+  for (const l of lines) {
+    if (l.kind === "ssp" && !l.amount) continue
+    const set = kinds.get(l.date) ?? new Set<string>()
+    set.add(l.kind)
+    kinds.set(l.date, set)
+  }
+  return [...kinds].filter(([, s]) => s.size > 1).map(([d]) => d).sort()
+}
+
+/** SSP outcomes where a confirmed sick working day still paid £0. */
+export const ZERO_SSP_STATUSES = ["waiting", "below-lel", "exhausted", "no-rule", "no-earnings"] as const
+
+/**
+ * Sick days that should normally pay SSP but paid £0: confirmed and on a
+ * qualifying day. Compliance raises one issue per day so it can't pass silently.
+ */
+export function zeroSspDays(
+  lines: Pick<WageLine, "date" | "kind" | "amount" | "sspStatus" | "qualifyingSource">[],
+): { date: string; status: string; source: string | null }[] {
+  return lines
+    .filter(
+      (l) =>
+        l.kind === "ssp" &&
+        !l.amount &&
+        (ZERO_SSP_STATUSES as readonly string[]).includes(l.sspStatus ?? ""),
+    )
+    .map((l) => ({ date: l.date, status: l.sspStatus ?? "", source: l.qualifyingSource ?? null }))
+}
+
+/**
+ * The amount the payment form should default to: everything due (worked +
+ * holiday + SSP) less what has already been paid.
+ */
+export function defaultPaymentAmount(lines: Pick<WageLine, "kind" | "amount">[], paidTotal: number): number {
+  return Math.round((wageTotals(lines).gross - paidTotal) * 100) / 100
+}
+
+/** Totals of a week's lines by kind. */
+export function wageTotals(lines: Pick<WageLine, "kind" | "amount">[]) {
+  const sum = (k: WageLine["kind"]) =>
+    Math.round(lines.filter((l) => l.kind === k).reduce((s, l) => s + (l.amount ?? 0), 0) * 100) / 100
+  const worked = sum("worked")
+  const holiday = sum("holiday")
+  const ssp = sum("ssp")
+  return { worked, holiday, ssp, gross: Math.round((worked + holiday + ssp) * 100) / 100 }
+}
+
+/**
+ * Wages reconciliation: gross must equal the sum of its lines (worked +
+ * holiday + SSP). Returns a problem description, or null when it reconciles.
+ */
+export function reconcileWageLines(grossPay: number | null, lines: Pick<WageLine, "kind" | "amount">[]): string | null {
+  if (grossPay == null) return null
+  const t = wageTotals(lines)
+  if (Math.abs(t.gross - grossPay) > 0.004)
+    return `Gross pay £${grossPay.toFixed(2)} doesn't match its lines (worked £${t.worked.toFixed(2)} + holiday £${t.holiday.toFixed(2)} + SSP £${t.ssp.toFixed(2)} = £${t.gross.toFixed(2)}).`
+  return null
+}
+
 /** Wages are due this many days after the week ends (the following Saturday). */
 export const WAGE_DUE_AFTER_DAYS = 7
 
@@ -68,6 +134,8 @@ export type WageLine = {
   kind: "worked" | "holiday" | "ssp"
   /** For SSP lines: why the day was paid or unpaid (see SSP_STATUS_LABEL). */
   sspStatus?: string
+  /** For SSP lines: how the day was judged a working day (see QUALIFYING_SOURCE_LABEL). */
+  qualifyingSource?: string
   paidMins: number
   hourlyRate: number | null
   amount: number | null

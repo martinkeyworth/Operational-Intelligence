@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import { NON_APPRENTICE_ALLOWANCE_FOOTNOTE, suggestedAllowanceLabel } from "@/lib/holiday-shared"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -65,14 +66,27 @@ function HolidayCard({ self, readOnly }: { self: SelfView; readOnly: boolean }) 
         </div>
         <RagDot rag={self.holiday.rag} />
       </div>
-      <p className="mt-3 text-2xl font-semibold tabular-nums text-foreground">
-        {self.holiday.remaining}
-        <span className="text-sm font-normal text-muted-foreground">
-          {" "}
-          / {self.holiday.allowance} days left
-        </span>
-      </p>
-      <p className="text-xs text-muted-foreground">{self.holiday.taken} days taken this year</p>
+      {self.barber.isApprentice ? (
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          Your statutory holiday entitlement is tracked in hours.{" "}
+          <a href="#holiday-entitlement" className="font-medium text-foreground underline underline-offset-2">
+            See your balance in hours
+          </a>
+          .
+        </p>
+      ) : (
+        <>
+          <p className="mt-3 text-2xl font-semibold tabular-nums text-foreground">
+            {self.holiday.remaining}
+            <span className="text-sm font-normal text-muted-foreground">
+              {" "}
+              / {suggestedAllowanceLabel(self.holiday.allowance)} left
+            </span>
+          </p>
+          <p className="text-xs text-muted-foreground">{self.holiday.taken} days taken this year</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{NON_APPRENTICE_ALLOWANCE_FOOTNOTE}</p>
+        </>
+      )}
 
       {self.holiday.bookings.length > 0 && (
         <div className="mt-4 border-t border-border pt-4">
