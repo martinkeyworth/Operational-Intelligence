@@ -54,3 +54,29 @@ export function previewWriteBlock(): string | null {
   }
   return null
 }
+
+/** Stage 8 confirmation tables exist (scripts/stage-8-payslip-confirmation.sql applied). */
+export const payslipConfirmSchemaReady = cache(async (): Promise<boolean> => {
+  try {
+    const res = await db.execute(sql`
+      select to_regclass('public.payslip_confirmations') is not null as c,
+             to_regclass('public.payslip_person_settings') is not null as s
+    `)
+    const row = (res as unknown as { rows: Record<string, unknown>[] }).rows?.[0] ?? (res as unknown as Record<string, unknown>[])[0]
+    return row?.c === true && row?.s === true
+  } catch (e) {
+    console.error("[payslips] confirmation schema check failed", e)
+    return false
+  }
+})
+
+export const CONFIRM_MIGRATION_PENDING_MESSAGE =
+  "Payslip confirmation isn't switched on yet: the Stage 8 database migration hasn't been applied. Nothing was saved."
+
+/** Why a confirmation write must be refused right now, or null. */
+export async function confirmWriteBlock(): Promise<string | null> {
+  const preview = previewWriteBlock()
+  if (preview) return preview
+  if (!(await payslipConfirmSchemaReady())) return CONFIRM_MIGRATION_PENDING_MESSAGE
+  return null
+}

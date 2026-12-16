@@ -19,6 +19,7 @@ import { addDaysIso, weekEndingFor } from "@/lib/rota-shared"
 import { summariseWeek, type HoursDay } from "@/lib/hours-shared"
 import { isOwed, reconcileWageLines, wageStatus, zeroSspDays, type WageLine } from "@/lib/wages-shared"
 import { holidayFindings } from "@/lib/holiday-compliance"
+import { getPayslipConfirmFindings } from "@/lib/payslip-confirm"
 import {
   compareDeclarations,
   declarationDueDate,
@@ -61,6 +62,9 @@ const SELF_CLEARING: IssueKind[] = [
   "missing-data",
   "sickness-unconfirmed",
   "fit-note-missing",
+  "payslip-manager-unconfirmed",
+  "payslip-individual-unconfirmed",
+  "payslip-unable-to-confirm",
 ]
 /** Money kinds clear only when a payment (or recalculation) removes the balance. */
 const PAYMENT_CLEARING: IssueKind[] = ["wage-owed", "wage-unpriced"]
@@ -478,6 +482,10 @@ async function collectFindings(today: string): Promise<{ findings: Finding[]; ch
       wages.map((r) => ({ barberId: r.barberId, weekEnding: String(r.weekEnding), lines: (r.lines as WageLine[]) ?? [] })),
     )),
   )
+
+  for (const f of await getPayslipConfirmFindings(today)) {
+    findings.push({ ...f, weekEnding: null })
+  }
 
   // Keys the check could have produced this run, so self-clearing issues
   // outside these people/weeks are left alone.

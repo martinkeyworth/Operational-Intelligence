@@ -9,18 +9,21 @@ import { PayslipSchemaBanner, HrOnlyNotice } from "@/components/payslip-notices"
 import { getMatchablePeople, getPayslipsFor, searchPayslips } from "@/lib/payslips"
 import { payslipSchemaReady, payslipWriteBlock } from "@/lib/payslip-schema"
 import { Upload } from "lucide-react"
+import { getConfirmStatuses, managerOptions } from "@/lib/payslip-confirm"
+import { CONFIRM_FILTERS, matchesConfirmFilter, parseConfirmFilter } from "@/lib/payslip-confirm-shared"
 
 export const dynamic = "force-dynamic"
 
 export default async function AdminPayslipsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; person?: string }>
+  searchParams: Promise<{ q?: string; person?: string; confirm?: string; manager?: string }>
 }) {
   const user = await requireAdmin()
   if (!canManagePayslips(user)) return <HrOnlyNotice />
 
-  const { q = "", person } = await searchParams
+  const { q = "", person, confirm, manager } = await searchParams
+  const confirmFilter = parseConfirmFilter(confirm)
   const personId = Number(person)
   const hasPerson = Number.isInteger(personId) && personId > 0
 
@@ -30,9 +33,20 @@ export default async function AdminPayslipsPage({
     payslipWriteBlock(),
   ])
   const selected = hasPerson ? people.find((p) => p.id === personId) : undefined
-  const rows = selected
+  const allRows = selected
     ? ((await getPayslipsFor(user, selected.id)) ?? []).map((r) => ({ ...r, employee: selected.name }))
     : await searchPayslips(user, q, 100)
+  const statuses = await getConfirmStatuses(allRows)
+  const managers = statuses ? managerOptions(statuses.values()) : []
+  const managerId = managers.some((m) => m.id === manager) ? manager : undefined
+  const filtering = !!statuses && (confirmFilter !== "all" || !!managerId)
+  const rows = filtering
+    ? allRows.filter((r) => {
+        const s = statuses!.get(r.id)
+        return s ? matchesConfirmFilter(s, confirmFilter, managerId) : false
+      })
+    : allRows
+  const confirmations = statuses ? Object.fromEntries(statuses) : undefined
 
   return (
     <>
@@ -86,6 +100,45 @@ export default async function AdminPayslipsPage({
                 ))}
               </select>
             </div>
+            {statuses && (
+              <>
+                <div className="flex flex-col gap-1.5 sm:w-52">
+                  <label htmlFor="payslip-confirm" className="text-sm font-medium">
+                    Confirmation
+                  </label>
+                  <select
+                    id="payslip-confirm"
+                    name="confirm"
+                    defaultValue={confirmFilter}
+                    className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                  >
+                    {Object.entries(CONFIRM_FILTERS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1.5 sm:w-52">
+                  <label htmlFor="payslip-manager" className="text-sm font-medium">
+                    Manager
+                  </label>
+                  <select
+                    id="payslip-manager"
+                    name="manager"
+                    defaultValue={managerId ?? ""}
+                    className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                  >
+                    <option value="">Any manager</option>
+                    {managers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
             <button
               type="submit"
               className="h-9 rounded-md border border-input bg-background px-4 text-sm font-medium hover:bg-muted"
@@ -100,7 +153,7 @@ export default async function AdminPayslipsPage({
             {rows.length === 100 ? " (showing the first 100 — narrow the search)" : ""}
           </p>
           {rows.length ? (
-            <PayslipTable payslips={rows} showEmployee={!selected} />
+            <PayslipTable payslips={rows} showEmployee={!selected} confirmations={confirmations} />
           ) : (
             <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
               No payslips found.

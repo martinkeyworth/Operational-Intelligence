@@ -4,6 +4,8 @@ import { Card } from "@/components/ui/card"
 import { buttonVariants } from "@/components/ui/button"
 import { fmtDay, fmtMoney } from "@/lib/pay-shared"
 import type { PayslipRow } from "@/lib/payslips"
+import type { PayslipConfirmStatus } from "@/lib/payslip-confirm-shared"
+import { PayslipConfirmBadges } from "@/components/payslip-confirm-badges"
 
 export function payslipPeriod(p: Pick<PayslipRow, "taxYear" | "taxWeek">): string {
   return p.taxYear && p.taxWeek != null ? `${p.taxYear} · week ${p.taxWeek}` : "Week not recorded"
@@ -24,11 +26,13 @@ export function PayslipsCard({
   payslips,
   isHr,
   isSelf,
+  confirmations,
 }: {
   barberId: number
   payslips: PayslipRow[]
   isHr: boolean
   isSelf: boolean
+  confirmations?: Record<number, PayslipConfirmStatus>
 }) {
   return (
     <Card id="payslips" className="flex scroll-mt-24 flex-col gap-4 p-5">
@@ -74,13 +78,21 @@ export function PayslipsCard({
           </p>
         </div>
       ) : (
-        <PayslipTable payslips={payslips} />
+        <PayslipTable payslips={payslips} confirmations={confirmations} />
       )}
     </Card>
   )
 }
 
-export function PayslipTable({ payslips, showEmployee }: { payslips: (PayslipRow & { employee?: string })[]; showEmployee?: boolean }) {
+export function PayslipTable({
+  payslips,
+  showEmployee,
+  confirmations,
+}: {
+  payslips: (PayslipRow & { employee?: string })[]
+  showEmployee?: boolean
+  confirmations?: Record<number, PayslipConfirmStatus>
+}) {
   return (
     <div className="-mx-5 overflow-x-auto px-5">
       <table className="w-full min-w-[640px] text-sm">
@@ -94,6 +106,7 @@ export function PayslipTable({ payslips, showEmployee }: { payslips: (PayslipRow
             <th className="py-2 pr-3 text-right font-medium">Gross</th>
             <th className="py-2 pr-3 text-right font-medium">Deductions</th>
             <th className="py-2 pr-3 text-right font-medium">Net</th>
+            {confirmations && <th className="py-2 pr-3 font-medium">Confirmed</th>}
             <th className="py-2 font-medium">
               <span className="sr-only">PDF</span>
             </th>
@@ -113,6 +126,11 @@ export function PayslipTable({ payslips, showEmployee }: { payslips: (PayslipRow
               <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">{fmtMoney(p.grossPay)}</td>
               <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">{fmtMoney(deductionsOf(p))}</td>
               <td className="py-2.5 pr-3 text-right font-semibold tabular-nums text-foreground">{fmtMoney(p.netPay)}</td>
+              {confirmations && (
+                <td className="py-2.5 pr-3">
+                  <PayslipConfirmBadges status={confirmations[p.id]} />
+                </td>
+              )}
               <td className="py-2.5 text-right">
                 {p.hasPdf ? (
                   <a

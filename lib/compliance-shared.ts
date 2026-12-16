@@ -24,6 +24,9 @@ export const ISSUE_KINDS = {
   "holiday-unapproved": { label: "Holiday not approved", severity: "medium" },
   "holiday-at-risk": { label: "Holiday will be lost at year end", severity: "medium" },
   "holiday-unpaid": { label: "Holiday taken but not paid", severity: "high" },
+  "payslip-manager-unconfirmed": { label: "Payslip payment not confirmed by manager", severity: "medium" },
+  "payslip-individual-unconfirmed": { label: "Payslip receipt not confirmed", severity: "medium" },
+  "payslip-unable-to-confirm": { label: "Payslip unable to confirm", severity: "high" },
   manual: { label: "Raised by HR", severity: "medium" },
 } as const
 
