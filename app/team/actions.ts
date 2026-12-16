@@ -109,24 +109,21 @@ async function allowanceError(
   const left = allowance - used
   if (days > left) {
     return left <= 0
-      ? `You've used all ${allowance} days of your holiday allowance for this leave year, so this booking can't be added.`
-      : `That's ${days} days but you only have ${left} left of your ${allowance}-day allowance. Shorten the dates or cancel another booking.`
+      ? `You've used all of your ${allowance} days *suggested holiday allowance for this leave year, so this booking can't be added. (*Suggested only, not a statutory entitlement in this app.)`
+      : `That's ${days} days but you only have ${left} left of your ${allowance} days *suggested allowance. Shorten the dates or cancel another booking. (*Suggested only, not a statutory entitlement in this app.)`
   }
   return null
 }
 
 /**
- * Apprentice booking check: only rostered days come off, measured against the
- * holiday accrued by the time the holiday starts (overdraw rule per policy).
+ * Apprentice booking check (HOURS): the rostered paid hours of each working
+ * day come off, measured against statutory hours accrued by the start date.
  */
 async function apprenticeHolidayCheck(barberId: number, start: string, end: string) {
-  const [record, policy, dates] = await Promise.all([
-    getHolidayRecord(barberId, start),
-    getHolidayPolicy(start),
-    deductibleDates(barberId, start, end),
-  ])
+  const [record, policy] = await Promise.all([getHolidayRecord(barberId, start), getHolidayPolicy(start)])
   if (!record) return { error: "Couldn't find your record.", warning: null }
-  return checkBooking(record.balance, dates.deductible.length, policy)
+  const dates = await deductibleDates(barberId, start, end, record.balance.hoursPerDay)
+  return checkBooking(record.balance, dates.hours, policy)
 }
 
 /** Days of notice between today and the holiday start date (min 0). */

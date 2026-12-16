@@ -8,7 +8,10 @@ import {
   contractedDaysFrom,
   DEFAULT_HOLIDAY_POLICY,
   holidayBalance,
-  holidayDailyRate,
+  holidayHourlyRate,
+  holidayLineAmount,
+  NON_APPRENTICE_ALLOWANCE_FOOTNOTE,
+  suggestedAllowanceLabel,
   monthsEmployed,
   type BookingDay,
   type HolidayBalanceInput,
@@ -116,8 +119,9 @@ test("payment default covers worked + holiday + SSP less paid", () => {
   assert.equal(defaultPaymentAmount(lines as never, 104), 24.91)
 })
 
-// ---- Holiday entitlement -------------------------------------------------
+// ---- Holiday entitlement (apprentices: HOURS primary) -------------------
 
+// Jake: 16 contracted hours/week over 4 contracted days = 4h/day.
 const jakeContracted = contractedDaysFrom(4, 4)
 
 function jakeInput(asOf: string, bookedDays: BookingDay[] = []): HolidayBalanceInput {
@@ -128,17 +132,20 @@ function jakeInput(asOf: string, bookedDays: BookingDay[] = []): HolidayBalanceI
     leavingDate: null,
     contracted: jakeContracted,
     contractedHours: 16,
-    hoursPerDay: 4,
-    carriedInDays: 0,
+    carriedInHours: 0,
     bookedDays,
     workedHoursInYear: 0,
   }
 }
 
-test("annual entitlement is 5.6 weeks pro-rata, capped at 28 days", () => {
-  assert.deepEqual(annualEntitlement(4, 16), { days: 22.4, hours: 89.6 })
-  assert.equal(annualEntitlement(6, 40).days, 28)
-  assert.deepEqual(annualEntitlement(null, 16), { days: null, hours: null })
+test("annual entitlement = 5.6 weeks x contracted weekly hours, capped at 28 day-equivalents", () => {
+  // Jake: 5.6 x 16h = 89.6h = 22.4 day-equivalents at 4h/day.
+  assert.deepEqual(annualEntitlement(4, 16), { hours: 89.6, days: 22.4, hoursPerDay: 4 })
+  // 6 days / 40h: 5.6 x 40 = 224h, capped at 28 x 6.6667h = 186.6667h.
+  assert.deepEqual(annualEntitlement(6, 40), { hours: 186.6667, days: 28, hoursPerDay: 6.6667 })
+  // Hours are primary: no contracted days still gives hours, no day-equivalent.
+  assert.deepEqual(annualEntitlement(null, 16), { hours: 89.6, days: null, hoursPerDay: null })
+  assert.equal(annualEntitlement(4, null).hours, null)
 })
 
 test("part months count by calendar day", () => {
@@ -146,12 +153,20 @@ test("part months count by calendar day", () => {
   assert.equal(monthsEmployed(2026, "2026-10-20", null, "2026-12-16"), 1.9032)
 })
 
-test("Jake: 4.46 days for 2026, 3.55 accrued at 16 Dec", () => {
-  const now = holidayBalance(jakeInput("2026-12-16"))
-  assert.equal(now.yearEntitlementDays, 4.4559)
-  assert.equal(now.accruedDays, 3.5526)
-  assert.equal(now.takenDays, 0)
-  assert.equal(now.remainingAccruedDays, 3.5526)
+test("Jake at 16 Dec 2026: balance in hours (day-equivalents secondary)", () => {
+  const b = holidayBalance(jakeInput("2026-12-16"))
+  assert.equal(b.annualHours, 89.6)
+  assert.equal(b.hoursPerDay, 4)
+  assert.equal(b.yearEntitlementHours, 17.8237) // 89.6 / 12 x 2.3871 months
+  assert.equal(b.accruedHours, 14.2106) // 89.6 / 12 x 1.9032 months
+  assert.equal(b.takenHours, 0)
+  assert.equal(b.bookedAheadHours, 0)
+  assert.equal(b.remainingAccruedHours, 14.2106)
+  assert.equal(b.remainingYearHours, 17.8237)
+  assert.deepEqual(
+    [b.dayEq.annual, b.dayEq.yearEntitlement, b.dayEq.accrued, b.dayEq.remainingAccrued],
+    [22.4, 4.4559, 3.5527, 3.5527],
+  )
 })
 
 test("contracted days fall back to the rota with a flagged assumption", () => {
@@ -161,52 +176,72 @@ test("contracted days fall back to the rota with a flagged assumption", () => {
   assert.equal(contractedDaysFrom(null, null).days, null)
 })
 
-test("only rostered (deducted) days count against the balance", () => {
+test("bookings deduct rostered paid hours of working days only", () => {
   const b = holidayBalance(
     jakeInput("2026-12-16", [
-      { date: "2026-12-08", status: "Approved", deducted: true },
-      { date: "2026-12-09", status: "Approved", deducted: false },
-      { date: "2026-12-19", status: "Approved", deducted: true },
-      { date: "2026-12-22", status: "Pending", deducted: true },
+      { date: "2026-12-08", status: "Approved", deducted: true, hours: 4 },
+      { date: "2026-12-09", status: "Approved", deducted: false, hours: 0 },
+      { date: "2026-12-19", status: "Approved", deducted: true, hours: 3.5 },
+      { date: "2026-12-22", status: "Pending", deducted: true, hours: 4 },
     ]),
   )
-  assert.equal(b.takenDays, 1)
-  assert.equal(b.bookedAheadDays, 1)
-  assert.equal(b.pendingDays, 1)
+  assert.equal(b.takenHours, 4)
+  assert.equal(b.bookedAheadHours, 3.5)
+  assert.equal(b.pendingHours, 4)
+  assert.equal(b.dayEq.taken, 1)
 })
 
-test("booking past accrual warns by default, blocks under a block policy", () => {
+test("booking past accrued hours warns by default, blocks under a block policy", () => {
   const b = holidayBalance(jakeInput("2026-12-16"))
-  const warn = checkBooking(b, 4, DEFAULT_HOLIDAY_POLICY)
+  const warn = checkBooking(b, 16, DEFAULT_HOLIDAY_POLICY) // 16h > 14.2106h accrued
   assert.equal(warn.allowed, true)
-  assert.ok(warn.warning)
-  assert.equal(checkBooking(b, 4, { ...DEFAULT_HOLIDAY_POLICY, overdraw: "block" }).allowed, false)
-  assert.equal(checkBooking(b, 5, DEFAULT_HOLIDAY_POLICY).allowed, false)
+  assert.match(warn.warning ?? "", /1\.79h/)
+  assert.equal(checkBooking(b, 16, { ...DEFAULT_HOLIDAY_POLICY, overdraw: "block" }).allowed, false)
+  assert.equal(checkBooking(b, 20, DEFAULT_HOLIDAY_POLICY).allowed, false) // > 17.8237h left in year
   assert.equal(checkBooking(b, 0, DEFAULT_HOLIDAY_POLICY).allowed, false)
 })
 
-test("year end: statutory-only policy carries only protected days", () => {
-  const policy = { ...DEFAULT_HOLIDAY_POLICY, carryOverDays: 0 }
-  const plain = closeYear({ year: 2026, remainingYearDays: 3 }, policy, 0)
-  assert.deepEqual([plain.carriedDays, plain.lostDays], [0, 3])
-  const prot = closeYear({ year: 2026, remainingYearDays: 3 }, policy, 2)
-  assert.equal(prot.carriedDays, 2)
-  assert.equal(prot.lostDays, 1)
+test("year end: statutory-only policy carries only protected hours", () => {
+  const policy = { ...DEFAULT_HOLIDAY_POLICY, carryOverHours: 0 }
+  const plain = closeYear({ year: 2026, remainingYearHours: 12 }, policy, 0)
+  assert.deepEqual([plain.carriedHours, plain.lostHours], [0, 12])
+  const prot = closeYear({ year: 2026, remainingYearHours: 12 }, policy, 8)
+  assert.equal(prot.carriedHours, 8)
+  assert.equal(prot.lostHours, 4)
   assert.ok(prot.carryExpiresOn)
 })
 
-test("large unused balance is flagged from November", () => {
+test("large unused balance (hours) is flagged from November", () => {
   const b = holidayBalance(jakeInput("2026-12-16"))
   assert.equal(balanceAtRisk(b, "2026-12-16", DEFAULT_HOLIDAY_POLICY), true)
   assert.equal(balanceAtRisk(b, "2026-06-01", DEFAULT_HOLIDAY_POLICY), false)
 })
 
-test("holiday pay uses average pay, else the hourly rate for a new starter", () => {
-  const avg = holidayDailyRate({ weeklyPayNewestFirst: [104, 120, 0], qualifyingDaysPerWeek: 4, hourlyRate: 8, rotaPaidMins: 150 })
-  assert.equal(avg.basis, "average-pay")
-  assert.equal(avg.dailyRate, 28)
+test("holiday pay line = hours taken x average hourly rate", () => {
+  // £104 for 13h + £120 for 15h = £224 / 28h = £8.00/h; an unpaid week is skipped.
+  const avg = holidayHourlyRate({
+    weeksNewestFirst: [
+      { pay: 104, hours: 13 },
+      { pay: 120, hours: 15 },
+      { pay: 0, hours: 0 },
+    ],
+    hourlyRate: 7,
+  })
+  assert.equal(avg.basis, "average-hourly")
+  assert.equal(avg.hourlyRate, 8)
   assert.equal(avg.weeksUsed, 2)
   assert.ok(avg.note)
-  const fresh = holidayDailyRate({ weeklyPayNewestFirst: [], qualifyingDaysPerWeek: 4, hourlyRate: 8, rotaPaidMins: 150 })
-  assert.deepEqual([fresh.basis, fresh.dailyRate], ["hourly-rate", 20])
+  assert.equal(holidayLineAmount(4, avg), 32)
+  assert.equal(holidayLineAmount(2.5, avg), 20)
+  // New starter with no history: the hourly rate in force (Jake: £8.00).
+  const fresh = holidayHourlyRate({ weeksNewestFirst: [], hourlyRate: 8 })
+  assert.deepEqual([fresh.basis, fresh.hourlyRate], ["hourly-rate", 8])
+  assert.equal(holidayLineAmount(4, fresh), 32)
+  assert.equal(holidayLineAmount(0, fresh), null)
+})
+
+test("non-apprentice 28 days is labelled suggested, never statutory", () => {
+  assert.equal(suggestedAllowanceLabel(28), "28 days *suggested")
+  assert.match(NON_APPRENTICE_ALLOWANCE_FOOTNOTE, /not a statutory entitlement/i)
+  assert.doesNotMatch(suggestedAllowanceLabel(28), /statutory/i)
 })

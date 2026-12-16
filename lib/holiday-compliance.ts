@@ -1,5 +1,5 @@
 import "server-only"
-import { balanceAtRisk, fmtDays } from "@/lib/holiday-shared"
+import { balanceAtRisk, fmtHours, fmtHoursWithDays } from "@/lib/holiday-shared"
 import { getApprenticeHolidayRecords, getHolidayPolicy, holidaySchemaReady } from "@/lib/holiday"
 import { addDaysIso, weekEndingFor } from "@/lib/rota-shared"
 import { fmtDay } from "@/lib/pay-shared"
@@ -36,25 +36,25 @@ export async function holidayFindings(today: string, wages: WageWeek[]): Promise
 
   for (const rec of records) {
     const b = rec.balance
-    if (b.contracted.days == null)
+    if (b.contracted.days == null || b.contractedHours == null)
       out.push({
         dedupeKey: `holiday-pattern-missing:${rec.barberId}`,
         barberId: rec.barberId,
         weekEnding: null,
         kind: "holiday-pattern-missing",
-        title: `${rec.name} has no contracted days or hours`,
-        detail: "Holiday entitlement can't be worked out. Set contracted hours in Hourly Pay or add a rota pattern.",
+        title: `${rec.name} has no contracted weekly hours or days`,
+        detail: "Statutory holiday entitlement (in hours) can't be worked out. Set contracted weekly hours in Hourly Pay and contracted days (or a rota pattern).",
       })
 
-    if (b.remainingAccruedDays != null && b.remainingAccruedDays < -0.004)
+    if (b.remainingAccruedHours != null && b.remainingAccruedHours < -0.004)
       out.push({
         dedupeKey: `holiday-overdrawn:${rec.barberId}:${year}`,
         barberId: rec.barberId,
         weekEnding: null,
         kind: "holiday-overdrawn",
-        title: `${rec.name} has used ${fmtDays(-b.remainingAccruedDays)} more holiday than accrued`,
-        detail: `Accrued ${fmtDays(b.accruedDays ?? 0)}, taken ${fmtDays(b.takenDays)}, booked ahead ${fmtDays(
-          b.bookedAheadDays,
+        title: `${rec.name} has used ${fmtHoursWithDays(-b.remainingAccruedHours, b.hoursPerDay)} more statutory holiday than accrued`,
+        detail: `Accrued ${fmtHours(b.accruedHours ?? 0)}, taken ${fmtHours(b.takenHours)}, booked ahead ${fmtHours(
+          b.bookedAheadHours,
         )}. Any deduction from final pay needs a written agreement.`,
       })
 
@@ -64,7 +64,7 @@ export async function holidayFindings(today: string, wages: WageWeek[]): Promise
         barberId: rec.barberId,
         weekEnding: null,
         kind: "holiday-at-risk",
-        title: `${rec.name} has ${fmtDays(b.remainingYearDays ?? 0)} holiday left this year`,
+        title: `${rec.name} has ${fmtHoursWithDays(b.remainingYearHours ?? 0, b.hoursPerDay)} statutory holiday left this year`,
         detail: "Encourage booking before year end. Anything above the carry-over limit will be lost.",
       })
 
@@ -82,7 +82,7 @@ export async function holidayFindings(today: string, wages: WageWeek[]): Promise
 
       if (
         bk.status === "Approved" &&
-        bk.deductibleDays > 0 &&
+        bk.deductibleHours > 0 &&
         bk.endDate < today &&
         bk.endDate >= addDaysIso(today, -UNPAID_LOOKBACK_DAYS)
       ) {

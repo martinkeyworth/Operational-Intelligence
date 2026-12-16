@@ -30,7 +30,7 @@ create unique index if not exists ssp_rates_effective_from_uniq on ssp_rates (ef
 create table if not exists holiday_policies (
   id serial primary key,
   effective_from date not null unique,
-  carry_over_days numeric not null default 0,
+  carry_over_hours numeric not null default 0,
   protected_carry_expiry_months integer not null default 18,
   overdraw text not null default 'warn' check (overdraw in ('warn', 'block')),
   large_balance_pct integer not null default 50,
@@ -39,7 +39,7 @@ create table if not exists holiday_policies (
   created_at timestamp not null default now()
 );
 
-insert into holiday_policies (effective_from, carry_over_days, protected_carry_expiry_months, overdraw, large_balance_pct, note, set_by_name)
+insert into holiday_policies (effective_from, carry_over_hours, protected_carry_expiry_months, overdraw, large_balance_pct, note, set_by_name)
 values ('2026-01-01', 0, 18, 'warn', 50, 'Stage 7 default policy', 'Stage 7 migration')
 on conflict (effective_from) do nothing;
 
@@ -61,12 +61,12 @@ create table if not exists holiday_year_closures (
   id serial primary key,
   barber_id integer not null,
   leave_year integer not null,
-  entitlement_days numeric,
-  taken_days numeric not null,
-  remaining_days numeric not null,
-  protected_carry_days numeric not null default 0,
-  carried_days numeric not null,
-  lost_days numeric not null,
+  entitlement_hours numeric,
+  taken_hours numeric not null,
+  remaining_hours numeric not null,
+  protected_carry_hours numeric not null default 0,
+  carried_hours numeric not null,
+  lost_hours numeric not null,
   carry_expires_on date,
   snapshot jsonb,
   closed_by_name text not null,

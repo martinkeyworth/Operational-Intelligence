@@ -4,7 +4,7 @@ import { requirePayAdmin } from "@/lib/access"
 import { PageHeader } from "@/components/ui-bits"
 import { HolidayEntitlementCard } from "@/components/holiday-entitlement-card"
 import { getApprenticeHolidayRecords, getHolidayPolicy, holidaySchemaReady } from "@/lib/holiday"
-import { fmtDays } from "@/lib/holiday-shared"
+import { NON_APPRENTICE_ALLOWANCE_FOOTNOTE, fmtHours, suggestedAllowanceLabel } from "@/lib/holiday-shared"
 import { londonToday } from "@/lib/pay-rates"
 import { isIsoDate } from "@/lib/rota-shared"
 import { fmtDay } from "@/lib/pay-shared"
@@ -28,7 +28,7 @@ export default async function HolidayAdminPage({ searchParams }: { searchParams:
       <PageHeader
         meta="HR · Martin, Cosmin & Luke"
         title="Apprentice holiday"
-        subtitle="Paid holiday for each apprentice: 5.6 weeks a year pro-rata to contracted days, built up month by month. The leave year runs 1 January to 31 December."
+        subtitle="Statutory holiday entitlement for each apprentice, in hours: 5.6 weeks × contracted weekly hours, built up at 1/12 a month. Day figures are an equivalent only. The leave year runs 1 January to 31 December."
       >
         <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -42,14 +42,15 @@ export default async function HolidayAdminPage({ searchParams }: { searchParams:
             Holiday policy in force
           </h2>
           <ul className="flex flex-col gap-1 text-sm leading-relaxed text-muted-foreground">
-            <li>Carry-over: {policy.carryOverDays > 0 ? `up to ${fmtDays(policy.carryOverDays)}` : "none (statutory only)"}.</li>
+            <li>Carry-over: {policy.carryOverHours > 0 ? `up to ${fmtHours(policy.carryOverHours)}` : "none (statutory only)"}.</li>
             <li>
               Leave missed through sickness or family leave carries over and expires after{" "}
               {policy.protectedCarryExpiryMonths} months.
             </li>
             <li>Booking more than has built up: {policy.overdraw === "block" ? "blocked" : "allowed with a warning"}.</li>
             <li>Flag before year end when more than {policy.largeBalancePct}% of the year is still unused.</li>
-            <li>Holiday is paid at the 52-week average daily pay; if there's less history, the weeks available are used and noted.</li>
+            <li>Holiday pay = hours taken × average hourly rate (worked pay ÷ worked hours over up to 52 paid weeks). With less history the weeks available are used and noted; with none, the hourly rate in force.</li>
+            <li>Bookings deduct the rostered paid hours of each working day covered.</li>
           </ul>
           {!ready && (
             <p className="text-xs text-muted-foreground">
@@ -74,6 +75,11 @@ export default async function HolidayAdminPage({ searchParams }: { searchParams:
             {fmtDay(yearEnd)} (year end)
           </Link>
         </nav>
+
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Non-apprentices are not shown here. Their holiday figure is {suggestedAllowanceLabel(28)}.{" "}
+          {NON_APPRENTICE_ALLOWANCE_FOOTNOTE}
+        </p>
 
         {records.length === 0 ? (
           <p className="text-sm text-muted-foreground">No active apprentices. Tick “Apprentice” on a team member to add them here.</p>

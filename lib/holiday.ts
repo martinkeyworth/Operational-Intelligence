@@ -65,7 +65,7 @@ export async function getHolidayPolicy(asOf: string): Promise<HolidayPolicy> {
   if (!row) return DEFAULT_HOLIDAY_POLICY
   return {
     effectiveFrom: String(row.effectiveFrom),
-    carryOverDays: Number(row.carryOverDays),
+    carryOverHours: Number(row.carryOverHours),
     protectedCarryExpiryMonths: row.protectedCarryExpiryMonths,
     overdraw: row.overdraw === "block" ? "block" : "warn",
     largeBalancePct: row.largeBalancePct,
@@ -111,17 +111,30 @@ function datesBetween(start: string, end: string): string[] {
   return out
 }
 
-/** Which dates of a booking come off the balance: rostered working days only. */
-export async function deductibleDates(barberId: number, start: string, end: string) {
+/**
+ * Which dates of a booking come off the balance (rostered working days only)
+ * and how many rostered paid HOURS each one deducts. With no rota at all,
+ * every day except Sunday counts at `fallbackHoursPerDay` and HR is told.
+ */
+export async function deductibleDates(barberId: number, start: string, end: string, fallbackHoursPerDay: number | null = null) {
   const dates = datesBetween(start, end)
   const rota = await rotaMinutesFor(barberId, dates)
-  if (!rota)
+  const hoursByDate = new Map<string, number>()
+  if (!rota) {
+    const deductible = dates.filter((d) => dayOfWeek(d) !== 0)
+    for (const d of deductible) hoursByDate.set(d, fallbackHoursPerDay ?? 0)
     return {
       dates,
-      deductible: dates.filter((d) => dayOfWeek(d) !== 0),
-      note: "No rota recorded, so every day except Sunday was counted. HR should check this.",
+      deductible,
+      hoursByDate,
+      hours: Math.round(deductible.length * (fallbackHoursPerDay ?? 0) * 10000) / 10000,
+      note: "No rota recorded, so every day except Sunday was counted at contracted hours per day. HR should check this.",
     }
-  return { dates, deductible: dates.filter((d) => (rota.get(d) ?? 0) > 0), note: null }
+  }
+  const deductible = dates.filter((d) => (rota.get(d) ?? 0) > 0)
+  for (const d of deductible) hoursByDate.set(d, (rota.get(d) ?? 0) / 60)
+  const hours = Math.round(deductible.reduce((s, d) => s + (hoursByDate.get(d) ?? 0), 0) * 10000) / 10000
+  return { dates, deductible, hoursByDate, hours, note: null }
 }
 
 type PersonRow = {
@@ -204,16 +217,22 @@ async function loadInputs(person: PersonRow, year: number, asOf: string) {
   for (const b of bookings) {
     const start = String(b.startDate) < yearStart ? yearStart : String(b.startDate)
     const end = String(b.endDate) > yearEnd ? yearEnd : String(b.endDate)
-    const { deductible, note } = await deductibleDates(person.id, start, end)
+    const { deductible, hoursByDate, hours: bookingHours, note } = await deductibleDates(person.id, start, end, hoursPerDay)
     const counts = b.status === "Approved" || b.status === "Pending"
     for (const date of datesBetween(start, end))
-      bookedDays.push({ date, status: b.status, deducted: counts && deductible.includes(date) })
+      bookedDays.push({
+        date,
+        status: b.status,
+        deducted: counts && deductible.includes(date),
+        hours: hoursByDate.get(date) ?? 0,
+      })
     bookingViews.push({
       id: b.id,
       startDate: String(b.startDate),
       endDate: String(b.endDate),
       status: b.status,
       deductibleDays: deductible.length,
+      deductibleHours: bookingHours,
       note,
       reason: b.reason,
     })
@@ -226,8 +245,8 @@ async function loadInputs(person: PersonRow, year: number, asOf: string) {
       .reduce((s, d) => s + workedMinutes(d), 0) / 60
 
   const closure = closures[0]
-  const carriedInDays =
-    closure && (!closure.carryExpiresOn || String(closure.carryExpiresOn) >= asOf) ? Number(closure.carriedDays) : 0
+  const carriedInHours =
+    closure && (!closure.carryExpiresOn || String(closure.carryExpiresOn) >= asOf) ? Number(closure.carriedHours) : 0
 
   return {
     input: {
@@ -237,8 +256,7 @@ async function loadInputs(person: PersonRow, year: number, asOf: string) {
       leavingDate: person.leavingDate,
       contracted,
       contractedHours,
-      hoursPerDay,
-      carriedInDays,
+      carriedInHours,
       bookedDays,
       workedHoursInYear,
     },
@@ -251,7 +269,10 @@ export type HolidayBookingView = {
   startDate: string
   endDate: string
   status: string
+  /** Secondary: rostered working days covered. */
   deductibleDays: number
+  /** Primary: rostered paid hours deducted. */
+  deductibleHours: number
   note: string | null
   reason: string | null
 }

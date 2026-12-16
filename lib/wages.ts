@@ -14,7 +14,7 @@ import { londonToday } from "@/lib/pay-rates"
 import { resolveWeekQualifying, sspLinesForWeek } from "@/lib/ssp"
 import { addDaysIso } from "@/lib/rota-shared"
 import { dayPaidMinutes, holidayMinutes, type HoursDay } from "@/lib/hours-shared"
-import { HOLIDAY_PAY_REFERENCE_WEEKS, holidayDailyRate } from "@/lib/holiday-shared"
+import { HOLIDAY_PAY_REFERENCE_WEEKS, holidayHourlyRate, holidayLineAmount } from "@/lib/holiday-shared"
 import {
   WAGE_DUE_AFTER_DAYS,
   checkMinimumWage,
@@ -70,8 +70,9 @@ export async function priceWeek(barberId: number, days: HoursDay[]) {
   const qualifying = await resolveWeekQualifying(barberId, weekEnding, days)
   const extraIssues: string[] = []
 
-  // Holiday pay: average weekly pay (worked pay only) of up to 52 earlier paid weeks.
-  let holidayRate: ReturnType<typeof holidayDailyRate> | null = null
+  // Holiday pay: hours taken x average hourly rate (worked pay / worked hours
+  // over up to 52 earlier paid weeks).
+  let holidayRate: ReturnType<typeof holidayHourlyRate> | null = null
   if (days.some((d) => d.kind === "holiday")) {
     const earlier = await db
       .select({ lines: apprenticeWageRecords.lines })
@@ -79,15 +80,14 @@ export async function priceWeek(barberId: number, days: HoursDay[]) {
       .where(and(eq(apprenticeWageRecords.barberId, barberId), lt(apprenticeWageRecords.weekEnding, weekEnding)))
       .orderBy(desc(apprenticeWageRecords.weekEnding))
       .limit(HOLIDAY_PAY_REFERENCE_WEEKS * 2)
-    const weeklyPay = earlier.map((r) => wageTotals((r.lines as WageLine[]) ?? []).worked)
+    const weeksNewestFirst = earlier.map((r) => {
+      const lines = (r.lines as WageLine[]) ?? []
+      const workedMins = lines.filter((l) => l.kind === "worked").reduce((s, l) => s + (l.paidMins ?? 0), 0)
+      return { pay: wageTotals(lines).worked, hours: workedMins / 60 }
+    })
     const firstHoliday = days.find((d) => d.kind === "holiday")!
     const rate = inForceOn(rates, firstHoliday.date)
-    holidayRate = holidayDailyRate({
-      weeklyPayNewestFirst: weeklyPay,
-      qualifyingDaysPerWeek: qualifying.count,
-      hourlyRate: rate ? Number(rate.hourlyRate) : null,
-      rotaPaidMins: firstHoliday.rotaPaidMins,
-    })
+    holidayRate = holidayHourlyRate({ weeksNewestFirst, hourlyRate: rate ? Number(rate.hourlyRate) : null })
     if (holidayRate.note) extraIssues.push(holidayRate.note)
   }
 
@@ -96,17 +96,13 @@ export async function priceWeek(barberId: number, days: HoursDay[]) {
     const rate = inForceOn(rates, day.date)
     const hourlyRate = rate ? Number(rate.hourlyRate) : null
     if (day.kind === "holiday") {
-      const amount =
-        holidayRate?.basis === "hourly-rate"
-          ? hourlyRate == null || day.rotaPaidMins <= 0
-            ? null
-            : round2((day.rotaPaidMins / 60) * hourlyRate)
-          : (holidayRate?.dailyRate ?? null)
+      const holidayMins = holidayMinutes(day)
+      const amount = holidayRate ? holidayLineAmount(holidayMins / 60, holidayRate) : null
       pricedLines.push({
         date: day.date,
         kind: "holiday",
-        paidMins: holidayMinutes(day),
-        hourlyRate,
+        paidMins: holidayMins,
+        hourlyRate: holidayRate?.hourlyRate ?? hourlyRate,
         amount,
         band: null,
         minimumRate: null,

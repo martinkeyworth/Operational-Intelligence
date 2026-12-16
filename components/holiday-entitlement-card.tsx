@@ -14,63 +14,62 @@ function Figure({ label, value, sub }: { label: string; value: string; sub?: str
   )
 }
 
-const dash = (n: number | null, f: (n: number) => string) => (n == null ? "—" : f(n))
+const hrs = (n: number | null) => (n == null ? "—" : fmtHours(n))
+const eqDays = (n: number | null) => (n == null ? undefined : `≈ ${fmtDays(n)}`)
 
+/** Apprentice statutory holiday entitlement, in HOURS (day-equivalents secondary). */
 export function HolidayEntitlementCard({ record, showName = false }: { record: HolidayRecord; showName?: boolean }) {
   const b = record.balance
-  const overdrawn = b.remainingAccruedDays != null && b.remainingAccruedDays < -0.004
+  const overdrawn = b.remainingAccruedHours != null && b.remainingAccruedHours < -0.004
   return (
     <Card id={showName ? `holiday-${record.barberId}` : "holiday-entitlement"} className="scroll-mt-24 flex flex-col gap-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-col gap-0.5">
           <h3 className="text-sm font-semibold text-foreground text-balance">
-            {showName ? record.name : "Paid holiday"} · leave year {b.year}
+            {showName ? record.name : "Statutory holiday entitlement"} · leave year {b.year}
           </h3>
           <p className="text-xs leading-relaxed text-muted-foreground">
             {record.siteName ? `${record.siteName} · ` : ""}
-            {b.contracted.days == null ? "Contracted days not set" : `${fmtDays(b.contracted.days)} a week`}
+            {b.contractedHours == null ? "Contracted hours not set" : `${fmtHours(b.contractedHours)} a week`}
+            {b.contracted.days == null ? "" : ` over ${fmtDays(b.contracted.days)}`}
+            {b.hoursPerDay == null ? "" : ` (${fmtHours(b.hoursPerDay)}/day)`}
             {record.employedFrom ? ` · started ${fmtDay(record.employedFrom)}` : ""}
             {record.leavingDate ? ` · leaving ${fmtDay(record.leavingDate)}` : ""} · as at {fmtDay(b.asOf)}
           </p>
         </div>
         {overdrawn ? (
           <Badge variant="destructive">Overdrawn</Badge>
-        ) : b.contracted.source === "missing" ? (
-          <Badge variant="destructive">Pattern missing</Badge>
+        ) : b.contractedHours == null || b.contracted.source === "missing" ? (
+          <Badge variant="destructive">Hours missing</Badge>
         ) : null}
       </div>
 
       <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-        <Figure
-          label="Annual entitlement"
-          value={dash(b.annualDays, fmtDays)}
-          sub={b.annualHours == null ? undefined : fmtHours(b.annualHours)}
-        />
-        <Figure label="This year (pro-rata)" value={dash(b.yearEntitlementDays, fmtDays)} />
-        <Figure
-          label="Accrued to date"
-          value={dash(b.accruedDays, fmtDays)}
-          sub={b.accruedHours == null ? undefined : fmtHours(b.accruedHours)}
-        />
-        <Figure label="Taken" value={fmtDays(b.takenDays)} />
+        <Figure label="Statutory entitlement (year)" value={hrs(b.annualHours)} sub={eqDays(b.dayEq.annual)} />
+        <Figure label="This year (pro-rata)" value={hrs(b.yearEntitlementHours)} sub={eqDays(b.dayEq.yearEntitlement)} />
+        <Figure label="Accrued to date" value={hrs(b.accruedHours)} sub={eqDays(b.dayEq.accrued)} />
+        <Figure label="Taken" value={fmtHours(b.takenHours)} sub={eqDays(b.dayEq.taken)} />
         <Figure
           label="Approved ahead"
-          value={fmtDays(b.bookedAheadDays)}
-          sub={b.pendingDays ? `${fmtDays(b.pendingDays)} waiting` : undefined}
+          value={fmtHours(b.bookedAheadHours)}
+          sub={b.pendingHours ? `${fmtHours(b.pendingHours)} waiting` : eqDays(b.dayEq.bookedAhead)}
         />
         <Figure
           label="Left now"
-          value={dash(b.remainingAccruedDays, fmtDays)}
-          sub={b.remainingYearDays == null ? undefined : `${fmtDays(b.remainingYearDays)} by year end`}
+          value={hrs(b.remainingAccruedHours)}
+          sub={b.remainingYearHours == null ? undefined : `${fmtHours(b.remainingYearHours)} by year end`}
         />
       </dl>
 
-      {b.carriedInDays > 0 && (
-        <p className="text-xs text-muted-foreground">Includes {fmtDays(b.carriedInDays)} carried in from last year.</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Statutory entitlement = 5.6 weeks × contracted weekly hours, built up at 1/12 a month. Hours are the unit used;
+        day figures are shown only as an equivalent.
+      </p>
+      {b.carriedInHours > 0 && (
+        <p className="text-xs text-muted-foreground">Includes {fmtHours(b.carriedInHours)} carried in from last year.</p>
       )}
       <p className="text-xs text-muted-foreground">
-        Worked-hours accrual (for varying hours): {fmtHours(b.workedProportionHours)}
-        {b.workedProportionDays == null ? "" : ` ≈ ${fmtDays(b.workedProportionDays)}`}.
+        Worked-hours accrual check (for varying hours): {fmtHours(b.workedProportionHours)}.
       </p>
 
       {b.assumptions.length > 0 && (
@@ -92,7 +91,7 @@ export function HolidayEntitlementCard({ record, showName = false }: { record: H
                   {bk.endDate !== bk.startDate ? ` – ${fmtDay(bk.endDate)}` : ""}
                 </span>
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                  {fmtDays(bk.deductibleDays)} deducted
+                  {fmtHours(bk.deductibleHours)} deducted ({fmtDays(bk.deductibleDays)} rostered)
                   <Badge variant={bk.status === "Approved" ? "secondary" : "outline"}>{bk.status}</Badge>
                 </span>
                 {bk.note && <span className="w-full text-xs text-muted-foreground">{bk.note}</span>}

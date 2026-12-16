@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import { NON_APPRENTICE_ALLOWANCE_FOOTNOTE, NON_APPRENTICE_ALLOWANCE_LABEL } from "@/lib/holiday-shared"
 import { useRouter } from "next/navigation"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -98,9 +99,19 @@ export function TeamMemberManager({
       <div className="grid gap-3 sm:grid-cols-3">
         <Card className="p-4">
           <p className="text-xs text-muted-foreground">Holiday left</p>
-          <p className="mt-1 flex items-center gap-2 text-xl font-semibold text-foreground">
-            <RagDot rag={self.holiday.rag} /> {self.holiday.remaining}/{self.holiday.allowance}d
-          </p>
+          {self.barber.isApprentice ? (
+            <p className="mt-1 text-sm leading-relaxed text-foreground">
+              Statutory entitlement in hours — see HR · Apprentice holiday.
+            </p>
+          ) : (
+            <>
+              <p className="mt-1 flex items-center gap-2 text-xl font-semibold text-foreground">
+                <RagDot rag={self.holiday.rag} /> {self.holiday.remaining}/{self.holiday.allowance}d
+                <span className="text-xs font-normal text-muted-foreground">{NON_APPRENTICE_ALLOWANCE_LABEL}</span>
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{NON_APPRENTICE_ALLOWANCE_FOOTNOTE}</p>
+            </>
+          )}
         </Card>
         <Card className="p-4">
           <p className="text-xs text-muted-foreground">Sickness (year)</p>
@@ -240,7 +251,7 @@ export function TeamMemberManager({
               />
             </div>
             <div>
-              <Label htmlFor="allow" className="text-xs">Holiday allowance (days)</Label>
+              <Label htmlFor="allow" className="text-xs">Holiday allowance (days *suggested, non-apprentices)</Label>
               <Input
                 id="allow"
                 name="holidayAllowance"

@@ -145,7 +145,7 @@ export const barbers = pgTable("barbers", {
   isApprentice: boolean("is_apprentice").notNull().default(false),
   // Employment start date (drives apprentice 3-month gate + service length).
   startDate: date("start_date"),
-  // Annual holiday entitlement in days (statutory default 28).
+  // Non-apprentice holiday allowance in days: 28 is *suggested only, NOT a statutory entitlement in this app.
   holidayAllowance: integer("holiday_allowance").notNull().default(28),
   // Minimum-wage screening inputs (age band + apprentice first-year rule).
   // Owner-only to edit, on the Pay Rates screen.
@@ -1297,7 +1297,7 @@ export const payslipImportBatches = pgTable("payslip_import_batches", {
 export const holidayPolicies = pgTable("holiday_policies", {
   id: serial("id").primaryKey(),
   effectiveFrom: date("effective_from").notNull().unique(),
-  carryOverDays: numeric("carry_over_days").notNull().default("0"),
+  carryOverHours: numeric("carry_over_hours").notNull().default("0"),
   protectedCarryExpiryMonths: integer("protected_carry_expiry_months").notNull().default(18),
   overdraw: text("overdraw").notNull().default("warn"),
   largeBalancePct: integer("large_balance_pct").notNull().default(50),
@@ -1329,12 +1329,12 @@ export const holidayYearClosures = pgTable(
     id: serial("id").primaryKey(),
     barberId: integer("barber_id").notNull(),
     leaveYear: integer("leave_year").notNull(),
-    entitlementDays: numeric("entitlement_days"),
-    takenDays: numeric("taken_days").notNull(),
-    remainingDays: numeric("remaining_days").notNull(),
-    protectedCarryDays: numeric("protected_carry_days").notNull().default("0"),
-    carriedDays: numeric("carried_days").notNull(),
-    lostDays: numeric("lost_days").notNull(),
+    entitlementHours: numeric("entitlement_hours"),
+    takenHours: numeric("taken_hours").notNull(),
+    remainingHours: numeric("remaining_hours").notNull(),
+    protectedCarryHours: numeric("protected_carry_hours").notNull().default("0"),
+    carriedHours: numeric("carried_hours").notNull(),
+    lostHours: numeric("lost_hours").notNull(),
     carryExpiresOn: date("carry_expires_on"),
     snapshot: jsonb("snapshot").$type<Record<string, unknown>>(),
     closedByName: text("closed_by_name").notNull(),
