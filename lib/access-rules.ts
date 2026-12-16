@@ -22,6 +22,29 @@ export function isHrUser(user: RuleUser): boolean {
   return Boolean(user.isOwner || user.isHrLead)
 }
 
+/** Edit any barber's % split (Profit Split page): HR only. */
+export function canEditSplits(user: RuleUser): boolean {
+  return isHrUser(user)
+}
+
+/** Any split view at all: HR, or a manager with active direct reports. */
+export function canViewTeamSplits(user: RuleUser): boolean {
+  return isHrUser(user) || Boolean(user.managesTeam)
+}
+
+/**
+ * Split rows a user may see. HR see everyone; a manager sees only barbers
+ * whose manager_user_id is them; everyone else sees nothing. Never mutates.
+ */
+export function visibleSplitRows<T extends { managerUserId: string | null }>(
+  user: RuleUser,
+  rows: readonly T[],
+): T[] {
+  if (isHrUser(user)) return [...rows]
+  if (!user.managesTeam || !user.id) return []
+  return rows.filter((r) => r.managerUserId === user.id)
+}
+
 /** Admin pages: company-domain users with dashboard access. */
 export function isAdminUser(user: RuleUser): boolean {
   return user.isCompany && user.canViewDashboard

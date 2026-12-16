@@ -37,11 +37,11 @@ export function AdminTabs({ isOwner, canManagePay }: { isOwner: boolean; canMana
           { href: "/admin/holiday", label: "Holiday", icon: Plane },
           { href: "/admin/payslips", label: "Payslips", icon: FileText },
           { href: "/admin/compliance", label: "Compliance", icon: ShieldCheck },
+          { href: "/admin/splits", label: "Profit Split", icon: Percent },
         ]
       : []),
     ...(isOwner
       ? [
-          { href: "/admin/splits", label: "Profit Split", icon: Percent },
           { href: "/admin/email", label: "Email", icon: Mail },
           { href: "/admin/comms", label: "Communications", icon: MessageSquare },
         ]

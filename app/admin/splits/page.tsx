@@ -1,4 +1,4 @@
-import { requireOwner } from "@/lib/access"
+import { requirePayAdmin } from "@/lib/access"
 import { getLatestWeek, getBarberSplits } from "@/lib/data"
 import { PageHeader } from "@/components/ui-bits"
 import { SplitRow } from "@/components/split-row"
@@ -7,7 +7,7 @@ import { fmtWeekLong } from "@/lib/format"
 import { ShieldCheck } from "lucide-react"
 
 export default async function SplitsPage() {
-  await requireOwner()
+  const user = await requirePayAdmin()
   const week = await getLatestWeek()
 
   const rows = week ? await getBarberSplits(week) : []
@@ -28,7 +28,7 @@ export default async function SplitsPage() {
   return (
     <>
       <PageHeader
-        meta="Owners only · Martin & Cosmin"
+        meta="HR only · Martin, Cosmin & Luke · changes are audited"
         title="Profit Split"
         subtitle={`Set each barber's % share (the business keeps the remainder). Confirm a barber's split once they've loaded their first week of data, then review weekly. Unset barbers use the ${DEFAULT_BARBER_PCT}% group default.`}
       >
@@ -56,7 +56,7 @@ export default async function SplitsPage() {
 
         <div className="space-y-2.5">
           {ordered.map((row) => (
-            <SplitRow key={row.id} row={row} />
+            <SplitRow key={row.id} row={row} canRemove={Boolean(user.isOwner)} />
           ))}
         </div>
       </div>

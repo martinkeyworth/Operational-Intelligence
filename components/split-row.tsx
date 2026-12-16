@@ -25,7 +25,13 @@ import {
   EXPECTED_WORKING_DAYS,
 } from "@/lib/discrepancies-config"
 
-export function SplitRow({ row }: { row: BarberSplitRow }) {
+export function SplitRow({
+  row,
+  canRemove = false,
+}: {
+  row: BarberSplitRow
+  canRemove?: boolean
+}) {
   const router = useRouter()
   const [pct, setPct] = useState<string>(
     row.barberPct == null ? "" : String(row.barberPct),
@@ -245,6 +251,7 @@ export function SplitRow({ row }: { row: BarberSplitRow }) {
       )}
       </form>
 
+      {canRemove && (
       <AlertDialog>
         <AlertDialogTrigger
           render={
@@ -284,6 +291,7 @@ export function SplitRow({ row }: { row: BarberSplitRow }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      )}
     </div>
   )
 }

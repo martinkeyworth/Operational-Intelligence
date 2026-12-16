@@ -172,7 +172,12 @@ export function buildNavSections(user: NavUser): NavSection[] {
   if (user.managesTeam || user.isOwner || user.isHrLead) {
     actionItems.push({ href: "/team/sickness", label: "Sickness & SSP", icon: Thermometer })
   }
-  if (user.managesTeam && !user.isOwner) {
+  // % splits: HR edit everyone's on Profit split; other managers see their own
+  // direct reports read-only. Listed here so both are in the sidebar and search
+  // (Stage 1 left Profit Split only as a tab inside Admin).
+  if (user.isOwner || user.isHrLead) {
+    actionItems.push({ href: "/admin/splits", label: "Profit splits", icon: Percent })
+  } else if (user.managesTeam) {
     actionItems.push({ href: "/team/splits", label: "Team splits", icon: Percent })
   }
   sections.push({
