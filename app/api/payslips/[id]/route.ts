@@ -4,7 +4,8 @@ import { audit } from "@/lib/hr-audit"
 
 export const dynamic = "force-dynamic"
 
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const download = new URL(req.url).searchParams.get("download") === "1"
   const user = await getAccessUser()
   if (!user) return new Response("Sign in required", { status: 401 })
   const { id } = await params
@@ -19,15 +20,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     barberId: file.barberId,
     entity: "payslip",
     entityId: payslipId,
-    action: "viewed",
-    summary: `Payslip PDF opened by ${user.name}`,
+    action: download ? "downloaded" : "viewed",
+    summary: `Payslip PDF ${download ? "downloaded" : "opened"} by ${user.name}`,
     actor: { id: user.id, name: user.name },
   })
 
   return new Response(new Uint8Array(file.pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${file.name.replace(/"/g, "")}"`,
+      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${file.name.replace(/[^\w.\- ]/g, "")}"`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },

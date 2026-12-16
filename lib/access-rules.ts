@@ -95,6 +95,30 @@ export function canAddPayslips(user: RuleUser): boolean {
   return isHrUser(user)
 }
 
+/** Add, edit, delete, import and attach/replace PDFs: HR only. */
+export function canManagePayslips(user: RuleUser | null): boolean {
+  return user != null && isHrUser(user)
+}
+
+/** PDF download follows exactly the same rule as seeing the payslip. Anonymous: never. */
+export function canDownloadPayslipPdf(user: RuleUser | null, person: { userId: string | null }): boolean {
+  return user != null && canViewPayslips(user, person)
+}
+
+/**
+ * What payslip search may return: HR every payslip, a person their own only,
+ * everyone else nothing (not even a count, so existence never leaks).
+ */
+export function payslipSearchScope(
+  user: RuleUser | null,
+  ownBarberId: number | null,
+): { kind: "all" } | { kind: "own"; barberId: number } | { kind: "none" } {
+  if (!user) return { kind: "none" }
+  if (isHrUser(user)) return { kind: "all" }
+  if (ownBarberId != null) return { kind: "own", barberId: ownBarberId }
+  return { kind: "none" }
+}
+
 /** Weekly hours and wages feed pay, so only HR records or confirms them (Martin, Dec 2026). */
 export function canRecordApprenticeHours(user: RuleUser): boolean {
   return isHrUser(user)

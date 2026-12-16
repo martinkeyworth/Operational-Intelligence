@@ -1,226 +1,137 @@
-"use client"
-
-import { useActionState, useEffect, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
-import { FileText, Loader2, Lock } from "lucide-react"
+import Link from "next/link"
+import { FileText, Lock, Plus, Search } from "lucide-react"
 import { Card } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { addPayslip, type PayslipFormState } from "@/app/team/payslip-actions"
+import { buttonVariants } from "@/components/ui/button"
 import { fmtDay, fmtMoney } from "@/lib/pay-shared"
 import type { PayslipRow } from "@/lib/payslips"
 
-function Field({
-  name,
-  label,
-  type = "number",
-  required,
-}: {
-  name: string
-  label: string
-  type?: string
-  required?: boolean
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={`ps-${name}`}>
-        {label}
-        {required && <span className="text-destructive"> *</span>}
-      </Label>
-      <Input
-        id={`ps-${name}`}
-        name={name}
-        type={type}
-        step={type === "number" ? "0.01" : undefined}
-        min={type === "number" ? 0 : undefined}
-        required={required}
-      />
-    </div>
-  )
+export function payslipPeriod(p: Pick<PayslipRow, "taxYear" | "taxWeek">): string {
+  return p.taxYear && p.taxWeek != null ? `${p.taxYear} · week ${p.taxWeek}` : "Week not recorded"
 }
 
-function AddPayslipForm({ barberId, correctable }: { barberId: number; correctable: PayslipRow[] }) {
-  const router = useRouter()
-  const formRef = useRef<HTMLFormElement>(null)
-  const [state, action, pending] = useActionState<PayslipFormState, FormData>(addPayslip, { ok: false })
-
-  useEffect(() => {
-    if (state.ok) {
-      formRef.current?.reset()
-      router.refresh()
-    }
-  }, [state, router])
-
-  return (
-    <form ref={formRef} action={action} className="flex flex-col gap-4 border-t border-border pt-4">
-      <input type="hidden" name="barberId" value={barberId} />
-      <p className="text-sm font-semibold text-foreground">Add a payslip (HR)</p>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Field name="payDate" label="Pay date" type="date" required />
-        <Field name="periodStart" label="Period start" type="date" />
-        <Field name="periodEnd" label="Period end" type="date" />
-        <Field name="hoursPaid" label="Hours paid" />
-        <Field name="grossPay" label="Gross pay (£)" required />
-        <Field name="sspPaid" label="SSP (£)" />
-        <Field name="tax" label="Tax (£)" />
-        <Field name="employeeNi" label="Employee NI (£)" />
-        <Field name="pension" label="Pension (£)" />
-        <Field name="netPay" label="Net pay (£)" required />
-        <Field name="taxCode" label="Tax code" type="text" />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="ps-pdf">Payslip PDF (under 900 KB)</Label>
-          <Input id="ps-pdf" name="pdf" type="file" accept="application/pdf" />
-        </div>
-        {correctable.length > 0 && (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="ps-supersedes">Corrects an earlier payslip</Label>
-            <select
-              id="ps-supersedes"
-              name="supersedesId"
-              defaultValue=""
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
-            >
-              <option value="">No, this is a new payslip</option>
-              {correctable.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {`${fmtDay(p.payDate)} · net ${fmtMoney(p.netPay)}`}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="ps-note">Note</Label>
-        <Input id="ps-note" name="note" type="text" maxLength={500} />
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <Button type="submit" disabled={pending} className="w-full sm:w-auto">
-          {pending && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          Save payslip
-        </Button>
-        {state.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {state.error}
-          </p>
-        )}
-        {state.ok && state.message && <p className="text-sm text-muted-foreground">{state.message}</p>}
-      </div>
-    </form>
-  )
+export function deductionsOf(p: PayslipRow): number {
+  if (p.totalDeductions != null) return p.totalDeductions
+  return (p.tax ?? 0) + (p.employeeNi ?? 0) + (p.pension ?? 0)
 }
 
+/**
+ * The Payslips section of a person's record (My development and HR's view of
+ * them). Callers only get `payslips` from getPayslipsFor, which returns null
+ * for anyone who isn't the person or HR — so this never renders for others.
+ */
 export function PayslipsCard({
   barberId,
   payslips,
-  canAdd,
+  isHr,
+  isSelf,
 }: {
   barberId: number
   payslips: PayslipRow[]
-  canAdd: boolean
+  isHr: boolean
+  isSelf: boolean
 }) {
-  const [showAll, setShowAll] = useState(false)
-  const current = payslips.filter((p) => p.supersededBy == null)
-  const shown = showAll ? payslips : current
-
   return (
     <Card id="payslips" className="flex scroll-mt-24 flex-col gap-4 p-5">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-base font-semibold text-foreground">Payslips</h2>
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Lock className="size-3.5" aria-hidden />
-          Private to you and HR. Your site manager sees your rota, not your pay.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-base font-semibold text-foreground">Payslips</h2>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Lock className="size-3.5" aria-hidden />
+            {isSelf
+              ? "Private to you and HR. Your site manager sees your rota, not your pay."
+              : "Private to this person and HR (Martin, Cosmin and Luke)."}
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {payslips.length > 0 && (
+            <Link
+              href={isHr ? `/admin/payslips?person=${barberId}` : "/payslips"}
+              className={buttonVariants({ variant: "outline", size: "sm", className: "w-full sm:w-auto" })}
+            >
+              <Search className="size-4" aria-hidden />
+              Search
+            </Link>
+          )}
+          {isHr && (
+            <Link
+              href={`/admin/payslips?person=${barberId}#add`}
+              className={buttonVariants({ size: "sm", className: "w-full sm:w-auto" })}
+            >
+              <Plus className="size-4" aria-hidden />
+              Add payslip
+            </Link>
+          )}
+        </div>
       </div>
 
-      {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No payslips on your record yet.</p>
+      {payslips.length === 0 ? (
+        <div className="flex flex-col items-start gap-1 rounded-md border border-dashed border-border p-4">
+          <p className="text-sm font-medium text-foreground">No payslips yet</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            {isSelf
+              ? "When HR adds a payslip it appears here, with the PDF to view or download."
+              : "HR can add payslips one at a time or import a batch from Admin › Payslips."}
+          </p>
+        </div>
       ) : (
-        <ul className="flex flex-col divide-y divide-border">
-          {shown.map((p) => (
-            <li key={p.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-semibold text-foreground">
-                  {`Paid ${fmtDay(p.payDate)}`}
-                  {p.supersededBy != null && (
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
-                      {`Replaced by a correction`}
-                    </span>
-                  )}
-                </p>
-                {(p.periodStart || p.periodEnd) && (
-                  <p className="text-xs text-muted-foreground">
-                    {`Period ${p.periodStart ? fmtDay(p.periodStart) : "?"} to ${p.periodEnd ? fmtDay(p.periodEnd) : "?"}`}
-                  </p>
-                )}
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-0.5 text-xs sm:grid-cols-4">
-                  <dt className="text-muted-foreground">Gross</dt>
-                  <dd className="text-foreground">{fmtMoney(p.grossPay)}</dd>
-                  {p.hoursPaid != null && (
-                    <>
-                      <dt className="text-muted-foreground">Hours</dt>
-                      <dd className="text-foreground">{p.hoursPaid}</dd>
-                    </>
-                  )}
-                  {p.sspPaid != null && (
-                    <>
-                      <dt className="text-muted-foreground">SSP</dt>
-                      <dd className="text-foreground">{fmtMoney(p.sspPaid)}</dd>
-                    </>
-                  )}
-                  {p.tax != null && (
-                    <>
-                      <dt className="text-muted-foreground">Tax</dt>
-                      <dd className="text-foreground">{fmtMoney(p.tax)}</dd>
-                    </>
-                  )}
-                  {p.employeeNi != null && (
-                    <>
-                      <dt className="text-muted-foreground">NI</dt>
-                      <dd className="text-foreground">{fmtMoney(p.employeeNi)}</dd>
-                    </>
-                  )}
-                  {p.pension != null && (
-                    <>
-                      <dt className="text-muted-foreground">Pension</dt>
-                      <dd className="text-foreground">{fmtMoney(p.pension)}</dd>
-                    </>
-                  )}
-                  <dt className="font-semibold text-foreground">Net</dt>
-                  <dd className="font-semibold text-foreground">{fmtMoney(p.netPay)}</dd>
-                </dl>
-                {p.note && <p className="text-xs text-muted-foreground">{p.note}</p>}
-              </div>
-              {p.hasPdf && (
-                <a
-                  href={`/api/payslips/${p.id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-foreground underline underline-offset-4"
-                >
-                  <FileText className="size-4" aria-hidden />
-                  View PDF
-                </a>
-              )}
-            </li>
-          ))}
-        </ul>
+        <PayslipTable payslips={payslips} />
       )}
-
-      {payslips.length > current.length && (
-        <button
-          type="button"
-          onClick={() => setShowAll((v) => !v)}
-          className="self-start text-xs text-muted-foreground underline underline-offset-4"
-        >
-          {showAll ? "Hide replaced payslips" : "Show replaced payslips"}
-        </button>
-      )}
-
-      {canAdd && <AddPayslipForm barberId={barberId} correctable={current} />}
     </Card>
+  )
+}
+
+export function PayslipTable({ payslips, showEmployee }: { payslips: (PayslipRow & { employee?: string })[]; showEmployee?: boolean }) {
+  return (
+    <div className="-mx-5 overflow-x-auto px-5">
+      <table className="w-full min-w-[640px] text-sm">
+        <caption className="sr-only">Payslips, newest first</caption>
+        <thead>
+          <tr className="border-b border-border text-left text-xs text-muted-foreground">
+            {showEmployee && <th className="py-2 pr-3 font-medium">Employee</th>}
+            <th className="py-2 pr-3 font-medium">Tax week</th>
+            <th className="py-2 pr-3 font-medium">Paid</th>
+            <th className="py-2 pr-3 text-right font-medium">Hours</th>
+            <th className="py-2 pr-3 text-right font-medium">Gross</th>
+            <th className="py-2 pr-3 text-right font-medium">Deductions</th>
+            <th className="py-2 pr-3 text-right font-medium">Net</th>
+            <th className="py-2 font-medium">
+              <span className="sr-only">PDF</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {payslips.map((p) => (
+            <tr key={p.id} className="border-b border-border last:border-0">
+              {showEmployee && <td className="py-2.5 pr-3 text-foreground">{p.employee}</td>}
+              <td className="py-2.5 pr-3">
+                <Link href={`/payslips/${p.id}`} className="font-medium text-foreground underline-offset-4 hover:underline">
+                  {payslipPeriod(p)}
+                </Link>
+              </td>
+              <td className="py-2.5 pr-3 text-muted-foreground">{fmtDay(p.payDate)}</td>
+              <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">{p.hours ?? "—"}</td>
+              <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">{fmtMoney(p.grossPay)}</td>
+              <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">{fmtMoney(deductionsOf(p))}</td>
+              <td className="py-2.5 pr-3 text-right font-semibold tabular-nums text-foreground">{fmtMoney(p.netPay)}</td>
+              <td className="py-2.5 text-right">
+                {p.hasPdf ? (
+                  <a
+                    href={`/api/payslips/${p.id}`}
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+                  >
+                    <FileText className="size-4" aria-hidden />
+                    PDF<span className="sr-only">{` for ${payslipPeriod(p)}`}</span>
+                  </a>
+                ) : (
+                  <span className="text-xs text-muted-foreground">No PDF</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }

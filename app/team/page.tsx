@@ -21,7 +21,7 @@ import { HrTasksCard } from "@/components/hr-tasks-card"
 import { MyDetailsCard } from "@/components/my-details-card"
 import { PayslipsCard } from "@/components/payslips-card"
 import { getPayslipsFor } from "@/lib/payslips"
-import { canAddPayslips } from "@/lib/access-rules"
+import { canManagePayslips } from "@/lib/access-rules"
 import { db } from "@/lib/db"
 import { barbers } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
@@ -76,7 +76,9 @@ export default async function TeamHomePage({
       .from(barbers)
       .where(eq(barbers.id, self.barber.id)),
     // Self + HR only; leadership preview by anyone else gets null (no section).
-    self.barber.isApprentice ? getPayslipsFor(user, self.barber.id) : Promise.resolve(null),
+    // Not gated on isApprentice: historical/ex-apprentices keep their payslips.
+    // getPayslipsFor returns null unless the viewer is this person or HR.
+    getPayslipsFor(user, self.barber.id),
   ])
 
   // Leadership (e.g. the CEO) hold a barber record purely so they can book
@@ -156,7 +158,12 @@ export default async function TeamHomePage({
         {myPay && <MyPayCard pay={myPay} readOnly={isPreview} />}
 
         {payslips && (
-          <PayslipsCard barberId={self.barber.id} payslips={payslips} canAdd={canAddPayslips(user)} />
+          <PayslipsCard
+            barberId={self.barber.id}
+            payslips={payslips}
+            isHr={canManagePayslips(user)}
+            isSelf={!isPreview}
+          />
         )}
 
         {rotaPending !== null && (

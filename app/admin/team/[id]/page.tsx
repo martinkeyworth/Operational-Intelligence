@@ -6,6 +6,9 @@ import { getTeamMemberDetail } from "@/lib/team"
 import { TeamMemberManager } from "@/components/team-member-manager"
 import { isCalendarConfigured } from "@/lib/google-calendar"
 import { ArrowLeft, Eye } from "lucide-react"
+import { PayslipsCard } from "@/components/payslips-card"
+import { getPayslipsFor } from "@/lib/payslips"
+import { canManagePayslips } from "@/lib/access-rules"
 
 export const dynamic = "force-dynamic"
 
@@ -14,13 +17,14 @@ export default async function TeamMemberPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requireTeamAdmin()
+  const viewer = await requireTeamAdmin()
   const { id } = await params
   const barberId = Number(id)
   const detail = await getTeamMemberDetail(barberId)
   if (!detail) notFound()
 
-  const users = await getAllUsers()
+  // null for team admins who aren't HR — the section is then not rendered at all.
+  const [users, payslips] = await Promise.all([getAllUsers(), getPayslipsFor(viewer, barberId)])
 
   return (
     <>
@@ -43,12 +47,20 @@ export default async function TeamMemberPage({
           <Eye className="h-4 w-4" /> Preview their Team Area
         </Link>
       </div>
-      <div className="px-5 pb-8 md:px-8">
+      <div className="flex flex-col gap-6 px-5 pb-8 md:px-8">
         <TeamMemberManager
           detail={detail}
           users={users.map((u) => ({ id: u.id, name: u.name, email: u.email }))}
           calendarEnabled={isCalendarConfigured()}
         />
+        {payslips && (
+          <PayslipsCard
+            barberId={barberId}
+            payslips={payslips}
+            isHr={canManagePayslips(viewer)}
+            isSelf={false}
+          />
+        )}
       </div>
     </>
   )

@@ -1257,4 +1257,35 @@ export const apprenticePayslips = pgTable("apprentice_payslips", {
   createdByUserId: text("created_by_user_id"),
   createdByName: text("created_by_name"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  // Stage 6 (scripts/stage-6-payslip-import.sql). Never select these unless
+  // payslipSchemaReady() is true: the live DB may not have them yet.
+  taxYear: text("tax_year"),
+  taxWeek: integer("tax_week"),
+  basicHours: numeric("basic_hours"),
+  rate: numeric("rate"),
+  sspYtd: numeric("ssp_ytd"),
+  pensionYtd: numeric("pension_ytd"),
+  totalDeductions: numeric("total_deductions"),
+  payMethod: text("pay_method"),
+  sourceFilename: text("source_filename"),
+  importBatchId: integer("import_batch_id"),
+  updatedAt: timestamp("updated_at"),
+  updatedByName: text("updated_by_name"),
+  deletedAt: timestamp("deleted_at"),
+  deletedByName: text("deleted_by_name"),
+})
+
+export const payslipImportBatches = pgTable("payslip_import_batches", {
+  id: serial("id").primaryKey(),
+  fileName: text("file_name").notNull(),
+  headerCount: integer("header_count"),
+  createdCount: integer("created_count").notNull().default(0),
+  duplicateCount: integer("duplicate_count").notNull().default(0),
+  errorCount: integer("error_count").notNull().default(0),
+  status: text("status").notNull().default("open"),
+  report: jsonb("report"),
+  createdByUserId: text("created_by_user_id"),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  completedAt: timestamp("completed_at"),
 })
