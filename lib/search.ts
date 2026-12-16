@@ -7,8 +7,9 @@ import { buildNavSections, isAdminUser, areaDisplayLabel } from "@/lib/nav"
 import { FUNCTION_AREAS } from "@/lib/function-areas"
 import { getStaffLinksForUser } from "@/lib/staff-links"
 import { staffLinkHost } from "@/lib/staff-links-shared"
+import { searchPayslips } from "@/lib/payslips"
 
-export type SearchResultType = "Page" | "Person" | "Site" | "Action" | "Risk" | "Issue" | "Decision" | "Area" | "External"
+export type SearchResultType = "Page" | "Person" | "Site" | "Action" | "Risk" | "Issue" | "Decision" | "Area" | "External" | "Payslip"
 
 export type SearchResult = {
   type: SearchResultType
@@ -126,6 +127,17 @@ export async function searchForUser(user: AccessUser, raw: string): Promise<Sear
     for (const p of people) {
       results.push({ type: "Person", title: p.name, subtitle: `${p.role}${p.site ? ` · ${p.site}` : ""}`, href: `/admin/team/${p.id}` })
     }
+  }
+
+  // searchPayslips applies payslipSearchScope: HR everyone, a person their own,
+  // everyone else an empty list (no count), so existence never leaks.
+  for (const p of await searchPayslips(user, q, LIMIT)) {
+    results.push({
+      type: "Payslip",
+      title: `${p.employee} · ${p.taxYear ? `${p.taxYear} wk ${p.taxWeek}` : "Payslip"}`,
+      subtitle: `Paid ${p.payDate}`,
+      href: `/payslips/${p.id}`,
+    })
   }
 
   return results.slice(0, 30)

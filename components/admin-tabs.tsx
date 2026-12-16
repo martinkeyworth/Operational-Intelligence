@@ -14,6 +14,7 @@ import {
   Wallet,
   ShieldCheck,
   Link2,
+  FileText,
 } from "lucide-react"
 
 type Tab = { href: string; label: string; icon: typeof Users }
@@ -32,6 +33,7 @@ export function AdminTabs({ isOwner, canManagePay }: { isOwner: boolean; canMana
       ? [
           { href: "/admin/pay-rates", label: "Hourly Pay", icon: PoundSterling },
           { href: "/admin/wages", label: "Wages", icon: Wallet },
+          { href: "/admin/payslips", label: "Payslips", icon: FileText },
           { href: "/admin/compliance", label: "Compliance", icon: ShieldCheck },
         ]
       : []),
