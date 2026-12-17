@@ -9,6 +9,7 @@ import { STATE_LABEL, type Level, type RaidState } from "@/lib/raid/raid-shared"
 const TABS = [
   { href: "/raid", label: "Register" },
   { href: "/raid/review", label: "Review cadence" },
+  { href: "/raid/meetings", label: "Weekly meeting" },
   { href: "/raid/new", label: "Raise an item" },
 ]
 

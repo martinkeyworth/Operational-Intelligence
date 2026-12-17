@@ -26,6 +26,35 @@ export async function raidMode(): Promise<"live" | "synthetic"> {
   return (await raidSchemaReady()) ? "live" : "synthetic"
 }
 
+export const MEETING_TABLES = ["raid_meetings", "raid_meeting_minutes", "raid_meeting_outcomes"] as const
+
+export const meetingSchemaReady = cache(async (): Promise<boolean> => {
+  try {
+    const [r] = await rows(sql`
+      select count(*)::int as n from unnest(${sql.raw(`array[${MEETING_TABLES.map((t) => `'${t}'`).join(",")}]`)}) as t(name)
+      where to_regclass('public.' || t.name) is not null`)
+    return Number(r?.n) === MEETING_TABLES.length
+  } catch (e) {
+    console.error("[raid] meeting schema readiness check failed", e)
+    return false
+  }
+})
+
+export const MEETING_MIGRATION_PENDING =
+  "The RAID meeting workflow isn't switched on yet: scripts/stage-11-raid-meetings.sql hasn't been applied. Nothing was saved."
+
+export async function meetingMode(): Promise<"live" | "synthetic"> {
+  if ((await raidMode()) === "synthetic") return "synthetic"
+  return (await meetingSchemaReady()) ? "live" : "synthetic"
+}
+
+export async function meetingWriteBlock(): Promise<string | null> {
+  const block = await raidWriteBlock()
+  if (block) return block
+  if (!(await meetingSchemaReady())) return MEETING_MIGRATION_PENDING
+  return null
+}
+
 export async function raidWriteBlock(): Promise<string | null> {
   const preview = previewWriteBlock()
   if (preview) return preview
