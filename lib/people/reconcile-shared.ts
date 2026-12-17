@@ -7,7 +7,7 @@ import type { InstructionLine, PayrollInstruction } from "./payroll-shared"
 export const TOLERANCE = { money: 1.0, hours: 0.25 } as const
 export const EXPLANATION_MIN = 10
 
-export type ReconField = "hours" | "gross" | "ssp" | "holidayPay" | "net"
+export type ReconField = "hours" | "gross" | "ssp" | "holidayPay" | "deductions" | "net"
 
 export type Variance = {
   field: ReconField
@@ -40,6 +40,9 @@ export function reconcileLine(line: InstructionLine, payslip: Payslip | null, ex
     // Net isn't in the instruction (TaxAssist calculates tax), so check the payslip adds up.
     ["net", round2(payslip.gross - payslip.deductions), payslip.net],
   ]
+  // Deductions aren't in the instruction either; they must lie between 0 and gross.
+  const deductionsBound = Math.min(Math.max(payslip.deductions, 0), payslip.gross)
+  pairs.push(["deductions", round2(deductionsBound), payslip.deductions])
   const variances: Variance[] = []
   for (const [field, expected, actual] of pairs) {
     const diff = round2(actual - expected)

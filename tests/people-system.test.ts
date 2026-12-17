@@ -33,6 +33,7 @@ import {
   ruleInForce,
 } from "../lib/people/guards-shared"
 import type { PeopleData, Viewer } from "../lib/people/types"
+import { round2 } from "../lib/people/types"
 
 const T = FIXTURE_TODAY
 const HR: Viewer = { personId: "P-MARTIN", isHr: true }
@@ -331,6 +332,22 @@ describe("5c. payslip reconciliation", () => {
     const d2 = fixtureData()
     d2.payslips = d2.payslips.filter((p) => p.id !== `PS-BEN-${DEMO_PERIOD.end}`)
     assert.match(reconcileInstruction(instr(d2), d2.payslips, {}).block!, /1 payslip\(s\) not returned/)
+  })
+  test("deductions reconciled: negative or above gross is a material variance", () => {
+    const d = fixtureData()
+    const hana = d.payslips.find((p) => p.id === `PS-HANA-${DEMO_PERIOD.end}`)!
+    const clean = reconcileInstruction(instr(d), d.payslips, {}).rows.find((x) => x.personId === "P-HANA")!
+    assert.equal(clean.variances.some((v) => v.field === "deductions"), false)
+    hana.deductions = 600
+    hana.net = round2(hana.gross - 600)
+    const over = reconcileInstruction(instr(d), d.payslips, {}).rows.find((x) => x.personId === "P-HANA")!
+    const v = over.variances.find((x) => x.field === "deductions")!
+    assert.equal(v.material, true)
+    assert.equal(over.status, "blocked")
+    hana.deductions = -5
+    hana.net = round2(hana.gross + 5)
+    const neg = reconcileInstruction(instr(d), d.payslips, {}).rows.find((x) => x.personId === "P-HANA")!
+    assert.equal(neg.variances.find((x) => x.field === "deductions")!.material, true)
   })
 })
 
