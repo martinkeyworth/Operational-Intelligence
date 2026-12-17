@@ -129,20 +129,22 @@ test("payslips: individual + period manager (Leland -> Cosmin, individual unable
   // Leland has a suspended login: no individual task is generated, so none is routed to the manager.
   const items = [mgr]
   assert.equal(items.filter((i) => i.rule === "payslip-individual").length, 0)
-  const ind = routePayslipTask({ key: "p", side: "individual", payslipId: 600, title: "Confirm my payslip", detail: "", href: "/payslips/600", confirmerUserId: martin.userId })
+  const ind = routePayslipTask({ key: "p", side: "individual", payslipId: 600, title: "Confirm my payslip", detail: "", href: "/payslips/600", confirmerUserId: martin.userId }, dir)
   assert.equal(ind.key === mgr.key, false)
-  assert.equal(personalCount(martin.userId, [ind, mgr], dir), 1)
+  // Stage 13: the CEO's own payslip receipt is oversight-only, never a personal action.
+  assert.equal(ind.oversightOnly, true)
+  assert.equal(personalCount(martin.userId, [ind, mgr], dir), 0)
 })
 
-test("Martin's list: only own payslips, escalations to him, strategy decisions", () => {
+test("Martin's list: escalations to him and strategy decisions only (own payslips are oversight)", () => {
   const items: RoutedItem[] = [
-    routePayslipTask({ key: "p", side: "individual", payslipId: 9, title: "My payslip", detail: "", href: "/p", confirmerUserId: martin.userId }),
+    routePayslipTask({ key: "p", side: "individual", payslipId: 9, title: "My payslip", detail: "", href: "/p", confirmerUserId: martin.userId }, dir),
     ...routeAreaItem({ key: "raid:1", category: "Action", title: "Overdue ops", detail: "", href: null, siteId: 1, area: "Ops", ownerUserId: rossco.userId, ownerName: "Rossco", escalationLevel: 2, overdue: true }, dir),
     ...routeAreaItem({ key: "raid:2", category: "Action", title: "Pricing decision", detail: "", href: null, siteId: null, area: "Strategy", ownerUserId: null, ownerName: null, escalationLevel: 0, overdue: false, ceoDecision: true }, dir),
     ...martinsFifteen(),
   ]
   const mine = personalFor(martin.userId, items, dir)
-  assert.deepEqual(mine.map((i) => i.rule).sort(), ["escalation", "payslip-individual", "strategy"])
+  assert.deepEqual(mine.map((i) => i.rule).sort(), ["escalation", "strategy"])
   assert.ok(mine.every((i) => CEO_ALLOWED_RULES.includes(i.rule)))
 })
 

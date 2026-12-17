@@ -240,6 +240,11 @@ export function planAgeing(input: {
       }
       continue
     }
+    if (link) {
+      // Linked once already: never raise a second RAID item for the same action.
+      ops.push({ op: "skip", actionKey: item.key, reason: `Linked RAID item ${link.raidItemId} not loaded` })
+      continue
+    }
 
     const draft = raidDraftFor(item, age, ctx)
     if (!draft) {

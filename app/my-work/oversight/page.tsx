@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { loadRoutedItems } from "@/lib/routing/server"
+import { ageLabel, ageOf } from "@/lib/routing/ageing-shared"
 import { oversight, oversightCounts, type RoutedCategory, type OversightFilter } from "@/lib/routing/routing-shared"
 import { Badge } from "@/components/ui/badge"
 
@@ -27,6 +28,7 @@ export default async function OversightPage({ searchParams }: { searchParams: SP
     siteId: sp.site ? Number(sp.site) : undefined,
     only: ONLY.includes(sp.only as (typeof ONLY)[number]) ? (sp.only as OversightFilter["only"]) : undefined,
   }
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())
   const rows = oversight(items, filter)
   const counts = oversightCounts(items)
   const nameOf = new Map(people.map((p) => [p.userId, p.name]))
@@ -112,6 +114,15 @@ export default async function OversightPage({ searchParams }: { searchParams: SP
                     {i.unrouted && <Badge variant="destructive">Unrouted</Badge>}
                     {i.escalated && <Badge variant="secondary">Escalated</Badge>}
                     {i.overdue && <Badge variant="secondary">Overdue</Badge>}
+                    {(() => {
+                      const age = ageOf(i, today)
+                      return age?.outstanding ? <Badge variant="secondary">{ageLabel(age)}</Badge> : null
+                    })()}
+                    {i.raidItemId ? (
+                      <Link href={`/raid/${i.raidItemId}`} className="text-xs font-medium underline underline-offset-4">
+                        RAID #{i.raidItemId}
+                      </Link>
+                    ) : null}
                   </div>
                   {i.href ? (
                     <Link href={i.href} className="font-medium underline-offset-4 hover:underline">{i.title}</Link>
