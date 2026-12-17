@@ -36,6 +36,10 @@ export type RoutingRule =
   | "escalation"
   | "strategy"
   | "unrouted"
+  /** CEO's own payslip receipt: HR (Luke) + ops (Cosmin) chase it in oversight. Never a personal action. */
+  | "payslip-ceo-oversight"
+  /** A payslip side nobody can confirm (no login / suspended): HR process issue, oversight only. */
+  | "payslip-unable-oversight"
 
 export type RoutedCategory =
   | "Training"
@@ -66,11 +70,23 @@ export type RoutedItem = {
   overdue: boolean
   /** Capacity the owner acts in, when one person holds two roles (e.g. "As barber" / "As site manager"). */
   roleLabel?: string
+  /** Deadline the 5-day clock runs from (YYYY-MM-DD). */
+  dueDate?: string | null
+  /** When it became actionable; the clock basis when there is no due date. */
+  createdAt?: string | null
+  /** Oversight queue only: never in anyone's personal list, badge or digest. */
+  oversightOnly?: boolean
+  /** RAID type the item ages into (Issue unless the source is a risk). */
+  raidType?: "I" | "R"
+  /** RAID item this action is linked to once it ages past 5 days. */
+  raidItemId?: number | null
 }
 
-/** The only rules allowed to put an item in the CEO's personal list. */
+/**
+ * The only rules allowed to put an item in the CEO's personal list. His own
+ * payslip receipts are NOT here: they live in the HR/ops oversight queue.
+ */
 export const CEO_ALLOWED_RULES: readonly RoutingRule[] = [
-  "payslip-individual",
   "payslip-manager",
   "escalation",
   "strategy",
@@ -232,6 +248,43 @@ export type PayslipTaskInput = {
   detail: string
   href: string
   confirmerUserId: string
+  createdAt?: string | null
+  dueDate?: string | null
+}
+
+export type UnablePayslipInput = {
+  payslipId: number
+  side: "individual" | "manager"
+  title: string
+  detail: string
+  /** Upload date (when it became actionable). */
+  createdAt: string | null
+  dueDate: string | null
+}
+
+/**
+ * A payslip side nobody can confirm (no login, suspended): an HR process issue
+ * in the oversight queue. Never a personal action, never substituted by anyone.
+ */
+export function routeUnablePayslip(u: UnablePayslipInput): RoutedItem {
+  return {
+    key: `payslip:${u.payslipId}:${u.side}`,
+    category: "Payslip",
+    title: `Payslip ${u.side} side cannot be confirmed`,
+    detail: `${u.title} · ${u.detail}`,
+    href: `/payslips/${u.payslipId}`,
+    siteId: null,
+    ownerUserIds: [],
+    ownerLabel: UNABLE_PAYSLIP_OVERSIGHT_LABEL,
+    rule: "payslip-unable-oversight",
+    reason: "Nobody is able to confirm this side: HR (Luke) fixes the process. It is never confirmed on the person's behalf",
+    unrouted: false,
+    escalated: false,
+    overdue: false,
+    oversightOnly: true,
+    createdAt: u.createdAt,
+    dueDate: u.dueDate,
+  }
 }
 
 /**
@@ -239,8 +292,32 @@ export type PayslipTaskInput = {
  * manager IN FORCE at period end; individual "unable" is never substituted by
  * the manager). Routing just records the rule.
  */
-export function routePayslipTask(t: PayslipTaskInput): RoutedItem {
+export const CEO_PAYSLIP_OVERSIGHT_LABEL = "Oversight: CEO payslip receipts (HR Luke, ops Cosmin)"
+export const UNABLE_PAYSLIP_OVERSIGHT_LABEL = "Oversight: payslips nobody can confirm (HR Luke)"
+
+export function routePayslipTask(t: PayslipTaskInput, dir?: RoutingDirectory): RoutedItem {
+  const dates = { createdAt: t.createdAt ?? null, dueDate: t.dueDate ?? null }
+  if (dir?.ceo && t.side === "individual" && t.confirmerUserId === dir.ceo.userId) {
+    return {
+      ...dates,
+      key: `payslip:${t.payslipId}:${t.side}`,
+      category: "Payslip",
+      title: `CEO payslip receipt unconfirmed: ${t.title.replace(/^Confirm (receipt of )?/i, "")}`,
+      detail: `${t.detail} · chasing only: nobody confirms this for him`,
+      href: "/my-work/oversight?only=payslip-oversight",
+      siteId: null,
+      ownerUserIds: [],
+      ownerLabel: CEO_PAYSLIP_OVERSIGHT_LABEL,
+      rule: "payslip-ceo-oversight",
+      reason: "The CEO's own payslip receipt is chased by HR (Luke) with ops oversight (Cosmin); it is never a CEO action and never confirmed on his behalf",
+      unrouted: false,
+      escalated: false,
+      overdue: false,
+      oversightOnly: true,
+    }
+  }
   return {
+    ...dates,
     key: `payslip:${t.payslipId}:${t.side}`,
     category: "Payslip",
     title: t.title,
@@ -406,7 +483,7 @@ export function dedupe(items: RoutedItem[]): RoutedItem[] {
 export function personalFor(viewerUserId: string, items: RoutedItem[], dir: RoutingDirectory): RoutedItem[] {
   const isCeo = dir.ceo?.userId === viewerUserId
   return dedupe(items).filter(
-    (i) => i.ownerUserIds.includes(viewerUserId) && (!isCeo || CEO_ALLOWED_RULES.includes(i.rule)),
+    (i) => !i.oversightOnly && i.ownerUserIds.includes(viewerUserId) && (!isCeo || CEO_ALLOWED_RULES.includes(i.rule)),
   )
 }
 
@@ -414,7 +491,12 @@ export function personalFor(viewerUserId: string, items: RoutedItem[], dir: Rout
 export const personalCount = (viewerUserId: string, items: RoutedItem[], dir: RoutingDirectory) =>
   personalFor(viewerUserId, items, dir).length
 
-export type OversightFilter = { ownerUserId?: string; category?: RoutedCategory; siteId?: number; only?: "overdue" | "escalated" | "unrouted" }
+export type OversightFilter = {
+  ownerUserId?: string
+  category?: RoutedCategory
+  siteId?: number
+  only?: "overdue" | "escalated" | "unrouted" | "payslip-oversight"
+}
 
 /** All-actions oversight list (labelled as such in the UI; never counted personally). */
 export function oversight(items: RoutedItem[], f: OversightFilter = {}): RoutedItem[] {
@@ -425,7 +507,8 @@ export function oversight(items: RoutedItem[], f: OversightFilter = {}): RoutedI
       (f.siteId == null || i.siteId === f.siteId) &&
       (f.only !== "overdue" || i.overdue) &&
       (f.only !== "escalated" || i.escalated) &&
-      (f.only !== "unrouted" || i.unrouted),
+      (f.only !== "unrouted" || i.unrouted) &&
+      (f.only !== "payslip-oversight" || !!i.oversightOnly),
   )
 }
 
@@ -436,6 +519,7 @@ export function oversightCounts(items: RoutedItem[]) {
     overdue: all.filter((i) => i.overdue).length,
     escalated: all.filter((i) => i.escalated).length,
     unrouted: all.filter((i) => i.unrouted).length,
+    payslipOversight: all.filter((i) => i.oversightOnly).length,
   }
 }
 
@@ -444,7 +528,11 @@ export function countsByOwner(items: RoutedItem[], people: Person[]): Record<str
   const name = new Map(people.map((p) => [p.userId, p.name]))
   const out: Record<string, number> = {}
   for (const i of dedupe(items)) {
-    const owners = i.unrouted ? [UNROUTED_QUEUE_LABEL] : i.ownerUserIds.map((id) => name.get(id) ?? id)
+    const owners = i.oversightOnly
+      ? [i.ownerLabel]
+      : i.unrouted
+        ? [UNROUTED_QUEUE_LABEL]
+        : i.ownerUserIds.map((id) => name.get(id) ?? id)
     for (const o of owners) out[o] = (out[o] ?? 0) + 1
   }
   return out
@@ -452,17 +540,52 @@ export function countsByOwner(items: RoutedItem[], people: Person[]): Record<str
 
 // --- 6. Site manager names -> people ------------------------------------------
 
-/** "Cosmin / Mario" -> both people. Same token rule as access.ts getNamedManagerSiteIds. */
-export function matchManagerName(managerName: string | null, people: Person[]): Person[] {
-  const tokens = (managerName ?? "")
+export type SiteManagerResolution = {
+  people: Person[]
+  basis: "structured" | "exact-name" | "none"
+  /** Name tokens that matched nobody, or more than one person (ambiguous). */
+  unresolved: string[]
+}
+
+const managerTokens = (managerName: string | null) =>
+  (managerName ?? "")
     .toLowerCase()
     .split(/[/,&]|\band\b/)
-    .map((t) => t.trim())
+    .map((t) => t.replace(/\s+/g, " ").trim())
     .filter(Boolean)
-  if (!tokens.length) return []
-  return people.filter((p) => {
-    const full = p.name.toLowerCase().trim()
-    const first = full.split(/\s+/)[0] ?? full
-    return tokens.some((t) => full.includes(t) || (first.length > 1 && t.split(/\s+/)[0] === first))
-  })
+
+/**
+ * Site managers. Structured user ids (sites.manager_user_ids, Stage 13) win.
+ * Otherwise each free-text name token must EXACTLY equal one person's full name
+ * or first name; substrings ("Ro" -> Rossco) and ambiguous tokens match nobody,
+ * so a site with an unresolvable manager is unrouted rather than mis-routed.
+ */
+export function resolveSiteManagers(
+  structuredUserIds: string[] | null | undefined,
+  managerName: string | null,
+  people: Person[],
+): SiteManagerResolution {
+  if (structuredUserIds && structuredUserIds.length) {
+    const found = structuredUserIds.map((id) => people.find((p) => p.userId === id)).filter((p): p is Person => !!p)
+    const missing = structuredUserIds.filter((id) => !people.some((p) => p.userId === id))
+    return { people: found, basis: found.length ? "structured" : "none", unresolved: missing.map((id) => `user ${id} (inactive or suspended)`) }
+  }
+  const tokens = managerTokens(managerName)
+  const out: Person[] = []
+  const unresolved: string[] = []
+  for (const t of tokens) {
+    const hits = people.filter((p) => {
+      const full = p.name.toLowerCase().replace(/\s+/g, " ").trim()
+      return full === t || full.split(" ")[0] === t
+    })
+    if (hits.length === 1) out.push(hits[0])
+    else unresolved.push(hits.length ? `"${t}" (ambiguous: ${hits.length} people)` : `"${t}" (no such person)`)
+  }
+  const unique = [...new Map(out.map((p) => [p.userId, p])).values()]
+  return { people: unique, basis: unique.length ? "exact-name" : "none", unresolved }
+}
+
+/** Back-compat wrapper: exact name resolution only. */
+export function matchManagerName(managerName: string | null, people: Person[]): Person[] {
+  return resolveSiteManagers(null, managerName, people).people
 }

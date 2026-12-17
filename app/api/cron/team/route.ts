@@ -76,6 +76,26 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: true, step, result: await runAutomationDaily() })
   }
 
+  // --- Stage 13: My actions outstanding 5+ days -> RAID (10+ days -> L2).
+  // Dry run unless apply=1; writes refuse in preview and before the Stage 13
+  // migration. Idempotent per action key. Sends no email.
+  if (step === "my-actions-ageing") {
+    const { loadRoutedItems } = await import("@/lib/routing/server")
+    const { runAgeing } = await import("@/lib/routing/ageing-store")
+    const { items, people, dir } = await loadRoutedItems()
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())
+    const run = await runAgeing({ items, people, dir, todayIso: today, apply: searchParams.get("apply") === "1" })
+    return NextResponse.json({
+      ok: true,
+      step,
+      mode: run.mode,
+      blocked: run.blocked,
+      todayIso: run.todayIso,
+      summary: run.summary,
+      warnings: run.warnings,
+    })
+  }
+
   // --- Stage 11 data feeds: adapter polls, queue retries, exception sync.
   // Blocked in preview and until the Stage 11 migration exists. Sends no email.
   if (step === "feeds-poll") {
