@@ -32,7 +32,7 @@ export const STATUS_LABEL: Record<FeedStatus, string> = {
 }
 
 export type FeedId =
-  | "wix" | "google-business" | "instagram" | "facebook" | "threads" | "linkedin" | "tiktok" | "booksy" | "assessments"
+  | "wix" | "google-business" | "instagram" | "facebook" | "threads" | "linkedin" | "tiktok" | "youtube" | "booksy" | "assessments"
   | "people" | "payslip-confirmations" | "profit-splits" | "automation" | "training" | "recruitment" | "customer-loop" | "feed-health"
 
 export type FeedDef = {
@@ -311,6 +311,61 @@ export const FEEDS: FeedDef[] = [
       "Configure the watcher with the client key/secret and the authorised refresh token; it posts tiktok.* snapshots daily.",
     ],
     watcher: WATCHER_GENERIC,
+  },
+  {
+    id: "youtube",
+    label: "YouTube",
+    kind: "external",
+    owner: "customer",
+    alsoServes: ["training", "strategy"],
+    status: "adapter",
+    statusReason:
+      "The YouTube Data API v3 gives public channel statistics (subscribers, views, video count) and per-video statistics with an API key. Watch time needs the YouTube Analytics API with OAuth from the channel owner, so it is optional and only reported when those credentials exist. Mario's Muse watcher can push the same metrics instead.",
+    need: "Subscribers, views, watch time, videos published, per-video views and engagement, posting cadence, per brand channel.",
+    api: "YouTube Data API v3: channels.list (part=statistics,contentDetails), playlistItems.list (uploads), videos.list (part=statistics). Optional YouTube Analytics API v2 reports.query (estimatedMinutesWatched).",
+    auth: "API key for public statistics; OAuth 2.0 refresh token of the channel owner for watch time (read-only scope).",
+    envVars: ["YOUTUBE_API_KEY", "YOUTUBE_CHANNEL_ID_LTZ", "YOUTUBE_CHANNEL_ID_FAF", "YOUTUBE_CHANNEL_ID_TRAINING", "YOUTUBE_CHANNEL_ID_HR", "YOUTUBE_CHANNEL_ID_GROUP"],
+    scopes: ["https://www.googleapis.com/auth/yt-analytics.readonly (watch time only)"],
+    prerequisites: [
+      "Enable 'YouTube Data API v3' (and 'YouTube Analytics API' for watch time) in a Google Cloud project; restrict the API key to those APIs.",
+      "Each brand channel's ID (UC...) goes in YOUTUBE_CHANNEL_ID_<BRAND>. Only set the brands that have a channel; a channel without a brand variable is never counted.",
+      "Watch time: the channel owner consents once with yt-analytics.readonly to produce YOUTUBE_OAUTH_REFRESH_TOKEN (with YOUTUBE_OAUTH_CLIENT_ID / YOUTUBE_OAUTH_CLIENT_SECRET).",
+      "Read-only: no upload, comment or posting scope is ever requested.",
+    ],
+    accountOwner: "Mario (channel manager), Martin as Google Cloud project owner.",
+    rateLimit:
+      "Data API default quota 10,000 units/day per project. channels.list, playlistItems.list and videos.list cost 1 unit each, so one poll is about 3 units per channel (search.list, 100 units, is never used). A 6-hourly poll of 5 channels is about 60 units/day.",
+    cadenceMinutes: 6 * HOUR,
+    staleAfterMinutes: 2 * DAY,
+    metrics: [
+      "youtube.subscribers",
+      "youtube.views",
+      "youtube.videos",
+      "youtube.videos_published_7d",
+      "youtube.recent_video_views",
+      "youtube.recent_video_engagement",
+      "youtube.days_since_upload",
+      "youtube.watch_minutes_7d",
+      "youtube.video_published",
+    ],
+    unavailable: [
+      {
+        need: "Watch time with only an API key",
+        reason: "Watch time is an Analytics API metric that needs the channel owner's OAuth consent; with an API key alone it is reported as not available, never estimated.",
+      },
+      {
+        need: "Exact subscriber counts",
+        reason: "The Data API rounds public subscriber counts to three significant figures; the figure is labelled as the API's rounded value.",
+      },
+    ],
+    setupSteps: [
+      "In Google Cloud: enable YouTube Data API v3, create an API key restricted to it, add it as YOUTUBE_API_KEY (Production only).",
+      "For each brand with a channel, add YOUTUBE_CHANNEL_ID_LTZ / _FAF / _TRAINING / _HR / _GROUP with the channel ID.",
+      "Optional watch time: enable YouTube Analytics API, create an OAuth client, consent as the channel owner with yt-analytics.readonly, add YOUTUBE_OAUTH_CLIENT_ID, YOUTUBE_OAUTH_CLIENT_SECRET, YOUTUBE_OAUTH_REFRESH_TOKEN.",
+      "Or Mario's Muse watcher posts youtube.* snapshots signed with FEED_INTAKE_SECRET_YOUTUBE, using dimension channel:<brand>.",
+    ],
+    watcher:
+      "Mario's Muse watcher may hold the YouTube credentials instead and POST signed youtube.* snapshots to /api/feeds/intake with source 'youtube'. Its secret (FEED_INTAKE_SECRET_YOUTUBE) only authorises the youtube source; it cannot post as Wix, Google or any other source. Every item must use dimension channel:<ltz|faf|training|hr|group>; anything else lands in the unmapped brand queue.",
   },
   {
     id: "booksy",

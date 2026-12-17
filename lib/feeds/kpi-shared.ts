@@ -4,6 +4,7 @@
 
 import { feedForMetric, type FeedArea } from "./registry-shared"
 import type { FeedHealth } from "./freshness-shared"
+import type { BrandBucket } from "@/lib/brands/brand-shared"
 
 export type KpiFormat = "int" | "rating" | "pct" | "decimal"
 export type KpiAgg = "sum" | "mean" | "weighted" | "count-events"
@@ -57,6 +58,13 @@ export const KPIS: KpiDef[] = [
   k("customer", "wix.bookings_7d", "Wix bookings (7 days)"),
   k("customer", "wix.orders_7d", "Wix orders (7 days)"),
   k("customer", "wix.form_submissions", "Wix form submissions (period)", "int", "count-events", { metric: "wix.form_submission" }),
+  k("customer", "youtube.subscribers", "YouTube subscribers"),
+  k("customer", "youtube.views", "YouTube channel views (lifetime)"),
+  k("customer", "youtube.videos_published_7d", "YouTube videos published (7 days)"),
+  k("customer", "youtube.recent_video_views", "Views on last-7-day videos"),
+  k("customer", "youtube.recent_video_engagement", "Engagement on last-7-day videos"),
+  k("customer", "youtube.watch_minutes_7d", "YouTube watch time (minutes, 7 days)"),
+  k("customer", "youtube.days_since_upload", "Days since last YouTube upload", "int", "mean", { better: "down" }),
   k("customer", "booksy.rating", "Booksy rating", "rating", "mean"),
   k("customer", "booksy.review_count", "Booksy reviews"),
   k("customer", "customer.open_signals", "Open customer-loop items", "int", "sum", { better: "down" }),
@@ -328,6 +336,66 @@ export function deriveKpi(def: KpiDef, ctx: DeriveContext): DerivedKpi {
   const freshness: KpiFreshness =
     ctx.health === "not-connected" ? "not-connected" : ctx.health === "awaiting-data" ? "awaiting-data" : ctx.health === "failing" ? "failing" : "no-source"
   return { ...base, value: null, previous: null, delta: null, origin: "none", sourceLabel: ctx.sourceLabel, asOf: null, freshness, refs: [] }
+}
+
+// ---- brand separation (Stage 14) ---------------------------------------------
+
+/**
+ * How a KPI is split by brand. "by-dimension": each record's dimension
+ * resolves to a brand (site, channel, account). Otherwise the KPI belongs to
+ * exactly one bucket: people/HR function KPIs → HR, training → Training,
+ * ops/feed health → group.
+ */
+export type KpiBrandRule = { mode: "by-dimension" } | { mode: "fixed"; bucket: BrandBucket }
+
+export function kpiBrandRule(def: KpiDef): KpiBrandRule {
+  if (def.area === "customer") return { mode: "by-dimension" }
+  if (def.key.startsWith("linkedin.")) return { mode: "fixed", bucket: "group" }
+  if (def.area === "people") return { mode: "fixed", bucket: "hr" }
+  if (def.area === "training") return { mode: "fixed", bucket: "training" }
+  return { mode: "fixed", bucket: "group" }
+}
+
+/** Sums and event counts add up across brands; means and ratings do not, so they are compared but not reconciled. */
+export const additive = (def: KpiDef) => def.agg === "sum" || def.agg === "count-events"
+
+export type BrandedKpi = {
+  key: string
+  rule: KpiBrandRule
+  additive: boolean
+  total: DerivedKpi
+  byBucket: Partial<Record<BrandBucket, DerivedKpi>>
+  /** For additive KPIs: brand + group + unmapped values equal the total (null when not applicable). */
+  reconciled: boolean | null
+}
+
+export function deriveKpiByBrand(def: KpiDef, ctx: DeriveContext, bucketOf: (r: MetricRecord) => BrandBucket): BrandedKpi {
+  const rule = kpiBrandRule(def)
+  const total = deriveKpi(def, ctx)
+  const byBucket: Partial<Record<BrandBucket, DerivedKpi>> = {}
+  if (rule.mode === "fixed" || ctx.internal) {
+    const bucket = rule.mode === "fixed" ? rule.bucket : "group"
+    byBucket[bucket] = total
+    return { key: def.key, rule, additive: additive(def), total, byBucket, reconciled: additive(def) ? true : null }
+  }
+  const groups = new Map<BrandBucket, MetricRecord[]>()
+  for (const r of ctx.records) groups.set(bucketOf(r), [...(groups.get(bucketOf(r)) ?? []), r])
+  // Manual values are brand-tagged by their own row; untagged manual stays at total level only.
+  for (const [bucket, recs] of groups) {
+    const dims = new Set(recs.map((r) => r.dimension))
+    byBucket[bucket] = deriveKpi(def, {
+      ...ctx,
+      records: recs,
+      weightRecords: ctx.weightRecords?.filter((w) => dims.has(w.dimension)),
+      manual: [],
+    })
+  }
+  let reconciled: boolean | null = null
+  if (additive(def) && total.origin === "feed") {
+    const sum = Object.values(byBucket).reduce((s, d) => s + (d?.value ?? 0), 0)
+    reconciled = Math.abs(sum - (total.value ?? 0)) < 1e-6
+  }
+  return { key: def.key, rule, additive: additive(def), total, byBucket, reconciled }
 }
 
 /** Shows a value only when it can be trusted as current; stale/expired values keep their label. */
