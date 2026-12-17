@@ -259,6 +259,20 @@ export function MyWorkView({
       )}
 
       <RoutedSection
+        title="My takings"
+        hint="Only you can enter these"
+        items={work.takings}
+        Icon={Receipt}
+      />
+
+      <RoutedSection
+        title="Confirmations"
+        hint="Owed by you as a manager or site manager"
+        items={work.confirmations}
+        Icon={CheckCircle2}
+      />
+
+      <RoutedSection
         title="Holiday to approve"
         hint="You are their manager"
         items={work.holidays}

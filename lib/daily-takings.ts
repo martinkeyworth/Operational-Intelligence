@@ -10,6 +10,7 @@ import {
 import { and, eq, gte, lte, sql, desc } from "drizzle-orm"
 import { weekEndingFor, weekDates } from "@/lib/format"
 import { computeRtb } from "@/lib/rtb"
+import { isDuplicateLine } from "@/lib/takings-self-shared"
 
 export type TakingsMethod = "cash" | "card"
 export type TakingsKind = "cut" | "no_show" | "tip" | "retail"
@@ -594,6 +595,25 @@ export async function addTakingsLineEntry(args: {
   // chosen method (how the customer paid).
   const method: TakingsMethod =
     kind === "no_show" ? (args.method === "cash" ? "cash" : "card") : args.method === "card" ? "card" : "cash"
+  const recent = await db
+    .select({
+      amount: takingsLineEntries.amount,
+      method: takingsLineEntries.method,
+      kind: takingsLineEntries.kind,
+      createdAt: takingsLineEntries.createdAt,
+    })
+    .from(takingsLineEntries)
+    .where(and(eq(takingsLineEntries.barberId, args.barberId), eq(takingsLineEntries.date, args.date)))
+  const nowMs = Date.now()
+  if (
+    isDuplicateLine(
+      recent.map((r) => ({ amount: Number(r.amount), method: r.method, kind: r.kind, createdAtMs: new Date(r.createdAt).getTime() })),
+      { amount, method, kind },
+      nowMs,
+    )
+  ) {
+    return { ok: true, duplicate: true }
+  }
   await db.insert(takingsLineEntries).values({
     barberId: args.barberId,
     siteId: args.siteId,

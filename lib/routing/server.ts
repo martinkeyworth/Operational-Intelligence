@@ -1,7 +1,10 @@
 import "server-only"
 import { and, asc, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { barbers, leaveRequests, sites, user as userTable, weeklyTakings } from "@/lib/db/schema"
+import { barbers, leaveRequests, sites, takingsLineEntries, user as userTable, weeklyTakings } from "@/lib/db/schema"
+import { isSiteWeekConfirmed } from "@/lib/daily-takings"
+import { todayIso, weekEndingFor } from "@/lib/format"
+import { routeBarberTakings } from "@/lib/takings-self-shared"
 import { latestAttestationsByPrefix } from "@/lib/confirmation-store"
 import { routeTakingsManager, takingsKey, takingsValues } from "@/lib/reattestation-shared"
 import { CEO_EMAIL, COO_EMAIL } from "@/lib/access-types"
@@ -202,6 +205,8 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
     }
   }
 
+  items.push(...(await loadBarberSelfTakings(week ? String(week) : null, activeIds)))
+
   // Legacy actions table (RAID v1 rows, if any remain)
   for (const a of await getActions()) {
     if (a.status === "Closed" || REFERENCE_TITLE.test(a.title)) continue
@@ -226,4 +231,71 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
   }
 
   return { dir, people, items: dedupe(items), weekLabel }
+}
+
+/**
+ * Each active barber's own "enter my takings" actions (daily + weekly). Routed
+ * to the barber only — never to their manager, HR or the CEO.
+ */
+async function loadBarberSelfTakings(reportWeek: string | null, activeUserIds: Set<string>): Promise<RoutedItem[]> {
+  const today = todayIso()
+  const currentWeek = weekEndingFor(today)
+  const roster = await db
+    .select({ id: barbers.id, name: barbers.name, userId: barbers.userId, siteId: barbers.siteId, email: userTable.email })
+    .from(barbers)
+    .leftJoin(userTable, eq(userTable.id, barbers.userId))
+    .where(eq(barbers.active, true))
+  if (roster.length === 0) return []
+
+  const [weekRows, todayRows, holidays] = await Promise.all([
+    reportWeek
+      ? db.select({ barberId: weeklyTakings.barberId }).from(weeklyTakings).where(eq(weeklyTakings.weekEnding, reportWeek))
+      : Promise.resolve([] as { barberId: number }[]),
+    db.select({ barberId: takingsLineEntries.barberId }).from(takingsLineEntries).where(eq(takingsLineEntries.date, today)),
+    db
+      .select({ barberId: leaveRequests.barberId, startDate: leaveRequests.startDate, endDate: leaveRequests.endDate })
+      .from(leaveRequests)
+      .where(and(eq(leaveRequests.kind, "holiday"), eq(leaveRequests.status, "Approved"))),
+  ])
+  const hasWeek = new Set(weekRows.map((r) => r.barberId))
+  const hasToday = new Set(todayRows.map((r) => r.barberId))
+  const reportWeekStart = reportWeek ? shiftIso(reportWeek, -6) : null
+  const onHolidayOn = (barberId: number, from: string, to: string) =>
+    holidays.some((h) => h.barberId === barberId && String(h.startDate) <= to && String(h.endDate) >= from)
+
+  const confirmed = new Map<string, boolean>()
+  const isConfirmed = async (siteId: number, weekEnding: string) => {
+    const k = `${siteId}|${weekEnding}`
+    if (!confirmed.has(k)) confirmed.set(k, await isSiteWeekConfirmed(siteId, weekEnding))
+    return confirmed.get(k)!
+  }
+
+  const out: RoutedItem[] = []
+  for (const b of roster) {
+    out.push(
+      ...routeBarberTakings({
+        barberId: b.id,
+        barberName: b.name,
+        barberUserId: b.userId,
+        siteId: b.siteId,
+        isCeo: !!b.email && b.email.toLowerCase() === CEO_EMAIL,
+        suspended: !!b.userId && !activeUserIds.has(b.userId),
+        reportWeekEnding: reportWeek,
+        reportWeekHasEntry: hasWeek.has(b.id),
+        reportWeekConfirmed: reportWeek ? await isConfirmed(b.siteId, reportWeek) : false,
+        onHolidayReportWeek: reportWeek && reportWeekStart ? onHolidayOn(b.id, reportWeekStart, reportWeek) : false,
+        today,
+        todayHasEntry: hasToday.has(b.id),
+        currentWeekConfirmed: await isConfirmed(b.siteId, currentWeek),
+        onHolidayToday: onHolidayOn(b.id, today, today),
+      }),
+    )
+  }
+  return out
+}
+
+function shiftIso(iso: string, days: number): string {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
 }

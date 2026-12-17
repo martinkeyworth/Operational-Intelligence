@@ -7,6 +7,7 @@ import { weeklyTakings, barbers } from "@/lib/db/schema"
 import { requireDataEntry } from "@/lib/access"
 import { getBarberForUser } from "@/lib/team"
 import { reattestTakings } from "@/lib/reattestation"
+import { canWriteTakingsFor } from "@/lib/takings-self-shared"
 
 export async function saveWeeklyTakings(formData: FormData) {
   const user = await requireDataEntry()
@@ -27,10 +28,13 @@ export async function saveWeeklyTakings(formData: FormData) {
   // Ownership guard: a barber who can't view the dashboard may only submit
   // their own takings. Managers/dashboard users may submit on behalf of any
   // barber. This prevents a barber forging another barber's id in the form.
-  if (!user.canViewDashboard) {
-    const ownBarber = await getBarberForUser(user.id)
-    if (!ownBarber) throw new Error("Your account isn't linked to a barber")
-    if (ownBarber.id !== barberId) throw new Error("Not authorised for this barber")
+  {
+    const ownBarber = user.canViewDashboard ? null : await getBarberForUser(user.id)
+    const allowed = canWriteTakingsFor(
+      { userId: user.id, canViewDashboard: !!user.canViewDashboard, ownBarberId: ownBarber?.id ?? null },
+      barberId,
+    )
+    if (!allowed.ok) throw new Error(allowed.error)
   }
 
   // Resolve the barber's site for the denormalised siteId column. The barber
