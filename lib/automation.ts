@@ -46,6 +46,7 @@ import { isStale, signalCounts, type SignalFact } from "@/lib/customer-loop-shar
 import type { RuleKind, RuleValues } from "@/lib/rules-watch-shared"
 
 export const HR_GROUP = "hr"
+export const HR_LEAD_EMAIL = "luke@lessthanzerobarbers.com"
 
 export function londonToday(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(now)
@@ -580,7 +581,9 @@ export async function getCustomerSignals(today: string) {
 export async function getExceptionLines(today: string): Promise<ExceptionLine[]> {
   const lines: ExceptionLine[] = []
   const hr = (kind: ExceptionLine["kind"], label: string, since: string | null, href: string) =>
-    lines.push({ kind, ownerEmail: HR_GROUP, ownerName: "HR (Martin, Cosmin, Luke)", label, since, href })
+    // Stage 12: HR exceptions are owned by the HR lead only. HR_GROUP ("hr")
+    // was not a deliverable address and implied Martin/Cosmin were assignees.
+    lines.push({ kind, ownerEmail: HR_LEAD_EMAIL, ownerName: "Luke Dilly (HR)", label, since, href })
 
   const issues = await db
     .select({ kind: hrComplianceIssues.kind, createdAt: hrComplianceIssues.createdAt })

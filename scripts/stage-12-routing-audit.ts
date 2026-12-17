@@ -17,6 +17,31 @@ async function main() {
   const holidays = await getPendingHolidayApprovals(user.id, isTeamAdmin)
   const week = await getLatestWeek()
   const status = week ? await getSubmissionStatus(week) : null
+  if (process.argv.includes("--routed")) {
+    const { loadRoutedItems } = await import("@/lib/routing/server")
+    const { countsByOwner, oversightCounts, personalFor } = await import("@/lib/routing/routing-shared")
+    const { items, people, dir } = await loadRoutedItems()
+    const personal: Record<string, number> = {}
+    for (const p of people) {
+      const n = personalFor(p.userId, items, dir).length
+      if (n) personal[p.name] = n
+    }
+    console.log(
+      JSON.stringify(
+        {
+          week,
+          myActionsTotalForUser: work.totalCount,
+          routed: items.map((i) => ({ key: i.key, category: i.category, rule: i.rule, owner: i.unrouted ? i.ownerLabel : i.ownerUserIds.map((id) => people.find((p) => p.userId === id)?.name ?? id).join(" / "), reason: i.reason })),
+          countsByOwner: countsByOwner(items, people),
+          personalBadge: personal,
+          oversight: oversightCounts(items),
+        },
+        null,
+        2,
+      ),
+    )
+    process.exit(0)
+  }
   console.log(
     JSON.stringify(
       {
