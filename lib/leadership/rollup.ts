@@ -168,7 +168,7 @@ export async function loadLeadershipRollup(weekEnding: string, nowMs = Date.now(
   // 10. Payslip confirmations: two sides per live payslip.
   const ps = await safe("apprentice_payslips", () => rows(sql`select p.id, p.barber_id, p.created_at from apprentice_payslips p
     where not exists (select 1 from apprentice_payslips n where n.supersedes_id = p.id)`), [])
-  const pc = await safe("payslip_confirmations", () => rows(sql`select payslip_id, side, created_at from payslip_confirmations where withdrawn_at is null`), [])
+  const pc = await safe("payslip_confirmations", () => rows(sql`select payslip_id, side, confirmed_at as created_at from payslip_confirmations where withdrawn_at is null`), [])
   const sides = new Set(pc.map((r) => `${r.payslip_id}|${r.side}`))
   const sideRows: (Row & { side: string })[] = ps.flatMap((p) => ["individual", "manager"].map((side) => ({ ...p, side })))
   statuses.push(statusFor("payslip-confirmations", parts(sideRows, (r) => personB(r.barber_id), (r) => sides.has(`${r.id}|${r.side}`)), { asOf: maxIso(pc.map((r) => r.created_at)) }))
@@ -180,14 +180,14 @@ export async function loadLeadershipRollup(weekEnding: string, nowMs = Date.now(
 
   // 12. RAID register.
   const raidReady = await tableExists("raid_items")
-  const raid = raidReady ? await safe("raid_items", () => rows(sql`select id, title, state, due_date, site_id, owner_email, escalation_level, updated_at from raid_items`), []) : []
+  const raid = raidReady ? await safe("raid_items", () => rows(sql`select id, title, state, due_date, site_id, owner_email, updated_at from raid_items`), []) : []
   const liveRaid = raid.filter((r) => !["closed", "merged", "rejected"].includes(String(r.state)))
   const overdue = (r: Row) => r.due_date != null && String(r.due_date).slice(0, 10) < todayISO
   statuses.push(statusFor("raid", parts(liveRaid, (r) => siteB(r.site_id), (r) => !overdue(r)), { asOf: maxIso(raid.map((r) => r.updated_at)), connected: raidReady, refs: liveRaid.map((r) => `raid:${r.id}`) }))
   for (const r of liveRaid.filter(overdue)) exceptions.push({ kind: "overdue", label: String(r.title), owner: r.owner_email == null ? null : String(r.owner_email), href: `/raid/${r.id}`, bucket: siteB(r.site_id), at: iso(r.due_date) })
-  for (const r of liveRaid.filter((x) => num(x.escalation_level) > 0)) exceptions.push({ kind: "escalated", label: String(r.title), owner: r.owner_email == null ? null : String(r.owner_email), href: `/raid/${r.id}`, bucket: siteB(r.site_id), at: iso(r.updated_at) })
+  for (const r of liveRaid.filter((x) => String(x.state) === "escalated")) exceptions.push({ kind: "escalated", label: String(r.title), owner: r.owner_email == null ? null : String(r.owner_email), href: `/raid/${r.id}`, bucket: siteB(r.site_id), at: iso(r.updated_at) })
   const decisions = (await tableExists("raid_decisions"))
-    ? await safe("raid_decisions", () => rows(sql`select id, raid_item_id, summary, decided_at from raid_decisions where decided_at >= ${weekStart} and decided_at < ${addDays(weekEnding, 1)}`), [])
+    ? await safe("raid_decisions", () => rows(sql`select id, item_id as raid_item_id, decision as summary, decided_on as decided_at from raid_decisions where decided_on >= ${weekStart} and decided_on < ${addDays(weekEnding, 1)}`), [])
     : []
   for (const d of decisions) exceptions.push({ kind: "decision", label: String(d.summary ?? `Decision ${d.id}`), owner: null, href: d.raid_item_id ? `/raid/${d.raid_item_id}` : "/raid", bucket: "group", at: iso(d.decided_at) })
 
@@ -212,8 +212,8 @@ export async function loadLeadershipRollup(weekEnding: string, nowMs = Date.now(
 
   // 16. Development: scheduled 1-2-1s, open learning items, open 360s; entered = not overdue.
   const oo = await safe("one_to_ones", () => rows(sql`select id, barber_id, scheduled_for as due from one_to_ones where status = 'Scheduled'`), [])
-  const lpi = await safe("learning_plan_items", () => rows(sql`select i.id, p.barber_id, i.due_date as due from learning_plan_items i join learning_plans p on p.id = i.plan_id where i.status <> 'Completed'`), [])
-  const ts = await safe("three_sixty_cycles", () => rows(sql`select id, subject_barber_id as barber_id, due_on as due from three_sixty_cycles where status <> 'completed'`), [])
+  const lpi = await safe("learning_plan_items", () => rows(sql`select i.id, p.barber_id, i.target_date as due from learning_plan_items i join learning_plans p on p.id = i.plan_id where i.status <> 'Completed'`), [])
+  const ts = await safe("three_sixty_cycles", () => rows(sql`select id, barber_id, due_on as due from three_sixty_cycles where status <> 'Closed'`), [])
   const dev: (Row & { ref: string })[] = [...oo.map((r) => ({ ...r, ref: `1-2-1:${r.id}` })), ...lpi.map((r) => ({ ...r, ref: `plan-item:${r.id}` })), ...ts.map((r) => ({ ...r, ref: `360:${r.id}` }))]
   const late = (r: Row) => r.due != null && String(iso(r.due)).slice(0, 10) < todayISO
   statuses.push(statusFor("development", parts(dev, (r) => personB(r.barber_id), (r) => !late(r)), { asOf: new Date(nowMs).toISOString(), refs: dev.filter(late).map((r) => r.ref) }))
