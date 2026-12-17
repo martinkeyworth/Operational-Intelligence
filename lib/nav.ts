@@ -42,6 +42,8 @@ import {
 } from "lucide-react"
 import { canSeeApprenticeRota } from "./access-rules"
 import { canSeeAutomationHub } from "./ownership-shared"
+import { canSeeFeedHealth, canSeeFeeds } from "./feeds/access-shared"
+import { canSeeRaid } from "./raid/raid-shared"
 
 export type NavUser = {
   email?: string
@@ -309,6 +311,40 @@ export function buildNavSections(user: NavUser): NavSection[] {
         { href: "/automation/people", label: "People rhythm", icon: UserSearch },
         { href: "/automation/customers", label: "Customer loop", icon: Megaphone },
         { href: "/people-system", label: "People system (preview)", icon: Users },
+      ],
+    })
+  }
+
+  const feedViewer = { id: "", email: user.email, isCompany: !!user.isCompany, canViewDashboard: !!user.canViewDashboard, isOwner: !!user.isOwner, isHrLead: !!user.isHrLead }
+  if (canSeeFeeds(feedViewer)) {
+    sections.push({
+      id: "feeds",
+      title: "Data feeds",
+      shortTitle: "Feeds",
+      icon: LayoutGrid,
+      href: "/feeds",
+      description: "Live KPIs from source systems and app records, with freshness and the records behind each number.",
+      items: [
+        { href: "/feeds", label: "Feed KPIs", icon: LayoutGrid },
+        { href: "/feeds/sources", label: "Feed sources", icon: Inbox },
+        ...(canSeeFeedHealth(feedViewer) ? [{ href: "/feeds/queue", label: "Queue health", icon: ShieldAlert }] : []),
+      ],
+    })
+  }
+
+  const raidViewer = { ...feedViewer, siteManagerSiteIds: user.siteManagerSiteIds }
+  if (canSeeRaid(raidViewer)) {
+    sections.push({
+      id: "raid",
+      title: "RAID",
+      icon: ShieldAlert,
+      href: "/raid",
+      description: "Risks, assumptions, issues and dependencies with owners, decisions, retests and escalation.",
+      items: [
+        { href: "/raid", label: "RAID register", icon: ShieldAlert },
+        { href: "/raid/review", label: "RAID review cadence", icon: CalendarCheck },
+        { href: "/raid/meetings", label: "Weekly RAID meeting", icon: CalendarCheck },
+        { href: "/raid/new", label: "Raise a RAID item", icon: ClipboardCheck },
       ],
     })
   }
