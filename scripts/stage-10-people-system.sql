@@ -2,8 +2,8 @@
 -- payroll instruction, dual payslip confirmation routing).
 -- ADDITIVE ONLY: new tables + indexes. No existing table is altered, no
 -- existing row is changed, nothing is backfilled from live data.
--- NOT APPLIED. The Stage 10 exemplar runs on synthetic fixtures only.
--- Apply to production only after Martin approves.
+-- Approved by Martin 17 Dec 2026. History is filled afterwards by
+-- scripts/stage-10-backfill.ts (additive, idempotent, ON CONFLICT DO NOTHING).
 -- Rollback: unused by earlier code, so Vercel Instant Rollback is safe with
 -- these left in place. Never drop them (they hold audit evidence).
 
@@ -16,8 +16,13 @@ create table if not exists person_attribute_history (
   id serial primary key,
   barber_id integer not null references barbers(id),
   attr text not null check (attr in ('employmentType', 'siteId', 'managerId', 'role', 'payBasis', 'weeklyHours')),
+  -- null = value not evidenced (shown as Unknown and listed for HR).
   value jsonb,
   effective_from date not null,
+  -- false = the value is real but the exact start date is not evidenced;
+  -- effective_from is then a bound, explained in `evidence`.
+  date_evidenced boolean not null default true,
+  evidence text,
   reason text not null,
   actor_user_id text not null,
   created_at timestamp not null default now(),
@@ -30,11 +35,15 @@ create table if not exists person_lifecycle_events (
   id serial primary key,
   barber_id integer not null references barbers(id),
   episode integer not null,
-  state text not null check (state in ('candidate', 'offer', 'onboarding', 'active', 'suspended', 'leaving', 'left')),
+  from_state text check (from_state in ('candidate', 'offer', 'onboarding', 'active', 'suspended', 'leaver', 'alumni')),
+  state text not null check (state in ('candidate', 'offer', 'onboarding', 'active', 'suspended', 'leaver', 'alumni')),
   effective_from date not null,
+  date_evidenced boolean not null default true,
+  evidence text,
   reason text not null,
   actor_user_id text not null,
-  created_at timestamp not null default now()
+  created_at timestamp not null default now(),
+  unique (barber_id, episode, state, effective_from)
 );
 create index if not exists person_lifecycle_events_lookup on person_lifecycle_events (barber_id, effective_from desc);
 
