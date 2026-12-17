@@ -10,6 +10,7 @@ const TABS = [
   { href: "/raid", label: "Register" },
   { href: "/raid/review", label: "Review cadence" },
   { href: "/raid/meetings", label: "Weekly meeting" },
+  { href: "/raid/meetings/loop", label: "Weekly loop" },
   { href: "/raid/new", label: "Raise an item" },
 ]
 

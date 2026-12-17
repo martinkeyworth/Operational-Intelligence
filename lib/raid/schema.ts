@@ -26,7 +26,15 @@ export async function raidMode(): Promise<"live" | "synthetic"> {
   return (await raidSchemaReady()) ? "live" : "synthetic"
 }
 
-export const MEETING_TABLES = ["raid_meetings", "raid_meeting_minutes", "raid_meeting_outcomes"] as const
+export const MEETING_TABLES = [
+  "raid_meetings",
+  "raid_meeting_minutes",
+  "raid_meeting_outcomes",
+  "raid_meeting_packs",
+  "raid_minutes_submissions",
+  "raid_proposals",
+  "raid_loop_audit",
+] as const
 
 export const meetingSchemaReady = cache(async (): Promise<boolean> => {
   try {
