@@ -172,7 +172,7 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
           side: side as "individual" | "manager",
           title: f.title,
           detail: f.detail,
-          createdAt: f.dueDate,
+          createdAt: f.raisedOn,
           dueDate: null,
         }),
       )

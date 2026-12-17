@@ -275,6 +275,9 @@ test("compliance: unable cases flagged distinctly and immediately", () => {
   const f = payslipConfirmFindings([slipForFindings(s)], "2026-12-02")
   assert.equal(f.length, 2)
   assert.ok(f.every((x) => x.kind === "payslip-unable-to-confirm"))
+  assert.ok(f.every((x) => x.raisedOn === "2026-12-01"), "unable items carry a clock basis")
+  const later = payslipConfirmFindings([slipForFindings(s, "2026-12-05")], "2026-12-06")
+  assert.ok(later.every((x) => x.raisedOn === "2026-12-05"), "later pay date wins")
 })
 
 test("compliance: confirmed sides are not flagged", () => {

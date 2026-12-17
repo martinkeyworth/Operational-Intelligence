@@ -349,6 +349,8 @@ export type PayslipConfirmFinding = {
   title: string
   detail: string
   dueDate: string | null
+  /** When the side became actionable: the later of pay date and upload date. */
+  raisedOn: string
 }
 
 export type PayslipForFindings = PayslipForTasks & { barberId: number; uploadedOn: string }
@@ -374,6 +376,8 @@ export function payslipConfirmFindings(rows: PayslipForFindings[], today: string
   for (const p of rows) {
     const period = periodLabel(p.taxYear, p.taxWeek)
     const due = confirmDueDate(p.payDate, p.uploadedOn)
+    const uploaded = p.uploadedOn.slice(0, 10)
+    const raisedOn = p.payDate && p.payDate > uploaded ? p.payDate : uploaded
     for (const side of ["manager", "individual"] as const) {
       const s = p.status[side]
       if (s.state === "unable") {
@@ -384,6 +388,7 @@ export function payslipConfirmFindings(rows: PayslipForFindings[], today: string
           title: `${p.personName} ${period}: ${side} confirmation unable — ${s.reason}`,
           detail: `Payslip #${p.id}. ${s.reason}. Nobody has been asked to confirm this side; HR must decide how to evidence it.`,
           dueDate: null,
+          raisedOn,
         })
       } else if (s.state === "pending" && today > due) {
         out.push({
@@ -396,6 +401,7 @@ export function payslipConfirmFindings(rows: PayslipForFindings[], today: string
               : `${p.personName} ${period}: receipt not confirmed`,
           detail: `Payslip #${p.id}, due ${due}. Waiting for ${s.confirmerName} (${basisLabel(s.basis)}).`,
           dueDate: due,
+          raisedOn,
         })
       }
     }
