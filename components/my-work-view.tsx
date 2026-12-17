@@ -1,7 +1,9 @@
 import Link from "next/link"
 import {
   ArrowUpRight,
+  CalendarCheck,
   CheckCircle2,
+  Inbox,
   Clock,
   PartyPopper,
   ClipboardEdit,
@@ -11,7 +13,7 @@ import {
 import { cn } from "@/lib/utils"
 import { fmtDate } from "@/lib/format"
 import { Card } from "@/components/ui/card"
-import type { MyWork, MyWorkItem, MyWorkReason } from "@/lib/my-work"
+import type { MyWork, MyWorkItem, MyWorkReason, MyWorkRouted } from "@/lib/my-work"
 
 const REASON_STYLES: Record<
   MyWorkReason,
@@ -116,6 +118,47 @@ function Section({
   )
 }
 
+function RoutedSection({
+  title,
+  hint,
+  items,
+  Icon,
+}: {
+  title: string
+  hint: string
+  items: MyWorkRouted[]
+  Icon: typeof Clock
+}) {
+  if (items.length === 0) return null
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+        <span className="text-xs text-muted-foreground">{hint}</span>
+      </div>
+      <div className="flex flex-col gap-2">
+        {items.map((i) => (
+          <Link
+            key={i.key}
+            href={i.href ?? "/my-work/oversight"}
+            className="group flex items-center gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/20 hover:bg-accent/40 min-h-11"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-rag-amber/15">
+              <Icon className="h-4 w-4 text-rag-amber" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-foreground">{i.title}</p>
+              <p className="text-xs text-muted-foreground">{i.detail}</p>
+              <p className="text-xs text-muted-foreground">Why you: {i.reason}</p>
+            </div>
+            <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+          </Link>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export function MyWorkView({
   userName,
   work,
@@ -214,6 +257,20 @@ export function MyWorkView({
           </div>
         </section>
       )}
+
+      <RoutedSection
+        title="Holiday to approve"
+        hint="You are their manager"
+        items={work.holidays}
+        Icon={CalendarCheck}
+      />
+
+      <RoutedSection
+        title="Unrouted queue"
+        hint="No owner could be found — assign or fix the record"
+        items={work.unrouted}
+        Icon={Inbox}
+      />
 
       {work.payslipTasks.length > 0 && (
         <section className="flex flex-col gap-2">

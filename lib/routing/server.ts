@@ -1,0 +1,154 @@
+import "server-only"
+import { and, asc, eq } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { barbers, leaveRequests, sites, user as userTable } from "@/lib/db/schema"
+import { CEO_EMAIL, COO_EMAIL } from "@/lib/access-types"
+import { FUNCTION_AREAS, canonicalAreaKey } from "@/lib/function-areas"
+import { getActions, getLatestWeek, type ActionRow } from "@/lib/data"
+import { getSubmissionStatus, submissionHref } from "@/lib/submissions"
+import { getMyPayslipConfirmTasks } from "@/lib/payslip-confirm"
+import {
+  dedupe,
+  matchManagerName,
+  routeAreaItem,
+  routeHoliday,
+  routePayslipTask,
+  routeSubmission,
+  type Person,
+  type RoutedItem,
+  type RoutingDirectory,
+} from "@/lib/routing/routing-shared"
+
+const accountable = (key: string) =>
+  FUNCTION_AREAS.find((a) => a.key === key)?.accountable.email.toLowerCase() ?? null
+
+/** Live people + roles + site managers. Suspended accounts never own anything. */
+export async function loadDirectory(): Promise<{ dir: RoutingDirectory; people: Person[] }> {
+  const [users, siteRows] = await Promise.all([
+    db.select({ id: userTable.id, email: userTable.email, name: userTable.name, suspendedAt: userTable.suspendedAt }).from(userTable),
+    db.select({ id: sites.id, name: sites.name, managerName: sites.managerName }).from(sites),
+  ])
+  const people: Person[] = users
+    .filter((u) => !u.suspendedAt)
+    .map((u) => ({ userId: u.id, email: u.email.toLowerCase(), name: u.name }))
+  const byEmail = (email: string | null) => (email ? people.find((p) => p.email === email.toLowerCase()) ?? null : null)
+  const siteManagers: Record<number, Person[]> = {}
+  const siteNames: Record<number, string> = {}
+  for (const s of siteRows) {
+    siteNames[s.id] = s.name
+    siteManagers[s.id] = matchManagerName(s.managerName, people)
+  }
+  return {
+    people,
+    dir: {
+      ceo: byEmail(CEO_EMAIL),
+      coo: byEmail(COO_EMAIL),
+      hr: byEmail(accountable("HR")),
+      training: byEmail(accountable("Training")),
+      marketing: byEmail(accountable("Marketing")),
+      siteManagers,
+      siteNames,
+    },
+  }
+}
+
+// Reference artifacts loaded as "Action" rows are documentation, not work.
+const REFERENCE_TITLE = /^(process|form|data capture|resource|policy|template)\s*:/i
+
+function actionArea(a: ActionRow): string {
+  const k = canonicalAreaKey(a.functionArea)
+  return k
+}
+
+export type RoutedLoad = {
+  dir: RoutingDirectory
+  people: Person[]
+  items: RoutedItem[]
+  weekLabel: string | null
+}
+
+/**
+ * Every routed item in the business. My actions, the front-screen badge, the
+ * digests and the oversight view all filter THIS list — nothing re-derives
+ * ownership locally. Read-only.
+ */
+export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Promise<RoutedLoad> {
+  const { dir, people } = await loadDirectory()
+  const items: RoutedItem[] = []
+
+  // Weekly inputs
+  let weekLabel: string | null = null
+  const week = await getLatestWeek()
+  if (week) {
+    const status = await getSubmissionStatus(week)
+    weekLabel = status.weekLabel
+    for (const s of status.outstanding)
+      items.push(routeSubmission({ key: s.key, label: s.label, detail: s.detail, href: submissionHref(s, week) }, dir))
+  }
+
+  // Holidays (pending approvals)
+  const activeIds = new Set(people.map((p) => p.userId))
+  const nameOf = new Map(people.map((p) => [p.userId, p.name]))
+  const leave = await db
+    .select({
+      id: leaveRequests.id,
+      startDate: leaveRequests.startDate,
+      endDate: leaveRequests.endDate,
+      days: leaveRequests.days,
+      barberName: barbers.name,
+      barberUserId: barbers.userId,
+      managerUserId: barbers.managerUserId,
+    })
+    .from(leaveRequests)
+    .innerJoin(barbers, eq(barbers.id, leaveRequests.barberId))
+    .where(and(eq(leaveRequests.kind, "holiday"), eq(leaveRequests.status, "Pending")))
+    .orderBy(asc(leaveRequests.startDate))
+  for (const h of leave)
+    items.push(
+      routeHoliday(
+        {
+          id: h.id,
+          barberName: h.barberName,
+          barberUserId: h.barberUserId,
+          managerUserId: h.managerUserId,
+          managerName: h.managerUserId ? nameOf.get(h.managerUserId) ?? null : null,
+          managerActive: h.managerUserId ? activeIds.has(h.managerUserId) : undefined,
+          startDate: String(h.startDate),
+          endDate: String(h.endDate),
+          days: Number(h.days),
+        },
+        dir,
+      ),
+    )
+
+  // Payslip confirmations (already period-correct per confirmer)
+  const payslipUsers = opts.payslipsFor ?? people.map((p) => p.userId)
+  for (const uid of payslipUsers) {
+    for (const t of await getMyPayslipConfirmTasks(uid)) items.push(routePayslipTask({ ...t, confirmerUserId: uid }))
+  }
+
+  // Legacy actions table (RAID v1 rows, if any remain)
+  for (const a of await getActions()) {
+    if (a.status === "Closed" || REFERENCE_TITLE.test(a.title)) continue
+    items.push(
+      ...routeAreaItem(
+        {
+          key: `action:${a.id}`,
+          category: "Action",
+          title: a.title,
+          detail: a.siteName ?? "",
+          href: `/actions/${a.id}`,
+          siteId: null,
+          area: actionArea(a),
+          ownerUserId: a.ownerUserId,
+          ownerName: a.ownerName,
+          escalationLevel: a.escalated ? 1 : 0,
+          overdue: a.overdue,
+        },
+        dir,
+      ),
+    )
+  }
+
+  return { dir, people, items: dedupe(items), weekLabel }
+}
