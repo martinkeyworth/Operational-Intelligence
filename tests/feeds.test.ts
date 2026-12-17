@@ -202,8 +202,8 @@ test("only ops can see queue health and replay", () => {
 test("manual entry only for KPIs with no feed path, and it expires", () => {
   const manualOnly = KPIS.filter(manualAllowed)
   for (const k of manualOnly) {
-    const src = k.source ? feedById(k.source) : undefined
-    assert.ok(!src || src.status === "manual" || src.status === "not-viable", k.key)
+    const src = FEEDS.find((f) => (f.metrics as readonly string[]).includes(k.metric))
+    assert.equal(src?.status, "manual", k.key)
   }
   assert.equal(manualExpired({ reviewBy: "2026-12-16" } as never, "2026-12-17"), true)
   assert.equal(manualExpired({ reviewBy: "2026-12-17" } as never, "2026-12-17"), false)
