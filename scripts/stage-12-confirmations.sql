@@ -37,4 +37,24 @@ alter table subletting_takings add column if not exists updated_at timestamptz;
 alter table subletting_takings add column if not exists confirmed_by_user_id text;
 alter table subletting_takings add column if not exists confirmed_at timestamptz;
 
+-- Rota-driven holiday deduction: the manager's confirmed reason for a rostered
+-- day off, plus the hours snapshot taken when a deduction is applied so later
+-- rota/contract changes can't rewrite history. Append-only via withdrawn_at.
+create table if not exists holiday_day_reasons (
+  id serial primary key,
+  barber_id integer not null references barbers(id),
+  day date not null,
+  reason text not null check (reason in ('worked','holiday','recognised-holiday','sickness','other-authorised','unauthorised')),
+  rostered_hours numeric(6,2) not null,
+  rota_source text,
+  hours_deducted numeric(6,2) not null default 0,
+  rule_version text not null,
+  confirmed_by_user_id text not null,
+  confirmed_by_name text not null,
+  confirmed_at timestamptz not null default now(),
+  withdrawn_at timestamptz
+);
+create unique index if not exists holiday_day_reasons_live_uniq
+  on holiday_day_reasons (barber_id, day) where withdrawn_at is null;
+
 commit;

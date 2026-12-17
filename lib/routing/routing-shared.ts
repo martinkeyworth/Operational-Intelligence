@@ -27,6 +27,7 @@ export type RoutingRule =
   | "hr"
   | "marketing"
   | "holiday"
+  | "absence-reason"
   | "payslip-individual"
   | "payslip-manager"
   | "item-owner"
@@ -170,6 +171,52 @@ export function routeHoliday(h: HolidayInput, dir: RoutingDirectory): RoutedItem
     ownerLabel: h.managerName ?? "Manager",
     rule: "holiday",
     reason: `${h.barberName}'s manager approves (HR Luke + ops Cosmin oversee)`,
+    unrouted: false,
+  }
+}
+
+// --- 2b. Absence reason (rota-driven holiday deduction) -------------------------
+
+export type AbsenceReasonInput = {
+  barberId: number
+  barberName: string
+  barberUserId: string | null
+  managerUserId: string | null
+  managerName: string | null
+  managerActive?: boolean
+  date: string
+  rosteredHours: number
+  /** Ledger outcome: awaiting-confirmation, blocked-insufficient or invalid-reason. */
+  outcome: string
+}
+
+/**
+ * The person's manager confirms why a rostered day was missed before any
+ * holiday deduction. Never the CEO: if the CEO is the recorded manager it goes
+ * to the HR lead (Luke); no manager -> Cosmin's unrouted queue.
+ */
+export function routeAbsenceReason(a: AbsenceReasonInput, dir: RoutingDirectory): RoutedItem {
+  const blocked = a.outcome === "blocked-insufficient"
+  const base: Base = {
+    key: `absence-reason:${a.barberId}:${a.date}`,
+    category: "Holiday",
+    title: blocked ? `Holiday deduction blocked: ${a.barberName}` : `Confirm reason for day off: ${a.barberName}`,
+    detail: `${a.date} · rostered ${Math.round(a.rosteredHours * 100) / 100}h${blocked ? " · not enough accrued holiday" : " · nothing deducted until confirmed"}`,
+    href: `/admin/holiday#holiday-${a.barberId}`,
+    siteId: null, escalated: false, overdue: false,
+  }
+  const ceoId = dir.ceo?.userId
+  if (!a.managerUserId) return unrouted(base, dir, `No manager on record for ${a.barberName}`)
+  if (a.managerActive === false) return unrouted(base, dir, `${a.barberName}'s manager is no longer active`)
+  if (a.managerUserId === a.barberUserId) return unrouted(base, dir, `${a.barberName} is recorded as their own manager`)
+  if (a.managerUserId === ceoId)
+    return to(base, [dir.hr], "absence-reason", `${a.barberName}'s manager is the CEO, so the HR lead (Luke) confirms`, dir, "No HR lead on record")
+  return {
+    ...base,
+    ownerUserIds: [a.managerUserId],
+    ownerLabel: a.managerName ?? "Manager",
+    rule: "absence-reason",
+    reason: `${a.barberName}'s manager confirms the reason (HR Luke + ops Cosmin oversee)`,
     unrouted: false,
   }
 }

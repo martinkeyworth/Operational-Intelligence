@@ -3,6 +3,8 @@ import { Badge } from "@/components/ui/badge"
 import { fmtDays, fmtHours } from "@/lib/holiday-shared"
 import { fmtDay } from "@/lib/pay-shared"
 import type { HolidayRecord } from "@/lib/holiday"
+import type { LedgerRow } from "@/lib/holiday-deduction-shared"
+import { AbsenceReasonForm } from "@/components/absence-reason-form"
 
 function Figure({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
@@ -18,7 +20,29 @@ const hrs = (n: number | null) => (n == null ? "—" : fmtHours(n))
 const eqDays = (n: number | null) => (n == null ? undefined : `≈ ${fmtDays(n)}`)
 
 /** Apprentice statutory holiday entitlement, in HOURS (day-equivalents secondary). */
-export function HolidayEntitlementCard({ record, showName = false }: { record: HolidayRecord; showName?: boolean }) {
+const OUTCOME_LABEL: Partial<Record<LedgerRow["outcome"], string>> = {
+  deduct: "Holiday taken",
+  worked: "Worked",
+  "not-rostered": "Not rostered",
+  "recognised-holiday": "Recognised holiday",
+  "awaiting-confirmation": "Awaiting manager",
+  "sickness-route": "Sickness / SSP",
+  "no-deduction-reason": "Not holiday",
+  "blocked-insufficient": "Blocked: not enough holiday",
+  "deducted-via-booking": "In booking",
+  "not-applicable": "Self-employed",
+}
+
+export function HolidayEntitlementCard({
+  record,
+  showName = false,
+  canConfirm = false,
+}: {
+  record: HolidayRecord
+  showName?: boolean
+  /** HR/manager surface: show the confirm-reason control. Server action re-checks authority. */
+  canConfirm?: boolean
+}) {
   const b = record.balance
   const overdrawn = b.remainingAccruedHours != null && b.remainingAccruedHours < -0.004
   return (
@@ -95,6 +119,43 @@ export function HolidayEntitlementCard({ record, showName = false }: { record: H
                   <Badge variant={bk.status === "Approved" ? "secondary" : "outline"}>{bk.status}</Badge>
                 </span>
                 {bk.note && <span className="w-full text-xs text-muted-foreground">{bk.note}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {record.deductionLedger.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h4 className="text-xs font-semibold text-foreground">Bank and recognised holidays (rota-driven)</h4>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Holiday is only taken when you were rostered and your manager confirms the day off was holiday. 25 December
+            and 1 January are never taken from holiday.
+          </p>
+          {canConfirm && record.ledgerWriteBlock && (
+            <p className="rounded-md bg-secondary px-3 py-2 text-xs text-secondary-foreground">{record.ledgerWriteBlock}</p>
+          )}
+          <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+            {record.deductionLedger.map((r) => (
+              <li key={r.date} className="flex flex-col gap-1.5 px-3 py-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-foreground">
+                    {fmtDay(r.date)} · {r.publicHoliday ?? (r.recognised ? "Recognised holiday" : "")}
+                  </span>
+                  <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+                    rostered {fmtHours(r.rosteredHours)} · deducted {fmtHours(r.hoursDeducted)}
+                    {r.balanceAfter != null && ` · balance ${fmtHours(r.balanceAfter)}`}
+                    <Badge variant={r.needsManager ? "outline" : "secondary"}>{OUTCOME_LABEL[r.outcome] ?? r.outcome}</Badge>
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {r.explanation}
+                  {r.rotaSource && ` Rota: ${r.rotaSource}.`}
+                  {r.confirmedByName && ` Confirmed by ${r.confirmedByName}.`}
+                </p>
+                {canConfirm && !record.ledgerWriteBlock && r.rosteredHours > 0 && !r.coveredByBooking && !r.recognised && (
+                  <AbsenceReasonForm barberId={record.barberId} date={r.date} current={r.reason} recognised={r.recognised} />
+                )}
               </li>
             ))}
           </ul>

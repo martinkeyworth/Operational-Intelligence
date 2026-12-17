@@ -3,6 +3,7 @@ import { cache } from "react"
 import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import type { Attestation, ConfirmRole } from "@/lib/confirmation-rules-shared"
+import type { AbsenceReason } from "@/lib/holiday-deduction-shared"
 
 type Rows = Record<string, unknown>[]
 const rowsOf = (res: unknown): Rows =>
@@ -71,6 +72,62 @@ export async function invalidateAttestation(recordKey: string): Promise<void> {
   if (!(await confirmationSchemaReady())) return
   await db.execute(sql`update confirmation_attestations set invalidated_at = now()
     where record_key = ${recordKey} and invalidated_at is null`)
+}
+
+export const absenceReasonSchemaReady = cache(async (): Promise<boolean> => {
+  try {
+    const r = rowsOf(await db.execute(sql`select to_regclass('public.holiday_day_reasons') is not null as a`))[0]
+    return r?.a === true
+  } catch (e) {
+    console.error("[confirmations] holiday_day_reasons readiness check failed", e)
+    return false
+  }
+})
+
+export type StoredAbsenceReason = {
+  date: string
+  reason: AbsenceReason
+  hoursDeducted: number
+  rosteredHours: number
+  confirmedByName: string
+  confirmedAt: string
+}
+
+/** Live (not withdrawn) confirmed reasons for a person in a leave year. Empty until the migration is applied. */
+export async function absenceReasonsFor(barberId: number, year: number): Promise<StoredAbsenceReason[]> {
+  if (!(await absenceReasonSchemaReady())) return []
+  return rowsOf(
+    await db.execute(sql`select day::text as day, reason, hours_deducted, rostered_hours, confirmed_by_name, confirmed_at
+      from holiday_day_reasons where barber_id = ${barberId} and withdrawn_at is null
+      and day between ${`${year}-01-01`} and ${`${year}-12-31`}`),
+  ).map((r) => ({
+    date: String(r.day),
+    reason: r.reason as AbsenceReason,
+    hoursDeducted: Number(r.hours_deducted),
+    rosteredHours: Number(r.rostered_hours),
+    confirmedByName: String(r.confirmed_by_name),
+    confirmedAt: new Date(r.confirmed_at as string).toISOString(),
+  }))
+}
+
+/** Supersedes any earlier live reason for the day (withdrawn, never deleted). */
+export async function recordAbsenceReason(i: {
+  barberId: number
+  date: string
+  reason: AbsenceReason
+  rosteredHours: number
+  rotaSource: string | null
+  hoursDeducted: number
+  ruleVersion: string
+  userId: string
+  userName: string
+}): Promise<void> {
+  await db.execute(sql`update holiday_day_reasons set withdrawn_at = now()
+    where barber_id = ${i.barberId} and day = ${i.date} and withdrawn_at is null`)
+  await db.execute(sql`insert into holiday_day_reasons
+    (barber_id, day, reason, rostered_hours, rota_source, hours_deducted, rule_version, confirmed_by_user_id, confirmed_by_name)
+    values (${i.barberId}, ${i.date}, ${i.reason}, ${i.rosteredHours}, ${i.rotaSource}, ${i.hoursDeducted},
+      ${i.ruleVersion}, ${i.userId}, ${i.userName})`)
 }
 
 export async function roleConfirmationsFor(siteId: number, weekEnding: string): Promise<{ userId: string; role: ConfirmRole; attested: boolean }[]> {

@@ -86,7 +86,7 @@ export default async function HolidayAdminPage({ searchParams }: { searchParams:
         ) : (
           <div className="flex flex-col gap-4">
             {records.map((r) => (
-              <HolidayEntitlementCard key={r.barberId} record={r} showName />
+              <HolidayEntitlementCard key={r.barberId} record={r} showName canConfirm />
             ))}
           </div>
         )}

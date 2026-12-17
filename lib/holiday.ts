@@ -16,6 +16,14 @@ import {
 } from "@/lib/db/schema"
 import { addDaysIso, dayOfWeek, paidMinutes, shiftMinutes } from "@/lib/rota-shared"
 import { workedMinutes, type HoursDay } from "@/lib/hours-shared"
+import { isClosureDay } from "@/lib/confirmation-rules-shared"
+import { buildDeductionLedger, reviewDatesForYear, type DayInput, type LedgerRow } from "@/lib/holiday-deduction-shared"
+import {
+  CONFIRM_MIGRATION_PENDING,
+  absenceReasonSchemaReady,
+  absenceReasonsFor,
+  confirmationWriteBlock,
+} from "@/lib/confirmation-store"
 import {
   DEFAULT_HOLIDAY_POLICY,
   contractedDaysFrom,
@@ -219,11 +227,13 @@ async function loadInputs(person: PersonRow, year: number, asOf: string) {
     const end = String(b.endDate) > yearEnd ? yearEnd : String(b.endDate)
     const { deductible, hoursByDate, hours: bookingHours, note } = await deductibleDates(person.id, start, end, hoursPerDay)
     const counts = b.status === "Approved" || b.status === "Pending"
+    // 25 Dec / 1 Jan are recognised holidays: never taken from entitlement, even if rostered.
+    const chargeable = deductible.filter((d) => !isClosureDay(d))
     for (const date of datesBetween(start, end))
       bookedDays.push({
         date,
         status: b.status,
-        deducted: counts && deductible.includes(date),
+        deducted: counts && chargeable.includes(date),
         hours: hoursByDate.get(date) ?? 0,
       })
     bookingViews.push({
@@ -231,8 +241,11 @@ async function loadInputs(person: PersonRow, year: number, asOf: string) {
       startDate: String(b.startDate),
       endDate: String(b.endDate),
       status: b.status,
-      deductibleDays: deductible.length,
-      deductibleHours: bookingHours,
+      deductibleDays: chargeable.length,
+      deductibleHours:
+        chargeable.length === deductible.length
+          ? bookingHours
+          : Math.round(chargeable.reduce((s, d) => s + (hoursByDate.get(d) ?? 0), 0) * 10000) / 10000,
       note,
       reason: b.reason,
     })
@@ -248,7 +261,13 @@ async function loadInputs(person: PersonRow, year: number, asOf: string) {
   const carriedInHours =
     closure && (!closure.carryExpiresOn || String(closure.carryExpiresOn) >= asOf) ? Number(closure.carriedHours) : 0
 
+  const workedByDate = new Map<string, boolean>()
+  for (const d of hours.flatMap((h) => (h.days as HoursDay[]) ?? []))
+    workedByDate.set(d.date, (workedByDate.get(d.date) ?? false) || workedMinutes(d) > 0)
+
   return {
+    hoursPerDay,
+    workedByDate,
     input: {
       year,
       asOf,
@@ -285,6 +304,59 @@ export type HolidayRecord = {
   leavingDate: string | null
   balance: HolidayBalance
   bookings: HolidayBookingView[]
+  /** Per-day rota-driven calculation for bank/public and recognised holidays up to asOf. */
+  deductionLedger: LedgerRow[]
+  /** Reason confirmations can't be saved yet (preview lock / migration pending), or null. */
+  ledgerWriteBlock: string | null
+}
+
+/**
+ * Rota-driven review of each bank/public and recognised holiday so far this
+ * leave year. Rostered hours come from the rota in force ON that date; a day
+ * covered by an approved booking is already deducted there.
+ */
+async function deductionLedgerFor(
+  barberId: number,
+  year: number,
+  asOf: string,
+  balance: HolidayBalance,
+  bookedDays: BookingDay[],
+  hoursPerDay: number | null,
+  workedByDate: Map<string, boolean>,
+): Promise<LedgerRow[]> {
+  const dates = reviewDatesForYear(year).filter((d) => d <= asOf)
+  if (!dates.length) return []
+  const [rota, stored] = await Promise.all([rotaMinutesFor(barberId, dates), absenceReasonsFor(barberId, year)])
+  const storedBy = new Map(stored.map((s) => [s.date, s]))
+  const days: DayInput[] = dates.map((date) => {
+    const booking = bookedDays.find((b) => b.date === date && b.status === "Approved")
+    const s = storedBy.get(date)
+    const rosteredHours = rota ? (rota.get(date) ?? 0) / 60 : dayOfWeek(date) === 0 ? 0 : (hoursPerDay ?? 0)
+    return {
+      date,
+      rosteredHours,
+      rotaSource: rota ? "Rota in force on the day" : "No rota: contracted hours/day (HR to check)",
+      worked: workedByDate.has(date) ? workedByDate.get(date)! : null,
+      reason: s?.reason ?? (booking ? "holiday" : null),
+      confirmedByName: s?.confirmedByName ?? (booking ? "Approved holiday booking" : null),
+      confirmedAt: s?.confirmedAt ?? null,
+      snapshotHours: s && s.hoursDeducted > 0 ? s.hoursDeducted : null,
+      coveredByBooking: !!booking?.deducted,
+    }
+  })
+  // Opening balance excludes deductions already stored for these days, so the ledger re-applies them in order.
+  const storedDeducted = stored.reduce((t, s) => t + s.hoursDeducted, 0)
+  return buildDeductionLedger(
+    "employed",
+    {
+      accruedHours: balance.accruedHours,
+      carriedInHours: balance.carriedInHours,
+      takenHours: balance.takenHours - storedDeducted,
+      approvedAheadHours: balance.bookedAheadHours,
+      pendingReservedHours: balance.pendingHours,
+    },
+    days,
+  )
 }
 
 async function personRow(barberId: number): Promise<PersonRow | null> {
@@ -312,15 +384,33 @@ async function personRow(barberId: number): Promise<PersonRow | null> {
 export async function getHolidayRecord(barberId: number, asOf: string): Promise<HolidayRecord | null> {
   const person = await personRow(barberId)
   if (!person) return null
-  const { input, bookings } = await loadInputs(person, Number(asOf.slice(0, 4)), asOf)
+  const year = Number(asOf.slice(0, 4))
+  const { input, bookings, hoursPerDay, workedByDate } = await loadInputs(person, year, asOf)
+  const base = holidayBalance(input)
+  const storedTaken = (await absenceReasonsFor(barberId, year)).reduce((t, s) => t + s.hoursDeducted, 0)
+  // Confirmed bank-holiday deductions (not via a booking) also come off the balance.
+  const balance: HolidayBalance = storedTaken
+    ? {
+        ...base,
+        takenHours: base.takenHours + storedTaken,
+        remainingAccruedHours: base.remainingAccruedHours == null ? null : base.remainingAccruedHours - storedTaken,
+        remainingYearHours: base.remainingYearHours == null ? null : base.remainingYearHours - storedTaken,
+      }
+    : base
+  const [deductionLedger, ledgerWriteBlock] = await Promise.all([
+    deductionLedgerFor(barberId, year, asOf, balance, input.bookedDays, hoursPerDay, workedByDate),
+    confirmationWriteBlock().then(async (b) => b ?? ((await absenceReasonSchemaReady()) ? null : CONFIRM_MIGRATION_PENDING)),
+  ])
   return {
     barberId,
     name: person.name,
     siteName: person.siteName,
     employedFrom: input.employedFrom,
     leavingDate: person.leavingDate,
-    balance: holidayBalance(input),
+    balance,
     bookings,
+    deductionLedger,
+    ledgerWriteBlock,
   }
 }
 
