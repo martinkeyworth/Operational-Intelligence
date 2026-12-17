@@ -62,6 +62,8 @@ export type RoutedItem = {
   unrouted: boolean
   escalated: boolean
   overdue: boolean
+  /** Capacity the owner acts in, when one person holds two roles (e.g. "As barber" / "As site manager"). */
+  roleLabel?: string
 }
 
 /** The only rules allowed to put an item in the CEO's personal list. */
@@ -205,6 +207,54 @@ export function routePayslipTask(t: PayslipTaskInput): RoutedItem {
     escalated: false,
     overdue: false,
   }
+}
+
+// --- 3b. Dual role (barber + site manager) -------------------------------------
+
+export type DualRoleInput = {
+  userId: string
+  personName: string
+  siteId: number
+  siteName: string
+  weekEnding: string
+  isBarberAtSite: boolean
+  isSiteManagerOf: boolean
+  barberConfirmed: boolean
+  managerConfirmed: boolean
+}
+
+/**
+ * One action per capacity, with distinct keys so dedupe never collapses the
+ * barber-side and manager-side confirmations into one. Both are required.
+ */
+export function routeRoleConfirmations(i: DualRoleInput): RoutedItem[] {
+  const out: RoutedItem[] = []
+  const common = { siteId: i.siteId, ownerUserIds: [i.userId], ownerLabel: i.personName, unrouted: false, escalated: false, overdue: false }
+  if (i.isBarberAtSite && i.isSiteManagerOf && !i.barberConfirmed)
+    out.push({
+      ...common,
+      key: `role-confirm:${i.siteId}:${i.weekEnding}:${i.userId}:barber`,
+      category: "Takings",
+      title: `Confirm your own payment: ${i.siteName}`,
+      detail: `W/E ${i.weekEnding} · barber capacity (separate from your manager confirmation)`,
+      href: "/today",
+      rule: "takings",
+      reason: "You're a barber here: confirm your own payment in your individual capacity",
+      roleLabel: "As barber",
+    })
+  if (i.isBarberAtSite && i.isSiteManagerOf && !i.managerConfirmed)
+    out.push({
+      ...common,
+      key: `role-confirm:${i.siteId}:${i.weekEnding}:${i.userId}:site-manager`,
+      category: "Site confirmation",
+      title: `Confirm site week: ${i.siteName}`,
+      detail: `W/E ${i.weekEnding} · site manager capacity · attestation required`,
+      href: `/my-site/${i.siteId}`,
+      rule: "site-confirmation",
+      reason: "You're also the site manager: confirm the week in your manager capacity",
+      roleLabel: "As site manager",
+    })
+  return out
 }
 
 // --- 4. RAID / legacy actions / feed + automation exceptions -------------------
