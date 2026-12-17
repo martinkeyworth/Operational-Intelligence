@@ -1,5 +1,5 @@
 import "server-only"
-import { and, eq, inArray, isNull } from "drizzle-orm"
+import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import {
   apprenticePayslips,
@@ -33,6 +33,7 @@ type Loaded = {
   ctx: ConfirmContext
   people: Map<number, PersonFacts>
   emailByUserId: Map<string, string>
+  routeManagerBySlip: Map<number, string>
 }
 
 /** Everyone who could be a confirmer, plus every staff record's facts. */
@@ -100,7 +101,27 @@ async function loadContext(): Promise<Loaded> {
       noManagerRequired: noManager.has(s.id),
     })
 
-  return { ctx: { users: candidates, siteManagersBySite, hrFallbackUserIds }, people, emailByUserId }
+  return { ctx: { users: candidates, siteManagersBySite, hrFallbackUserIds }, people, emailByUserId, routeManagerBySlip: await stage10RouteManagers() }
+}
+
+/**
+ * Stage 10 stores the manager in force at each payslip's period end. When a
+ * route exists it wins over today's barbers.manager_user_id, so changing
+ * someone's current manager never reroutes their historical payslips.
+ */
+async function stage10RouteManagers(): Promise<Map<number, string>> {
+  const out = new Map<number, string>()
+  try {
+    const res = await db.execute(sql`
+      select payslip_id, manager_user_id from payslip_confirmation_routes
+      where to_regclass('public.payslip_confirmation_routes') is not null and manager_user_id is not null
+    `)
+    const rows = (res as unknown as { rows: { payslip_id: number; manager_user_id: string }[] }).rows ?? []
+    for (const r of rows) out.set(Number(r.payslip_id), r.manager_user_id)
+  } catch {
+    // Table not created yet (pre-migration): fall back to the current manager.
+  }
+  return out
 }
 
 type SlipRef = { id: number; barberId: number }
@@ -130,8 +151,10 @@ async function liveConfirmations(payslipIds: number[]): Promise<Map<number, Live
 function statusesFrom(loaded: Loaded, slips: SlipRef[], live: Map<number, LiveConfirmation[]>) {
   const out = new Map<number, PayslipConfirmStatus>()
   for (const s of slips) {
-    const person = loaded.people.get(s.barberId)
-    if (!person) continue
+    const current = loaded.people.get(s.barberId)
+    if (!current) continue
+    const routed = loaded.routeManagerBySlip.get(s.id)
+    const person = routed ? { ...current, managerUserId: routed } : current
     out.set(
       s.id,
       confirmStatus(
