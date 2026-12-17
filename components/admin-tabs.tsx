@@ -34,6 +34,7 @@ export function AdminTabs({ isOwner, canManagePay }: { isOwner: boolean; canMana
       ? [
           { href: "/admin/pay-rates", label: "Hourly Pay", icon: PoundSterling },
           { href: "/admin/wages", label: "Wages", icon: Wallet },
+          { href: "/admin/taxassist", label: "TaxAssist payroll", icon: Mail },
           { href: "/admin/holiday", label: "Holiday", icon: Plane },
           { href: "/admin/payslips", label: "Payslips", icon: FileText },
           { href: "/admin/compliance", label: "Compliance", icon: ShieldCheck },
