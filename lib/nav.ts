@@ -328,6 +328,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
       href: "/feeds",
       description: "Live KPIs from source systems and app records, with freshness and the records behind each number.",
       items: [
+        ...(user.canViewDashboard ? [{ href: "/leadership/weekly", label: "Weekly leadership view", icon: LayoutGrid }] : []),
         { href: "/feeds", label: "Feed KPIs", icon: LayoutGrid },
         { href: "/feeds/sources", label: "Feed sources", icon: Inbox },
         ...(canSeeFeedHealth(feedViewer) ? [{ href: "/feeds/queue", label: "Queue health", icon: ShieldAlert }] : []),

@@ -2,7 +2,8 @@ import "server-only"
 import { sql } from "drizzle-orm"
 import { connection, FEEDS, feedForMetric, type FeedArea, type FeedDef } from "./registry-shared"
 import { feedException, feedHealth, type FeedException, type FeedFacts, type FeedHealth } from "./freshness-shared"
-import { deriveKpi, kpiByKey, kpisForArea, type DerivedKpi, type InternalValue, type ManualValue, type MetricRecord } from "./kpi-shared"
+import { deriveKpiByBrand, kpiByKey, kpisForArea, type BrandedKpi, type DerivedKpi, type InternalValue, type ManualValue, type MetricRecord } from "./kpi-shared"
+import { dimensionBucket, indexMappings, indexSites, type BrandMapping, type SiteBrandIndex, type SiteInfo } from "@/lib/brands/brand-shared"
 import { hasEnv, rows, stage11SchemaReady } from "./schema"
 import { londonToday } from "@/lib/pay-rates"
 import { loadLivePeople } from "@/lib/people/live"
@@ -32,6 +33,11 @@ export type FeedsOverview = {
   queue: { counts: Record<string, number>; problems: QueueRow[] }
   kpis: DerivedKpi[]
   manual: ManualValue[]
+  /** Same KPIs split by brand bucket (Stage 14). */
+  branded: BrandedKpi[]
+  /** Accepted feed records whose dimension resolves to no brand; they wait in the unmapped queue. */
+  unmappedRecords: number
+  mappingConflicts: string[]
 }
 
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v))
@@ -164,21 +170,28 @@ export async function loadFeedsOverview(nowMs = Date.now()): Promise<FeedsOvervi
 
   const keys = new Set<string>()
   for (const area of ["customer", "training", "people", "ops", "strategy"] as FeedArea[]) for (const d of kpisForArea(area)) keys.add(d.key)
+  const brand = await loadBrandContext()
+  const bucketOf = (r: MetricRecord) => dimensionBucket(r.source, r.dimension, brand.sites, brand.mappings)
+  const branded: BrandedKpi[] = []
   const kpis = [...keys].map((key) => {
     const def = kpiByKey(key)!
     const src = feedForMetric(def.metric)
     const st = src ? stateById.get(src.id) : undefined
-    return deriveKpi(def, {
+    const ctx = {
       nowMs, periodDays: PERIOD_DAYS, todayISO,
-      health: st?.health ?? "internal",
+      health: st?.health ?? ("internal" as const),
       sourceLabel: src?.label ?? "Internal",
       staleAfterMinutes: src?.staleAfterMinutes ?? 24 * 60,
       records: recs.filter((r) => r.metric === def.metric),
       weightRecords: def.weightMetric ? recs.filter((r) => r.metric === def.weightMetric) : undefined,
       manual: manual.filter((m) => m.kpiKey === key),
       internal: internal.get(key),
-    })
+    }
+    const b = deriveKpiByBrand(def, ctx, bucketOf)
+    branded.push(b)
+    return b.total
   })
+  const unmappedRecords = recs.filter((r) => bucketOf(r) === "unmapped").length
 
   return {
     ready, nowMs, todayISO, feeds,
@@ -193,7 +206,29 @@ export async function loadFeedsOverview(nowMs = Date.now()): Promise<FeedsOvervi
     },
     kpis,
     manual,
+    branded,
+    unmappedRecords,
+    mappingConflicts: brand.conflicts,
   }
+}
+
+export type BrandContext = { sites: SiteBrandIndex; siteList: SiteInfo[]; mappings: Map<string, BrandMapping["bucket"]>; conflicts: string[]; mappingsReady: boolean }
+
+/** Sites plus any Stage 14 brand_mappings overrides (the table may not exist yet; then only built-in rules apply). */
+export async function loadBrandContext(): Promise<BrandContext> {
+  const siteRows = await safe("sites", () => rows(sql`select id, name, brand, site_type from sites order by id`), [])
+  const siteList: SiteInfo[] = siteRows.map((s) => ({ id: Number(s.id), name: String(s.name), brand: s.brand == null ? null : String(s.brand), siteType: s.site_type == null ? null : String(s.site_type) }))
+  const ready = await safe("brand_mappings check", async () => (await rows(sql`select to_regclass('public.brand_mappings') is not null as ok`))[0]?.ok === true, false)
+  const mappingRows = ready
+    ? await safe("brand_mappings", () => rows(sql`select id, subject_type, subject_key, bucket, retired_at from brand_mappings`), [])
+    : []
+  const { map, conflicts } = indexMappings(
+    mappingRows.map((m) => ({
+      id: Number(m.id), subjectType: m.subject_type as BrandMapping["subjectType"], subjectKey: String(m.subject_key),
+      bucket: m.bucket as BrandMapping["bucket"], retiredAt: m.retired_at == null ? null : iso(m.retired_at),
+    })),
+  )
+  return { sites: indexSites(siteList, map), siteList, mappings: map, conflicts, mappingsReady: ready }
 }
 
 /** Records behind one KPI, for drill-down. Only metric/dimension/value/as-of; no payloads. */

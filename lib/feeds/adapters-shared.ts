@@ -323,4 +323,159 @@ export function parseTikTokUser(body: Record<string, unknown>, nowMs: number): I
   return items
 }
 
-export const ADAPTERS: Adapter[] = [wix, googleBusiness, instagram, facebook, threads, linkedin]
+// ---- YouTube --------------------------------------------------------------
+
+export const YOUTUBE_BRANDS = ["ltz", "faf", "training", "hr", "group"] as const
+export type YoutubeBrand = (typeof YOUTUBE_BRANDS)[number]
+export const youtubeChannelEnv = (b: YoutubeBrand) => `YOUTUBE_CHANNEL_ID_${b.toUpperCase()}`
+export const YOUTUBE_OAUTH_ENV = ["YOUTUBE_OAUTH_CLIENT_ID", "YOUTUBE_OAUTH_CLIENT_SECRET", "YOUTUBE_OAUTH_REFRESH_TOKEN"] as const
+
+const YT = "https://www.googleapis.com/youtube/v3"
+const CHANNEL_RE = /^UC[\w-]{22}$/
+
+/** Brand channels from env. A channel ID that isn't a valid UC... ID is ignored, never guessed. */
+export function youtubeChannels(env: Env): { brand: YoutubeBrand; channelId: string }[] {
+  const out: { brand: YoutubeBrand; channelId: string }[] = []
+  for (const brand of YOUTUBE_BRANDS) {
+    const v = (env(youtubeChannelEnv(brand)) ?? "").trim()
+    if (CHANNEL_RE.test(v)) out.push({ brand, channelId: v })
+  }
+  return out
+}
+
+export type YoutubeChannelStats = { channelId: string; subscribers: number | null; views: number | null; videos: number | null; uploads: string | null }
+
+/** channels.list → per-channel statistics. Hidden subscriber counts are reported as missing, never zero. */
+export function parseYoutubeChannels(body: Record<string, unknown>): YoutubeChannelStats[] {
+  const items = Array.isArray(body.items) ? (body.items as Record<string, unknown>[]) : []
+  return items.map((it) => {
+    const s = (it.statistics ?? {}) as Record<string, unknown>
+    const cd = ((it.contentDetails as Record<string, unknown> | undefined)?.relatedPlaylists ?? {}) as Record<string, unknown>
+    return {
+      channelId: String(it.id ?? ""),
+      subscribers: s.hiddenSubscriberCount === true ? null : num(s.subscriberCount),
+      views: num(s.viewCount),
+      videos: num(s.videoCount),
+      uploads: typeof cd.uploads === "string" ? cd.uploads : null,
+    }
+  })
+}
+
+export type YoutubeUpload = { videoId: string; publishedAt: string }
+
+/** playlistItems.list (uploads playlist) → recent uploads. */
+export function parseYoutubeUploads(body: Record<string, unknown>): YoutubeUpload[] {
+  const items = Array.isArray(body.items) ? (body.items as Record<string, unknown>[]) : []
+  return items
+    .map((it) => (it.contentDetails ?? {}) as Record<string, unknown>)
+    .filter((c) => typeof c.videoId === "string" && Number.isFinite(Date.parse(String(c.videoPublishedAt ?? ""))))
+    .map((c) => ({ videoId: String(c.videoId), publishedAt: new Date(String(c.videoPublishedAt)).toISOString() }))
+}
+
+/** videos.list (statistics) → views and engagement (likes + comments) per video. */
+export function parseYoutubeVideos(body: Record<string, unknown>): Map<string, { views: number; engagement: number }> {
+  const items = Array.isArray(body.items) ? (body.items as Record<string, unknown>[]) : []
+  const out = new Map<string, { views: number; engagement: number }>()
+  for (const it of items) {
+    const s = (it.statistics ?? {}) as Record<string, unknown>
+    out.set(String(it.id ?? ""), { views: num(s.viewCount) ?? 0, engagement: (num(s.likeCount) ?? 0) + (num(s.commentCount) ?? 0) })
+  }
+  return out
+}
+
+/** Analytics reports.query → total estimatedMinutesWatched, or null when absent. */
+export function parseYoutubeWatchMinutes(body: Record<string, unknown>): number | null {
+  const headers = Array.isArray(body.columnHeaders) ? (body.columnHeaders as Record<string, unknown>[]) : []
+  const col = headers.findIndex((h) => h.name === "estimatedMinutesWatched")
+  const rows = Array.isArray(body.rows) ? (body.rows as unknown[][]) : []
+  if (col < 0 || rows.length === 0) return null
+  return rows.reduce((s, r) => s + (num(r[col]) ?? 0), 0)
+}
+
+/** Snapshot items for one brand channel. Per-video publishes are events keyed by video ID (idempotent). */
+export function youtubeItems(
+  brand: YoutubeBrand,
+  stats: YoutubeChannelStats,
+  uploads: readonly YoutubeUpload[],
+  videos: Map<string, { views: number; engagement: number }>,
+  watchMinutes: number | null,
+  nowMs: number,
+): IntakeItem[] {
+  const dim = `channel:${brand}`
+  const items: IntakeItem[] = []
+  if (stats.subscribers !== null) items.push(snap("youtube.subscribers", stats.subscribers, nowMs, dim))
+  if (stats.views !== null) items.push(snap("youtube.views", stats.views, nowMs, dim))
+  if (stats.videos !== null) items.push(snap("youtube.videos", stats.videos, nowMs, dim))
+  const recent = uploads.filter((u) => Date.parse(u.publishedAt) > nowMs - 7 * DAY && Date.parse(u.publishedAt) <= nowMs)
+  items.push(snap("youtube.videos_published_7d", recent.length, nowMs, dim))
+  const recentStats = recent.map((u) => videos.get(u.videoId)).filter((v): v is { views: number; engagement: number } => !!v)
+  items.push(snap("youtube.recent_video_views", recentStats.reduce((s, v) => s + v.views, 0), nowMs, dim))
+  items.push(snap("youtube.recent_video_engagement", recentStats.reduce((s, v) => s + v.engagement, 0), nowMs, dim))
+  const latest = uploads.reduce((m, u) => Math.max(m, Date.parse(u.publishedAt)), 0)
+  if (latest > 0) items.push(snap("youtube.days_since_upload", Math.max(0, Math.floor((nowMs - latest) / DAY)), nowMs, dim))
+  if (watchMinutes !== null) items.push(snap("youtube.watch_minutes_7d", watchMinutes, nowMs, dim))
+  for (const u of recent) {
+    items.push({ kind: "event", metric: "youtube.video_published", externalId: `yt:${u.videoId}`, version: null, dimension: dim, value: 1, asOf: u.publishedAt })
+  }
+  return items
+}
+
+export const youtube: Adapter = {
+  id: "youtube",
+  required: ["YOUTUBE_API_KEY"],
+  run: async (env, fetcher, nowMs) => {
+    const channels = youtubeChannels(env)
+    const missing = [...(env("YOUTUBE_API_KEY") ? [] : ["YOUTUBE_API_KEY"]), ...(channels.length ? [] : ["YOUTUBE_CHANNEL_ID_<BRAND> (at least one)"])]
+    if (missing.length) return { status: "not-connected", missing }
+    try {
+      const key = encodeURIComponent(env("YOUTUBE_API_KEY")!)
+      const ids = channels.map((c) => c.channelId).join(",")
+      const statsBody = await getJson(fetcher, "youtube channels", `${YT}/channels?part=statistics,contentDetails&id=${ids}&key=${key}`)
+      const stats = new Map(parseYoutubeChannels(statsBody).map((s) => [s.channelId, s]))
+      let access: string | null = null
+      if (YOUTUBE_OAUTH_ENV.every((n) => env(n))) {
+        const token = await getJson(fetcher, "youtube oauth token", "https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            client_id: env("YOUTUBE_OAUTH_CLIENT_ID")!,
+            client_secret: env("YOUTUBE_OAUTH_CLIENT_SECRET")!,
+            refresh_token: env("YOUTUBE_OAUTH_REFRESH_TOKEN")!,
+            grant_type: "refresh_token",
+          }).toString(),
+        })
+        access = typeof token.access_token === "string" ? token.access_token : null
+      }
+      const items: IntakeItem[] = []
+      for (const ch of channels) {
+        const s = stats.get(ch.channelId)
+        if (!s) continue
+        const uploads = s.uploads
+          ? parseYoutubeUploads(await getJson(fetcher, `youtube uploads (${ch.brand})`, `${YT}/playlistItems?part=contentDetails&maxResults=25&playlistId=${encodeURIComponent(s.uploads)}&key=${key}`))
+          : []
+        const recentIds = uploads.filter((u) => Date.parse(u.publishedAt) > nowMs - 7 * DAY).map((u) => u.videoId)
+        const videos = recentIds.length
+          ? parseYoutubeVideos(await getJson(fetcher, `youtube videos (${ch.brand})`, `${YT}/videos?part=statistics&id=${recentIds.join(",")}&key=${key}`))
+          : new Map()
+        let watch: number | null = null
+        if (access) {
+          const end = new Date(nowMs).toISOString().slice(0, 10)
+          const start = new Date(nowMs - 7 * DAY).toISOString().slice(0, 10)
+          const body = await getJson(
+            fetcher,
+            `youtube analytics (${ch.brand})`,
+            `https://youtubeanalytics.googleapis.com/v2/reports?ids=channel%3D%3D${ch.channelId}&startDate=${start}&endDate=${end}&metrics=estimatedMinutesWatched`,
+            { headers: { authorization: `Bearer ${access}` } },
+          )
+          watch = parseYoutubeWatchMinutes(body)
+        }
+        items.push(...youtubeItems(ch.brand, s, uploads, videos, watch, nowMs))
+      }
+      return { status: "ok", items }
+    } catch (e) {
+      return { status: "error", error: e instanceof AdapterError ? e.message : "youtube: unexpected failure" }
+    }
+  },
+}
+
+export const ADAPTERS: Adapter[] = [wix, googleBusiness, instagram, facebook, threads, linkedin, youtube]
