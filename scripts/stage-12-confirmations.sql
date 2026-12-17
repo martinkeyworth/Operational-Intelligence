@@ -1,0 +1,40 @@
+-- Stage 12 amend: confirmation attestations, dual-role confirmations, subletting audit fields.
+-- NOT APPLIED. Additive only; safe to run once. Apply before merging the code that uses it.
+begin;
+
+create table if not exists confirmation_attestations (
+  id serial primary key,
+  scope text not null check (scope in ('site-confirmation','takings-manager','payslip-manager','holiday-approval')),
+  record_key text not null,
+  period text not null,
+  version text not null,
+  text text not null,
+  attested_by_user_id text not null,
+  attested_by_name text not null,
+  attested_at timestamptz not null default now(),
+  values_json jsonb not null default '{}'::jsonb,
+  values_fingerprint text not null,
+  invalidated_at timestamptz
+);
+create index if not exists confirmation_attestations_record_idx on confirmation_attestations (record_key, attested_at desc);
+create unique index if not exists confirmation_attestations_live_uniq
+  on confirmation_attestations (record_key) where invalidated_at is null;
+
+create table if not exists role_confirmations (
+  id serial primary key,
+  site_id integer not null,
+  week_ending date not null,
+  user_id text not null,
+  role text not null check (role in ('barber','site-manager')),
+  attested boolean not null default false,
+  confirmed_at timestamptz not null default now(),
+  withdrawn_at timestamptz
+);
+create unique index if not exists role_confirmations_live_uniq
+  on role_confirmations (site_id, week_ending, user_id, role) where withdrawn_at is null;
+
+alter table subletting_takings add column if not exists updated_at timestamptz;
+alter table subletting_takings add column if not exists confirmed_by_user_id text;
+alter table subletting_takings add column if not exists confirmed_at timestamptz;
+
+commit;

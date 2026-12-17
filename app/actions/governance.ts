@@ -25,6 +25,13 @@ import {
 import { SUBLET_WEEKLY_TARGET } from "@/lib/subletting-config"
 import { fmtWeekLong, fmtGBP } from "@/lib/format"
 import { defaultOwnerEmailForAction } from "@/lib/area-owners"
+import {
+  checkAttestation,
+  checkSiteConfirmSubletting,
+  parseSublettingInput,
+  sublettingEntryFor,
+} from "@/lib/confirmation-rules-shared"
+import { confirmationWriteBlock } from "@/lib/confirmation-store"
 
 /**
  * Resolve the default owner for an action into a { id, name } record, using the
@@ -508,6 +515,17 @@ export async function confirmSiteWeek(formData: FormData) {
   // manager may only confirm the site they run.
   const user = await requireSiteAccess(siteId)
   const weekEnding = String(formData.get("weekEnding"))
+  const attestation = checkAttestation(formData.get("attested"), formData.get("attestationVersion"))
+  if (!attestation.ok) throw new Error(attestation.error)
+  const writeBlock = await confirmationWriteBlock()
+  if (writeBlock) throw new Error(writeBlock)
+  const [siteRow] = await db.select({ name: sites.name }).from(sites).where(eq(sites.id, siteId))
+  const [subRow] = await db
+    .select({ amount: sublettingTakings.amount })
+    .from(sublettingTakings)
+    .where(and(eq(sublettingTakings.siteId, siteId), eq(sublettingTakings.weekEnding, weekEnding)))
+  const subCheck = checkSiteConfirmSubletting(siteRow?.name, sublettingEntryFor(subRow ?? null))
+  if (!subCheck.ok) throw new Error(subCheck.error)
   const siteNameConfirmed = String(formData.get("siteNameConfirmed") ?? "").trim()
   const locationConfirmed = String(formData.get("locationConfirmed") ?? "").trim()
   const brandConfirmed = String(formData.get("brandConfirmed") ?? "").trim()
@@ -685,7 +703,9 @@ export async function saveSubletting(formData: FormData) {
   // Scoped to this one site (F.AF manager can record their own subletting).
   const user = await requireSiteAccess(siteId)
   const weekEnding = String(formData.get("weekEnding"))
-  const amount = Number(formData.get("amount") ?? 0) || 0
+  const parsedAmount = parseSublettingInput(formData.get("amount"))
+  if (!parsedAmount.ok) throw new Error(parsedAmount.error)
+  const amount = parsedAmount.amount
   const targetRaw = formData.get("target")
   const target =
     targetRaw && String(targetRaw).trim()

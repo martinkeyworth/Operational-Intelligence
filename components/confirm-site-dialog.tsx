@@ -18,6 +18,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { confirmSiteWeek } from "@/app/actions/governance"
+import { ATTESTATION_TEXT, ATTESTATION_VERSION } from "@/lib/confirmation-rules-shared"
 import { fmtWeekLong, fmtGBP } from "@/lib/format"
 import { normalizeBrand } from "@/lib/brands"
 import type {
@@ -446,6 +447,11 @@ export function ConfirmSiteDialog({
               </p>
             )}
           </div>
+          <input type="hidden" name="attestationVersion" value={ATTESTATION_VERSION} />
+          <label className="mt-4 flex items-start gap-2 rounded-md border p-3 text-sm leading-relaxed">
+            <input type="checkbox" name="attested" required className="mt-1 h-4 w-4 shrink-0" />
+            <span>{ATTESTATION_TEXT}</span>
+          </label>
           <DialogFooter className="sticky bottom-0 -mx-4 -mb-4 border-t bg-popover px-4 py-3">
             <DialogClose render={<Button type="button" variant="outline" />}>
               Cancel
