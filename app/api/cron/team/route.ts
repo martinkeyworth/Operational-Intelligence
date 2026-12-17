@@ -96,6 +96,19 @@ export async function GET(req: Request) {
     })
   }
 
+  // --- Stage 15: Saturday 00:00 UTC, build the FOLLOWING Sun-Sat pay week's
+  // TaxAssist requirement as a Draft pending HR. Never sends. Dry run outside
+  // production / before migration. Idempotent per week (scheduled = 1 version).
+  if (step === "taxassist-generate") {
+    const { isScheduledSlot } = await import("@/lib/taxassist/run-shared")
+    const now = new Date()
+    if (!isScheduledSlot(now) && searchParams.get("force") !== "1")
+      return NextResponse.json({ ok: true, step, skipped: "Not the Saturday 00:00 UTC slot.", sent: 0 })
+    const { scheduledGeneration } = await import("@/lib/taxassist/server")
+    const dryRun = searchParams.get("dry") === "1"
+    return NextResponse.json({ ok: true, step, result: await scheduledGeneration(now, { dryRun }) })
+  }
+
   // --- Stage 11 data feeds: adapter polls, queue retries, exception sync.
   // Blocked in preview and until the Stage 11 migration exists. Sends no email.
   if (step === "feeds-poll") {
