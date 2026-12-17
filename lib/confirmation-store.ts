@@ -68,9 +68,38 @@ export async function recordAttestation(a: Attestation): Promise<void> {
       ${a.attestedByName}, ${a.attestedAt}, ${JSON.stringify(a.values)}::jsonb, ${a.valuesFingerprint})`)
 }
 
-export async function invalidateAttestation(recordKey: string): Promise<void> {
+function rowToAttestation(r: Record<string, unknown>): Attestation {
+  return {
+    scope: r.scope as Attestation["scope"],
+    recordKey: String(r.record_key),
+    period: String(r.period),
+    version: String(r.version),
+    text: String(r.text),
+    attestedByUserId: String(r.attested_by_user_id),
+    attestedByName: String(r.attested_by_name),
+    attestedAt: new Date(r.attested_at as string).toISOString(),
+    values: (r.values_json ?? {}) as Attestation["values"],
+    valuesFingerprint: String(r.values_fingerprint),
+    invalidatedAt: r.invalidated_at ? new Date(r.invalidated_at as string).toISOString() : null,
+  }
+}
+
+/** Latest attestation per record key for keys starting with `prefix` (e.g. "takings:"). */
+export async function latestAttestationsByPrefix(prefix: string): Promise<Map<string, Attestation>> {
+  const out = new Map<string, Attestation>()
+  if (!(await confirmationSchemaReady())) return out
+  const rows = rowsOf(
+    await db.execute(sql`select distinct on (record_key) * from confirmation_attestations
+      where record_key like ${prefix + "%"} order by record_key, attested_at desc, id desc`),
+  )
+  for (const r of rows) out.set(String(r.record_key), rowToAttestation(r))
+  return out
+}
+
+export async function invalidateAttestation(recordKey: string, changed: string[] = []): Promise<void> {
   if (!(await confirmationSchemaReady())) return
-  await db.execute(sql`update confirmation_attestations set invalidated_at = now()
+  await db.execute(sql`update confirmation_attestations set invalidated_at = now(),
+      invalidated_fields = ${JSON.stringify(changed)}::jsonb
     where record_key = ${recordKey} and invalidated_at is null`)
 }
 

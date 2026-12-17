@@ -32,7 +32,9 @@ import {
   parseSublettingInput,
   sublettingEntryFor,
 } from "@/lib/confirmation-rules-shared"
-import { confirmationWriteBlock, recordAttestation } from "@/lib/confirmation-store"
+import { confirmationWriteBlock } from "@/lib/confirmation-store"
+import { currentSiteWeekValues, reattestSiteWeek, recordAttestationAudited } from "@/lib/reattestation"
+import { siteWeekKey } from "@/lib/reattestation-shared"
 
 /**
  * Resolve the default owner for an action into a { id, name } record, using the
@@ -595,16 +597,21 @@ export async function confirmSiteWeek(formData: FormData) {
     await db.insert(siteConfirmations).values({ siteId, weekEnding, ...values })
   }
 
-  await recordAttestation(
+  // Covered values = what the manager attested (headcount, subletting, site takings
+  // total). Any later change to them invalidates this and reopens the confirmation.
+  void subRow
+  await recordAttestationAudited(
     buildAttestation({
       scope: "site-confirmation",
-      recordKey: `site:${siteId}:${weekEnding}`,
+      recordKey: siteWeekKey(siteId, weekEnding),
       period: weekEnding,
       attestedByUserId: user.id,
       attestedByName: user.name || user.email,
       attestedAt: new Date().toISOString(),
-      values: { siteId, weekEnding, headcountConfirmed, subletting: subRow?.amount ?? null },
+      values: await currentSiteWeekValues(siteId, weekEnding),
     }),
+    { id: user.id, name: user.name || user.email },
+    null,
   )
 
   // Persist the confirmed manager/headcount/name back onto the site record so
@@ -756,6 +763,7 @@ export async function saveSubletting(formData: FormData) {
       .insert(sublettingTakings)
       .values({ siteId, weekEnding, ...values })
   }
+  await reattestSiteWeek(siteId, weekEnding, { id: user.id, name: user.name || user.email })
 
   // Below target → ensure an open quarterly review action exists for this site.
   const [site] = await db.select().from(sites).where(eq(sites.id, siteId))

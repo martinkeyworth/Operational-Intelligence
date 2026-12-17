@@ -6,6 +6,7 @@ import { db } from "@/lib/db"
 import { weeklyTakings, barbers } from "@/lib/db/schema"
 import { requireDataEntry } from "@/lib/access"
 import { getBarberForUser } from "@/lib/team"
+import { reattestTakings } from "@/lib/reattestation"
 
 export async function saveWeeklyTakings(formData: FormData) {
   const user = await requireDataEntry()
@@ -82,6 +83,8 @@ export async function saveWeeklyTakings(formData: FormData) {
   } else {
     await db.insert(weeklyTakings).values({ barberId, weekEnding, ...values })
   }
+  // A manager's takings / site-week attestation no longer covers edited figures.
+  await reattestTakings(barberId, siteId, weekEnding, { id: user.id, name: user.name || user.email })
 
   // Takings feed almost every surface — the dashboard, each site detail page
   // (/sites/[id]), splits, a barber's My Work + Team Area, and the submission

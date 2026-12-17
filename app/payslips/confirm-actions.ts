@@ -10,7 +10,9 @@ import { audit } from "@/lib/hr-audit"
 import { sendEmail } from "@/lib/email"
 import { confirmWriteBlock } from "@/lib/payslip-schema"
 import { buildAttestation, checkAttestation } from "@/lib/confirmation-rules-shared"
-import { confirmationWriteBlock, recordAttestation } from "@/lib/confirmation-store"
+import { confirmationWriteBlock } from "@/lib/confirmation-store"
+import { recordAttestationAudited } from "@/lib/reattestation"
+import { payslipValues } from "@/lib/reattestation-shared"
 import { getConfirmStatus, getUserEmail } from "@/lib/payslip-confirm"
 import { getPayslipOwner } from "@/lib/payslips"
 import {
@@ -35,6 +37,11 @@ async function loadSlip(id: number) {
       barberId: apprenticePayslips.barberId,
       taxYear: apprenticePayslips.taxYear,
       taxWeek: apprenticePayslips.taxWeek,
+      payDate: apprenticePayslips.payDate,
+      grossPay: apprenticePayslips.grossPay,
+      netPay: apprenticePayslips.netPay,
+      totalDeductions: apprenticePayslips.totalDeductions,
+      hoursPaid: apprenticePayslips.hoursPaid,
     })
     .from(apprenticePayslips)
     .where(and(eq(apprenticePayslips.id, id), isNull(apprenticePayslips.deletedAt)))
@@ -101,10 +108,10 @@ export async function confirmPayslipSide(_prev: ConfirmActionState, fd: FormData
           attestedByUserId: user.id,
           attestedByName: user.name,
           attestedAt: new Date().toISOString(),
-          values: { payslipId: id, barberId: slip.barberId, confirmationId: row.id },
+          values: payslipValues({ payslipId: id, ...slip }),
         })
       : null
-  if (attestation) await recordAttestation(attestation)
+  if (attestation) await recordAttestationAudited(attestation, { id: user.id, name: user.name }, slip.barberId)
 
   await audit({
     barberId: slip.barberId,

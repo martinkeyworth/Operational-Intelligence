@@ -14,8 +14,14 @@ create table if not exists confirmation_attestations (
   attested_at timestamptz not null default now(),
   values_json jsonb not null default '{}'::jsonb,
   values_fingerprint text not null,
-  invalidated_at timestamptz
+  invalidated_at timestamptz,
+  -- Which covered values changed, when invalidated by a later edit (re-attestation).
+  invalidated_fields jsonb
 );
+alter table confirmation_attestations add column if not exists invalidated_fields jsonb;
+alter table confirmation_attestations drop constraint if exists confirmation_attestations_scope_check;
+alter table confirmation_attestations add constraint confirmation_attestations_scope_check
+  check (scope in ('site-confirmation','takings-manager','payslip-manager','holiday-approval'));
 create index if not exists confirmation_attestations_record_idx on confirmation_attestations (record_key, attested_at desc);
 create unique index if not exists confirmation_attestations_live_uniq
   on confirmation_attestations (record_key) where invalidated_at is null;

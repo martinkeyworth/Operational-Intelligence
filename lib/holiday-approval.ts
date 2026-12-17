@@ -1,7 +1,9 @@
 import "server-only"
 import { approvalAccrualCheck } from "@/lib/holiday"
 import { buildAttestation, checkAttestation } from "@/lib/confirmation-rules-shared"
-import { confirmationWriteBlock, recordAttestation } from "@/lib/confirmation-store"
+import { confirmationWriteBlock } from "@/lib/confirmation-store"
+import { recordAttestationAudited } from "@/lib/reattestation"
+import { holidayValues } from "@/lib/reattestation-shared"
 import { audit } from "@/lib/hr-audit"
 
 export type HolidayApprovalRow = {
@@ -43,9 +45,9 @@ export async function recordHolidayApprovalAttestation(row: HolidayApprovalRow, 
     attestedByUserId: actor.id,
     attestedByName: actor.name,
     attestedAt: new Date().toISOString(),
-    values: { barberId: row.barberId, startDate: iso(row.startDate), endDate: iso(row.endDate), days: Number(row.days ?? 0) },
+    values: holidayValues({ barberId: row.barberId, startDate: iso(row.startDate), endDate: iso(row.endDate), days: Number(row.days ?? 0) }),
   })
-  await recordAttestation(a)
+  await recordAttestationAudited(a, actor, row.barberId)
   await audit({
     barberId: row.barberId,
     entity: "leave_request",

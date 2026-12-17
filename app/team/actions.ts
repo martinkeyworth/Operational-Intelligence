@@ -29,6 +29,8 @@ import {
 } from "@/lib/team-notify"
 import { syncLeaveToCalendar } from "@/lib/leave-calendar"
 import { holidayApprovalGate, recordHolidayApprovalAttestation } from "@/lib/holiday-approval"
+import { reattestIfChanged } from "@/lib/reattestation"
+import { holidayValues, leaveKey } from "@/lib/reattestation-shared"
 
 /** Human-readable date for messages, e.g. "3 Aug 2026". */
 function fmtDay(iso: string): string {
@@ -711,6 +713,15 @@ export async function changeHoliday(formData: FormData) {
       ...(isCeoOwnBooking ? { decidedAt: new Date(), decidedByUserId: loaded.user.id } : {}),
     })
     .returning({ id: leaveRequests.id })
+
+  // The manager's approval attestation covered the old dates: invalidate + audit.
+  // The rebooked request is Pending, so it needs a fresh attested approval.
+  await reattestIfChanged({
+    recordKey: leaveKey(id),
+    next: holidayValues({ barberId: row.barberId, startDate: newStart, endDate: newEnd, days: newDays }),
+    actor: { id: loaded.user.id, name: callerName },
+    barberId: row.barberId,
+  })
 
   // Straight onto the shared calendar, matching the auto-approved booking path.
   if (isCeoOwnBooking && rebooked) await syncLeaveToCalendar(rebooked.id)

@@ -1,7 +1,9 @@
 import "server-only"
 import { and, asc, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { barbers, leaveRequests, sites, user as userTable } from "@/lib/db/schema"
+import { barbers, leaveRequests, sites, user as userTable, weeklyTakings } from "@/lib/db/schema"
+import { latestAttestationsByPrefix } from "@/lib/confirmation-store"
+import { routeTakingsManager, takingsKey, takingsValues } from "@/lib/reattestation-shared"
 import { CEO_EMAIL, COO_EMAIL } from "@/lib/access-types"
 import { FUNCTION_AREAS, canonicalAreaKey } from "@/lib/function-areas"
 import { getActions, getLatestWeek, type ActionRow } from "@/lib/data"
@@ -156,6 +158,47 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
             managerConfirmed: done.some((d) => d.userId === m.userId && d.role === "site-manager" && d.attested),
           }),
         )
+    }
+  }
+
+  // Takings manager confirmations: unconfirmed, or stale after a figure changed.
+  // A stale attestation never counts as complete, so the item reappears as "Re-confirm".
+  if (week) {
+    const weekEnding = String(week)
+    const takingsRows = await db
+      .select({
+        barberId: barbers.id,
+        barberName: barbers.name,
+        barberUserId: barbers.userId,
+        managerUserId: barbers.managerUserId,
+        siteId: weeklyTakings.siteId,
+        cash: weeklyTakings.cash,
+        card: weeklyTakings.card,
+        cashRent: weeklyTakings.cashRent,
+        cardRent: weeklyTakings.cardRent,
+        tips: weeklyTakings.tips,
+      })
+      .from(weeklyTakings)
+      .innerJoin(barbers, eq(barbers.id, weeklyTakings.barberId))
+      .where(and(eq(weeklyTakings.weekEnding, weekEnding), eq(barbers.active, true)))
+    const attested = await latestAttestationsByPrefix("takings:").catch(() => new Map())
+    const nameFor = (id: string) => nameOf.get(id) ?? "Unknown"
+    for (const t of takingsRows) {
+      const item = routeTakingsManager(
+        {
+          barberId: t.barberId,
+          barberName: t.barberName,
+          barberUserId: t.barberUserId,
+          managerUserId: t.managerUserId && activeIds.has(t.managerUserId) ? t.managerUserId : null,
+          siteId: t.siteId,
+          weekEnding,
+          attestation: attested.get(takingsKey(t.barberId, weekEnding)) ?? null,
+          current: takingsValues({ ...t, weekEnding }),
+        },
+        dir,
+        nameFor,
+      )
+      if (item) items.push(item)
     }
   }
 
