@@ -8,6 +8,7 @@ import { requireTeamAdmin } from "@/lib/access"
 import { getBarberForUser, getHolidayCapacityConflict } from "@/lib/team"
 import { scheduleOneToOne, rescheduleOneToOne, autoScheduleOneToOnes, autoOpenThreeSixtyCycles, syncOneToOneRsvps, parseLondonDateTimeLocal } from "@/lib/team-schedule"
 import { syncLeaveToCalendar } from "@/lib/leave-calendar"
+import { holidayApprovalGate, recordHolidayApprovalAttestation, type HolidayApprovalRow } from "@/lib/holiday-approval"
 
 function revalidateTeam(barberId?: number) {
   revalidatePath("/admin/team")
@@ -85,6 +86,7 @@ export async function decideLeave(formData: FormData) {
   const id = Number(formData.get("id"))
   const decision = String(formData.get("decision"))
   const status = decision === "approve" ? "Approved" : "Declined"
+  let approvedRow: HolidayApprovalRow | null = null
 
   if (status === "Approved") {
     const [req] = await db
@@ -94,9 +96,19 @@ export async function decideLeave(formData: FormData) {
     if (!req) return { ok: false, error: "Request not found" }
 
     const [barber] = await db
-      .select({ siteId: barbers.siteId })
+      .select({ siteId: barbers.siteId, isApprentice: barbers.isApprentice })
       .from(barbers)
       .where(eq(barbers.id, req.barberId))
+    approvedRow = {
+      id: req.id,
+      barberId: req.barberId,
+      startDate: req.startDate,
+      endDate: req.endDate,
+      days: req.days,
+      isApprentice: barber?.isApprentice ?? false,
+    }
+    const gate = await holidayApprovalGate(formData, approvedRow)
+    if (!gate.ok) return gate
     if (barber) {
       const capacity = await getHolidayCapacityConflict({
         siteId: barber.siteId,
@@ -120,6 +132,8 @@ export async function decideLeave(formData: FormData) {
     .update(leaveRequests)
     .set({ status, decidedByUserId: admin.id, decidedAt: new Date() })
     .where(eq(leaveRequests.id, id))
+
+  if (approvedRow) await recordHolidayApprovalAttestation(approvedRow, { id: admin.id, name: admin.name || admin.email })
 
   // Reflect the decision on the shared company Google Calendar: approval adds
   // the all-day holiday event (barber invited); decline removes any event a

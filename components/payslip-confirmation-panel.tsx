@@ -20,6 +20,7 @@ import {
   type SideStatus,
 } from "@/lib/payslip-confirm-shared"
 import { CheckCircle2, CircleAlert, Clock, MinusCircle } from "lucide-react"
+import { AttestationField } from "@/components/attestation-field"
 
 const initial: ConfirmActionState = { ok: false }
 
@@ -41,6 +42,7 @@ function ConfirmForm({ payslipId, side, locked }: { payslipId: number; side: Con
       <input type="hidden" name="side" value={side} />
       <Label htmlFor={id} className="text-xs text-muted-foreground">Note (optional)</Label>
       <Textarea id={id} name="note" maxLength={500} rows={2} disabled={!!locked || pending} />
+      {side === "manager" && <AttestationField disabled={!!locked || pending} />}
       <Button type="submit" disabled={!!locked || pending} className="w-full sm:w-fit">
         {pending ? "Confirming…" : side === "manager" ? "Confirm payment is correct" : "Confirm I received this pay"}
       </Button>

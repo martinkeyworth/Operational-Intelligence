@@ -32,6 +32,7 @@ import {
   type HolidayBalance,
   type HolidayPolicy,
 } from "@/lib/holiday-shared"
+import { checkBooking as checkBookingForApproval } from "@/lib/holiday-shared"
 
 /**
  * Preview shares the production database. Until scripts/stage-7-migration.sql
@@ -426,4 +427,26 @@ export async function getApprenticeHolidayRecords(asOf: string): Promise<Holiday
     if (rec) out.push(rec)
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * Re-run the accrual check when a manager approves a pending apprentice
+ * holiday. The request is already counted as pending in the balance, so its
+ * own hours are added back first — otherwise it would be counted twice.
+ */
+export async function approvalAccrualCheck(barberId: number, start: string, end: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [record, policy] = await Promise.all([getHolidayRecord(barberId, start), getHolidayPolicy(start)])
+  if (!record) return { ok: false, error: "Couldn't find this person's holiday record." }
+  const dates = await deductibleDates(barberId, start, end, record.balance.hoursPerDay)
+  const b = record.balance
+  const check = checkBookingForApproval(
+    {
+      ...b,
+      remainingYearHours: b.remainingYearHours == null ? null : b.remainingYearHours + dates.hours,
+      remainingAccruedHours: b.remainingAccruedHours == null ? null : b.remainingAccruedHours + dates.hours,
+    },
+    dates.hours,
+    { ...policy, overdraw: "block" },
+  )
+  return check.allowed ? { ok: true } : { ok: false, error: `Can't approve. ${check.error}` }
 }

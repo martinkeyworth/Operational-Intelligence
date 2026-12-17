@@ -26,12 +26,13 @@ import { SUBLET_WEEKLY_TARGET } from "@/lib/subletting-config"
 import { fmtWeekLong, fmtGBP } from "@/lib/format"
 import { defaultOwnerEmailForAction } from "@/lib/area-owners"
 import {
+  buildAttestation,
   checkAttestation,
   checkSiteConfirmSubletting,
   parseSublettingInput,
   sublettingEntryFor,
 } from "@/lib/confirmation-rules-shared"
-import { confirmationWriteBlock } from "@/lib/confirmation-store"
+import { confirmationWriteBlock, recordAttestation } from "@/lib/confirmation-store"
 
 /**
  * Resolve the default owner for an action into a { id, name } record, using the
@@ -593,6 +594,18 @@ export async function confirmSiteWeek(formData: FormData) {
   } else {
     await db.insert(siteConfirmations).values({ siteId, weekEnding, ...values })
   }
+
+  await recordAttestation(
+    buildAttestation({
+      scope: "site-confirmation",
+      recordKey: `site:${siteId}:${weekEnding}`,
+      period: weekEnding,
+      attestedByUserId: user.id,
+      attestedByName: user.name || user.email,
+      attestedAt: new Date().toISOString(),
+      values: { siteId, weekEnding, headcountConfirmed, subletting: subRow?.amount ?? null },
+    }),
+  )
 
   // Persist the confirmed manager/headcount/name back onto the site record so
   // the Sites list and detail page always reflect the latest confirmation

@@ -9,6 +9,8 @@ import { isHrUser } from "@/lib/access-rules"
 import { audit } from "@/lib/hr-audit"
 import { sendEmail } from "@/lib/email"
 import { confirmWriteBlock } from "@/lib/payslip-schema"
+import { buildAttestation, checkAttestation } from "@/lib/confirmation-rules-shared"
+import { confirmationWriteBlock, recordAttestation } from "@/lib/confirmation-store"
 import { getConfirmStatus, getUserEmail } from "@/lib/payslip-confirm"
 import { getPayslipOwner } from "@/lib/payslips"
 import {
@@ -59,6 +61,12 @@ export async function confirmPayslipSide(_prev: ConfirmActionState, fd: FormData
   if (!Number.isInteger(id) || id <= 0 || !side) return { ok: false, error: "Invalid request." }
   const note = validateNote(fd.get("note"))
   if (!note.ok) return { ok: false, error: note.error }
+  if (side === "manager") {
+    const att = checkAttestation(fd.get("attested"), fd.get("attestationVersion"))
+    if (!att.ok) return { ok: false, error: att.error }
+    const attBlock = await confirmationWriteBlock()
+    if (attBlock) return { ok: false, error: attBlock }
+  }
 
   const slip = await loadSlip(id)
   if (!slip) return { ok: false, error: "Payslip not found." }
@@ -84,6 +92,20 @@ export async function confirmPayslipSide(_prev: ConfirmActionState, fd: FormData
     .returning({ id: payslipConfirmations.id })
   if (!row) return { ok: false, error: "This side has just been confirmed by someone else." }
 
+  const attestation =
+    side === "manager"
+      ? buildAttestation({
+          scope: "payslip-manager",
+          recordKey: `payslip:${id}`,
+          period: String(fd.get("period") ?? ""),
+          attestedByUserId: user.id,
+          attestedByName: user.name,
+          attestedAt: new Date().toISOString(),
+          values: { payslipId: id, barberId: slip.barberId, confirmationId: row.id },
+        })
+      : null
+  if (attestation) await recordAttestation(attestation)
+
   await audit({
     barberId: slip.barberId,
     entity: "payslip",
@@ -93,7 +115,7 @@ export async function confirmPayslipSide(_prev: ConfirmActionState, fd: FormData
       side === "manager"
         ? `Payment confirmed correct by ${user.name}${s.state === "pending" ? ` (${s.basis})` : ""}`
         : `Receipt confirmed by ${user.name}`,
-    detail: { confirmationId: row.id, side, note: note.note },
+    detail: { confirmationId: row.id, side, note: note.note, attestation },
     actor: { id: user.id, name: user.name },
   })
   refresh(id)
