@@ -308,6 +308,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
         { href: "/automation/site-photos", label: "Site photos", icon: Store },
         { href: "/automation/people", label: "People rhythm", icon: UserSearch },
         { href: "/automation/customers", label: "Customer loop", icon: Megaphone },
+        { href: "/people-system", label: "People system (preview)", icon: Users },
       ],
     })
   }
