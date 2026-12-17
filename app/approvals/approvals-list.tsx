@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label"
 import { CalendarDays, CheckCircle2, AlertTriangle, Pencil, Trash2, XCircle } from "lucide-react"
 import { decideLeaveScoped, cancelLeave, changeHoliday } from "@/app/team/actions"
 import { isHolidayLocked } from "@/lib/format"
+import { AttestationField } from "@/components/attestation-field"
+import { ATTESTATION_VERSION } from "@/lib/confirmation-rules-shared"
 
 export type ApprovalItem = {
   id: number
@@ -51,12 +53,18 @@ export function ApprovalsList({
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
 
+  const [attested, setAttested] = useState<Record<number, boolean>>({})
+
   function decide(id: number, decision: "approve" | "decline") {
     setError(null)
     setBusyId(id)
     const fd = new FormData()
     fd.set("id", String(id))
     fd.set("decision", decision)
+    if (decision === "approve" && attested[id]) {
+      fd.set("attested", "on")
+      fd.set("attestationVersion", ATTESTATION_VERSION)
+    }
     start(async () => {
       const res = await decideLeaveScoped(fd)
       if (!res?.ok) setError(res?.error ?? "Something went wrong")
@@ -136,11 +144,16 @@ export function ApprovalsList({
               </p>
             )}
 
+            <AttestationField
+              checked={!!attested[item.id]}
+              onCheckedChange={(v) => setAttested((s) => ({ ...s, [item.id]: v }))}
+            />
+
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
                 onClick={() => decide(item.id, "approve")}
-                disabled={pending && busyId === item.id}
+                disabled={(pending && busyId === item.id) || !attested[item.id]}
               >
                 Approve
               </Button>

@@ -25,6 +25,16 @@ import {
 import { SUBLET_WEEKLY_TARGET } from "@/lib/subletting-config"
 import { fmtWeekLong, fmtGBP } from "@/lib/format"
 import { defaultOwnerEmailForAction } from "@/lib/area-owners"
+import {
+  buildAttestation,
+  checkAttestation,
+  checkSiteConfirmSubletting,
+  parseSublettingInput,
+  sublettingEntryFor,
+} from "@/lib/confirmation-rules-shared"
+import { confirmationWriteBlock } from "@/lib/confirmation-store"
+import { currentSiteWeekValues, reattestSiteWeek, recordAttestationAudited } from "@/lib/reattestation"
+import { siteWeekKey } from "@/lib/reattestation-shared"
 
 /**
  * Resolve the default owner for an action into a { id, name } record, using the
@@ -508,6 +518,17 @@ export async function confirmSiteWeek(formData: FormData) {
   // manager may only confirm the site they run.
   const user = await requireSiteAccess(siteId)
   const weekEnding = String(formData.get("weekEnding"))
+  const attestation = checkAttestation(formData.get("attested"), formData.get("attestationVersion"))
+  if (!attestation.ok) throw new Error(attestation.error)
+  const writeBlock = await confirmationWriteBlock()
+  if (writeBlock) throw new Error(writeBlock)
+  const [siteRow] = await db.select({ name: sites.name }).from(sites).where(eq(sites.id, siteId))
+  const [subRow] = await db
+    .select({ amount: sublettingTakings.amount })
+    .from(sublettingTakings)
+    .where(and(eq(sublettingTakings.siteId, siteId), eq(sublettingTakings.weekEnding, weekEnding)))
+  const subCheck = checkSiteConfirmSubletting(siteRow?.name, sublettingEntryFor(subRow ?? null))
+  if (!subCheck.ok) throw new Error(subCheck.error)
   const siteNameConfirmed = String(formData.get("siteNameConfirmed") ?? "").trim()
   const locationConfirmed = String(formData.get("locationConfirmed") ?? "").trim()
   const brandConfirmed = String(formData.get("brandConfirmed") ?? "").trim()
@@ -575,6 +596,23 @@ export async function confirmSiteWeek(formData: FormData) {
   } else {
     await db.insert(siteConfirmations).values({ siteId, weekEnding, ...values })
   }
+
+  // Covered values = what the manager attested (headcount, subletting, site takings
+  // total). Any later change to them invalidates this and reopens the confirmation.
+  void subRow
+  await recordAttestationAudited(
+    buildAttestation({
+      scope: "site-confirmation",
+      recordKey: siteWeekKey(siteId, weekEnding),
+      period: weekEnding,
+      attestedByUserId: user.id,
+      attestedByName: user.name || user.email,
+      attestedAt: new Date().toISOString(),
+      values: await currentSiteWeekValues(siteId, weekEnding),
+    }),
+    { id: user.id, name: user.name || user.email },
+    null,
+  )
 
   // Persist the confirmed manager/headcount/name back onto the site record so
   // the Sites list and detail page always reflect the latest confirmation
@@ -685,7 +723,9 @@ export async function saveSubletting(formData: FormData) {
   // Scoped to this one site (F.AF manager can record their own subletting).
   const user = await requireSiteAccess(siteId)
   const weekEnding = String(formData.get("weekEnding"))
-  const amount = Number(formData.get("amount") ?? 0) || 0
+  const parsedAmount = parseSublettingInput(formData.get("amount"))
+  if (!parsedAmount.ok) throw new Error(parsedAmount.error)
+  const amount = parsedAmount.amount
   const targetRaw = formData.get("target")
   const target =
     targetRaw && String(targetRaw).trim()
@@ -723,6 +763,7 @@ export async function saveSubletting(formData: FormData) {
       .insert(sublettingTakings)
       .values({ siteId, weekEnding, ...values })
   }
+  await reattestSiteWeek(siteId, weekEnding, { id: user.id, name: user.name || user.email })
 
   // Below target → ensure an open quarterly review action exists for this site.
   const [site] = await db.select().from(sites).where(eq(sites.id, siteId))

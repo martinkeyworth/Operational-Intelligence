@@ -24,6 +24,7 @@ import {
 } from "@/app/admin/team/actions"
 import { cancelLeave } from "@/app/team/actions"
 import { isHolidayLocked } from "@/lib/format"
+import { AttestationField } from "@/components/attestation-field"
 import type { getTeamMemberDetail } from "@/lib/team"
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getTeamMemberDetail>>>
@@ -312,10 +313,11 @@ export function TeamMemberManager({
                 )}
               </span>
               <div className="flex gap-2">
-                <form action={decideAndReport}>
+                <form action={decideAndReport} className="flex flex-col gap-2">
                   <input type="hidden" name="id" value={l.id} />
                   <input type="hidden" name="decision" value="approve" />
-                  <Button type="submit" size="sm" disabled={pending}>Approve</Button>
+                  <AttestationField />
+                  <Button type="submit" size="sm" disabled={pending} className="w-full sm:w-fit">Approve</Button>
                 </form>
                 <form action={(fd) => run(() => decideLeave(fd))}>
                   <input type="hidden" name="id" value={l.id} />

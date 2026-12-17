@@ -28,6 +28,9 @@ import {
   sendHolidayCancellationNotice,
 } from "@/lib/team-notify"
 import { syncLeaveToCalendar } from "@/lib/leave-calendar"
+import { holidayApprovalGate, recordHolidayApprovalAttestation } from "@/lib/holiday-approval"
+import { reattestIfChanged } from "@/lib/reattestation"
+import { holidayValues, leaveKey } from "@/lib/reattestation-shared"
 
 /** Human-readable date for messages, e.g. "3 Aug 2026". */
 function fmtDay(iso: string): string {
@@ -427,6 +430,8 @@ export async function decideLeaveScoped(formData: FormData) {
       startDate: leaveRequests.startDate,
       endDate: leaveRequests.endDate,
       managerUserId: barbers.managerUserId,
+      isApprentice: barbers.isApprentice,
+      days: leaveRequests.days,
     })
     .from(leaveRequests)
     .innerJoin(barbers, eq(barbers.id, leaveRequests.barberId))
@@ -436,6 +441,11 @@ export async function decideLeaveScoped(formData: FormData) {
   const isTeamAdmin = user.isCompany && user.canViewDashboard
   if (!isTeamAdmin && row.managerUserId !== user.id) {
     return { ok: false, error: "You are not the manager for this request" }
+  }
+
+  if (status === "Approved") {
+    const gate = await holidayApprovalGate(formData, row)
+    if (!gate.ok) return gate
   }
 
   // Approving can't push the site over its concurrent time-off cap.
@@ -461,6 +471,8 @@ export async function decideLeaveScoped(formData: FormData) {
     .update(leaveRequests)
     .set({ status, decidedByUserId: user.id, decidedAt: new Date() })
     .where(eq(leaveRequests.id, id))
+
+  if (status === "Approved") await recordHolidayApprovalAttestation(row, { id: user.id, name: user.name || user.email })
 
   // Reflect the decision on the shared company Google Calendar: an approval
   // adds the all-day holiday event (barber invited); a decline removes any
@@ -701,6 +713,15 @@ export async function changeHoliday(formData: FormData) {
       ...(isCeoOwnBooking ? { decidedAt: new Date(), decidedByUserId: loaded.user.id } : {}),
     })
     .returning({ id: leaveRequests.id })
+
+  // The manager's approval attestation covered the old dates: invalidate + audit.
+  // The rebooked request is Pending, so it needs a fresh attested approval.
+  await reattestIfChanged({
+    recordKey: leaveKey(id),
+    next: holidayValues({ barberId: row.barberId, startDate: newStart, endDate: newEnd, days: newDays }),
+    actor: { id: loaded.user.id, name: callerName },
+    barberId: row.barberId,
+  })
 
   // Straight onto the shared calendar, matching the auto-approved booking path.
   if (isCeoOwnBooking && rebooked) await syncLeaveToCalendar(rebooked.id)

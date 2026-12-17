@@ -8,6 +8,8 @@ import { getAccessUser } from "@/lib/access"
 import type { AccessUser } from "@/lib/access-types"
 import { canManagePayslips } from "@/lib/access-rules"
 import { audit } from "@/lib/hr-audit"
+import { reattestIfChanged, reopenPayslipManager } from "@/lib/reattestation"
+import { payslipKey, payslipValues } from "@/lib/reattestation-shared"
 import { payslipSchemaReady, payslipWriteBlock, previewWriteBlock } from "@/lib/payslip-schema"
 import { getExistingPayslipKeys, getMatchablePeople, type MatchablePerson } from "@/lib/payslips"
 import {
@@ -378,6 +380,28 @@ export async function savePayslip(_prev: PayslipFormState, fd: FormData): Promis
         updatedByName: user.name,
       })
       .where(and(eq(apprenticePayslips.id, id), isNull(apprenticePayslips.deletedAt)))
+
+    // Figures the manager attested changed → invalidate, withdraw the manager-side
+    // confirmation so the task reopens for the manager in force, and audit both.
+    const [afterFigures] = await db
+      .select({
+        barberId: apprenticePayslips.barberId,
+        payDate: apprenticePayslips.payDate,
+        grossPay: apprenticePayslips.grossPay,
+        netPay: apprenticePayslips.netPay,
+        totalDeductions: apprenticePayslips.totalDeductions,
+        hoursPaid: apprenticePayslips.hoursPaid,
+      })
+      .from(apprenticePayslips)
+      .where(eq(apprenticePayslips.id, id))
+    if (afterFigures)
+      await reattestIfChanged({
+        recordKey: payslipKey(id),
+        next: payslipValues({ payslipId: id, ...afterFigures }),
+        actor: actorOf(user),
+        barberId,
+        reopen: reopenPayslipManager(id, actorOf(user)),
+      })
 
     const pdfChange = pdf ? (before.pdfName ? "replaced" : "attached") : removePdf && before.pdfName ? "removed" : null
     await audit({

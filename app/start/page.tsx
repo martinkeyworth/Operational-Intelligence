@@ -4,7 +4,6 @@ import { requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { buildNavSections, canSeeHolidayApprovals } from "@/lib/nav"
 import { getMyWork } from "@/lib/my-work"
-import { getPendingHolidayApprovals } from "@/lib/team"
 import { getStaffLinksForUser } from "@/lib/staff-links"
 import { StaffTools } from "@/components/staff-tools"
 
@@ -24,23 +23,24 @@ export default async function StartPage() {
   const firstName = user.name.trim().split(/\s+/)[0] || "there"
   const sections = buildNavSections(user)
 
-  const isTeamAdmin = Boolean(user.isCompany && user.canViewDashboard)
-  const [work, pendingHoliday, staffLinks] = await Promise.all([
+  // Personal counts only. Team-admin visibility of every pending holiday is
+  // oversight (/approvals), not assignment, so it never feeds these numbers.
+  const [work, staffLinks] = await Promise.all([
     getMyWork(user).catch(() => null),
-    canSeeHolidayApprovals(user)
-      ? getPendingHolidayApprovals(user.id, isTeamAdmin).catch(() => [])
-      : Promise.resolve([]),
     getStaffLinksForUser(user),
   ])
 
   const assignedCount = (work?.assigned.length ?? 0) + (work?.payslipTasks.length ?? 0)
   const reviewCount = (work?.watch.length ?? 0) + (work?.submissions.length ?? 0)
+  const holidayCount = work?.holidays.length ?? 0
+  const unroutedCount = work?.unrouted.length ?? 0
   const actionCounts = [
     { label: "assigned to you", value: assignedCount },
     { label: "awaiting your review", value: reviewCount },
-    ...(canSeeHolidayApprovals(user)
-      ? [{ label: "holiday to approve", value: pendingHoliday.length }]
+    ...(canSeeHolidayApprovals(user) || holidayCount > 0
+      ? [{ label: "holiday to approve", value: holidayCount }]
       : []),
+    ...(unroutedCount > 0 ? [{ label: "unrouted to assign", value: unroutedCount }] : []),
   ]
 
   return (
