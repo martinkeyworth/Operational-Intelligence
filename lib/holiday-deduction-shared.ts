@@ -3,7 +3,7 @@
 // Rules (Martin, 17 Dec 2026):
 // - Christmas Day and New Year's Day are the ONLY recognised holidays: never
 //   deducted, rostered or not. No substitute day is invented when they fall on
-//   a weekend (policy question for HR, see recognisedOnWeekend).
+//   a weekend (decided by Martin, 17 Dec 2026: substitute days are never recognised).
 // - Every other day, including Boxing Day and other bank holidays: rostered and
 //   off with a manager-confirmed reason of "holiday" deducts that day's rostered
 //   hours. Not rostered = no deduction. Rostered and worked = no deduction.

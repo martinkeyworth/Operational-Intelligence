@@ -347,10 +347,13 @@ export const RECOGNISED_HOLIDAYS_POLICY = {
     { month: 1, day: 1, name: "New Year's Day" },
   ],
   /**
-   * Undecided: whether a substitute day is given when 25 Dec / 1 Jan falls on
-   * a weekend. Null = no substitute day is invented (policy question for HR).
+   * Decided by Martin, 17 Dec 2026: no substitute day is ever recognised when
+   * 25 Dec / 1 Jan falls on a weekend. Boxing Day and every bank-holiday
+   * substitute day (e.g. Mon 28 Dec 2026) are ordinary rota-driven days.
    */
   weekendSubstitute: null as null,
+  decidedBy: "Martin",
+  decidedAt: "2026-12-17",
 } as const
 
 /** Name of the recognised holiday on that date, or null. Other bank holidays return null. */
@@ -373,7 +376,7 @@ export function entitlementDeductibleDates(dates: string[]): string[] {
 
 const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay()
 
-/** Recognised holidays falling on a weekend in `year` — surfaced as a policy question, never auto-substituted. */
+/** Recognised holidays falling on a weekend in `year` — shown for information only, never substituted. */
 export function recognisedOnWeekend(year: number): { date: string; name: string }[] {
   return RECOGNISED_HOLIDAYS_POLICY.days
     .map((r) => ({ date: `${year}-${String(r.month).padStart(2, "0")}-${String(r.day).padStart(2, "0")}`, name: r.name }))

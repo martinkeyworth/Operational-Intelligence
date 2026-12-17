@@ -12,6 +12,7 @@ import {
   type OpeningBalance,
 } from "../lib/holiday-deduction-shared"
 import { personalFor, routeAbsenceReason, type RoutingDirectory } from "../lib/routing/routing-shared"
+import { recognisedHolidayOn } from "../lib/confirmation-rules-shared"
 
 const P = (userId: string, name: string) => ({ userId, name, email: `${userId}@x.test` })
 const dir = {
@@ -77,6 +78,25 @@ test("no substitute recognised day is invented: 27 Dec 2027 (Christmas substitut
   assert.equal(dec.outcome, "deduct")
   assert.equal(checkReasonConfirmation("2027-12-27", "recognised-holiday").ok, false)
   assert.equal(checkReasonConfirmation("2026-12-25", "recognised-holiday").ok, true)
+})
+
+test("Martin's policy: only 25 Dec and 1 Jan recognised; Boxing Day and Mon 28 Dec 2026 are NOT", () => {
+  assert.equal(recognisedHolidayOn("2026-12-25"), "Christmas Day")
+  assert.equal(recognisedHolidayOn("2027-01-01"), "New Year's Day")
+  for (const d of [BOXING, BOXING_SUB, "2027-12-27", "2027-12-28", "2026-08-31", "2026-05-04"]) {
+    assert.equal(recognisedHolidayOn(d), null, d)
+    assert.equal(checkReasonConfirmation(d, "recognised-holiday").ok, false, d)
+  }
+})
+
+test("Mon 28 Dec 2026 is rota-driven: rostered+off+confirmed holiday deducts, not rostered or worked does not", () => {
+  const [off] = buildDeductionLedger("employed", opening, [day({ date: BOXING_SUB, rosteredHours: 7, reason: "holiday", confirmedByName: "Luke" })])
+  assert.equal(off.outcome, "deduct")
+  assert.equal(off.hoursDeducted, 7)
+  assert.equal(off.recognised, false)
+  assert.equal(decideDay("employed", day({ date: BOXING_SUB, rosteredHours: 0, reason: "holiday" })).hoursToDeduct, 0)
+  assert.equal(decideDay("employed", day({ date: BOXING_SUB, worked: true })).hoursToDeduct, 0)
+  assert.equal(decideDay("employed", day({ date: BOXING_SUB, reason: null })).outcome, "awaiting-confirmation")
 })
 
 test("deduction blocked until the manager confirms the reason", () => {
