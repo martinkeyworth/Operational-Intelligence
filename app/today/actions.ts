@@ -9,6 +9,7 @@ import {
   isSiteWeekConfirmed,
 } from "@/lib/daily-takings"
 import { todayIso, weekEndingFor } from "@/lib/format"
+import { takingsDateEditable } from "@/lib/takings-self-shared"
 
 /**
  * A barber may add/remove cuts for ANY day of the CURRENT week, up to today,
@@ -18,19 +19,16 @@ import { todayIso, weekEndingFor } from "@/lib/format"
  */
 async function assertEditable(date: string, siteId: number) {
   const today = todayIso()
-  if (date > today) {
-    throw new Error("You can't log takings for a day that hasn't happened yet.")
-  }
-  if (weekEndingFor(date) !== weekEndingFor(today)) {
-    throw new Error(
-      "That day is in a previous week and is locked. You can only edit the current week.",
-    )
-  }
-  if (await isSiteWeekConfirmed(siteId, weekEndingFor(date))) {
-    throw new Error(
-      "This week has been signed off by your manager, so takings are locked.",
-    )
-  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Invalid date.")
+  const dateWeekEnding = weekEndingFor(date)
+  const check = takingsDateEditable({
+    date,
+    today,
+    currentWeekEnding: weekEndingFor(today),
+    dateWeekEnding,
+    dateWeekConfirmed: await isSiteWeekConfirmed(siteId, dateWeekEnding),
+  })
+  if (!check.ok) throw new Error(check.error)
 }
 
 async function currentBarber() {

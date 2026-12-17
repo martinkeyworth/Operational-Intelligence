@@ -134,12 +134,15 @@ export function buildNavSections(user: NavUser): NavSection[] {
   if (user.isBarber) {
     sections.push({
       id: "today",
-      title: "Enter today's data",
-      shortTitle: "Today's data",
+      title: "My takings",
+      shortTitle: "My takings",
       icon: ClipboardList,
       href: "/today",
-      description: "Log today's cuts, no-shows, tips and retail.",
-      items: [{ href: "/today", label: "Enter today's data", icon: ClipboardList }],
+      description: "Log today's cuts, no-shows, tips and retail, and check your week.",
+      items: [
+        { href: "/today", label: "Enter today's takings", icon: ClipboardList },
+        { href: "/my-takings", label: "My week's takings", icon: ClipboardList },
+      ],
     })
   }
 

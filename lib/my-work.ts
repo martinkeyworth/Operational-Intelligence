@@ -44,11 +44,17 @@ export type MyWork = {
   submissions: MyWorkSubmission[]
   payslipTasks: ConfirmTask[]
   holidays: MyWorkRouted[]
+  /** The barber's OWN takings entry (daily + weekly). Never someone else's. */
+  takings: MyWorkRouted[]
+  /** Confirmations owed as a manager / site manager / dual role (e.g. confirm takings). */
+  confirmations: MyWorkRouted[]
   /** Only ever non-empty for the unrouted-queue owner (Cosmin). */
   unrouted: MyWorkRouted[]
   totalCount: number
   weekLabel: string | null
 }
+
+import { isSelfTakingsKey } from "@/lib/takings-self-shared"
 
 const areaLabel = (key: string) => FUNCTION_AREAS.find((a) => a.key === key)?.label ?? key
 
@@ -100,6 +106,8 @@ export async function getMyWork(user: AccessUser): Promise<MyWork> {
   const submissions: MyWorkSubmission[] = []
   const holidays: MyWorkRouted[] = []
   const unrouted: MyWorkRouted[] = []
+  const takings: MyWorkRouted[] = []
+  const confirmations: MyWorkRouted[] = []
   const payslipKeys = new Set<string>()
   const seenActions = new Set<number>()
 
@@ -121,6 +129,10 @@ export async function getMyWork(user: AccessUser): Promise<MyWork> {
       holidays.push(routed(i))
     } else if (i.category === "Payslip") {
       payslipKeys.add(i.key)
+    } else if (isSelfTakingsKey(i.key)) {
+      if (i.ownerUserIds.includes(user.id)) takings.push(routed(i))
+    } else {
+      confirmations.push(routed(i))
     }
   }
 
@@ -140,8 +152,12 @@ export async function getMyWork(user: AccessUser): Promise<MyWork> {
     submissions,
     payslipTasks,
     holidays,
+    takings,
+    confirmations,
     unrouted,
-    totalCount: assigned.length + watch.length + submissions.length + payslipTasks.length + holidays.length + unrouted.length,
+    totalCount:
+      assigned.length + watch.length + submissions.length + payslipTasks.length + holidays.length +
+      takings.length + confirmations.length + unrouted.length,
     weekLabel: load.weekLabel,
   }
 }

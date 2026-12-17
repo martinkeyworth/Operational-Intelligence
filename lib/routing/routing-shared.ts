@@ -23,6 +23,7 @@ export type RoutingRule =
   | "training"
   | "site-confirmation"
   | "takings"
+  | "takings-self"
   | "subletting"
   | "hr"
   | "marketing"

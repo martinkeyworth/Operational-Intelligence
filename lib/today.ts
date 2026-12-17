@@ -14,6 +14,7 @@ import { getMyWork } from "@/lib/my-work"
 import { getCycleForPeriod, getCycleProgress } from "@/lib/three-sixty"
 import { currentPeriod } from "@/lib/learning-types"
 import { weekEndingFor, weekDates, todayIso } from "@/lib/format"
+import { previousWeekEnding } from "@/lib/takings-self-shared"
 import type { AccessUser } from "@/lib/access-types"
 
 /** One selectable day in the current week (from week start up to today). */
@@ -102,16 +103,27 @@ export async function getTodayForBarber(
   })
 
   const today = todayIso()
-  const weekEnding = weekEndingFor(today)
+  const currentWeekEnding = weekEndingFor(today)
+  // Last week stays reachable (until the manager signs it off) so a barber can
+  // still complete the weekly figure after Saturday.
+  const lastWeekEnding = previousWeekEnding(currentWeekEnding)
+  const requestedWeek =
+    selectedDateArg && /^\d{4}-\d{2}-\d{2}$/.test(selectedDateArg) ? weekEndingFor(selectedDateArg) : null
+  const weekEnding =
+    requestedWeek === lastWeekEnding && !(await isSiteWeekConfirmed(barber.siteId, lastWeekEnding))
+      ? lastWeekEnding
+      : currentWeekEnding
   const allWeekDates = weekDates(weekEnding) // Sun→Sat
   // Only days up to today are selectable (no future days).
   const selectableDates = allWeekDates.filter((d) => d <= today)
 
-  // Clamp the requested day to a valid current-week day, else default to today.
+  // Clamp the requested day to a valid day of the chosen week, else default.
   const selectedDate =
     selectedDateArg && selectableDates.includes(selectedDateArg)
       ? selectedDateArg
-      : today
+      : weekEnding === currentWeekEnding
+        ? today
+        : selectableDates[selectableDates.length - 1]
 
   const days = await getBarberDailyWeek(barber.id, weekEnding)
   const dayLines = await getBarberLinesForDate(barber.id, selectedDate)
