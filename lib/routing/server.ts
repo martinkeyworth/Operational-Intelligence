@@ -7,12 +7,14 @@ import { FUNCTION_AREAS, canonicalAreaKey } from "@/lib/function-areas"
 import { getActions, getLatestWeek, type ActionRow } from "@/lib/data"
 import { getSubmissionStatus, submissionHref } from "@/lib/submissions"
 import { getMyPayslipConfirmTasks } from "@/lib/payslip-confirm"
+import { roleConfirmationsFor } from "@/lib/confirmation-store"
 import {
   dedupe,
   matchManagerName,
   routeAreaItem,
   routeHoliday,
   routePayslipTask,
+  routeRoleConfirmations,
   routeSubmission,
   type Person,
   type RoutedItem,
@@ -125,6 +127,36 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
   const payslipUsers = opts.payslipsFor ?? people.map((p) => p.userId)
   for (const uid of payslipUsers) {
     for (const t of await getMyPayslipConfirmTasks(uid)) items.push(routePayslipTask({ ...t, confirmerUserId: uid }))
+  }
+
+  // Dual role: a site manager who is also an active barber at that site gets
+  // two separately-keyed confirmations (barber payment + manager site week).
+  if (week) {
+    const weekEnding = String(week)
+    const barberRows = await db
+      .select({ userId: barbers.userId, siteId: barbers.siteId })
+      .from(barbers)
+      .where(eq(barbers.active, true))
+    for (const [sid, managers] of Object.entries(dir.siteManagers)) {
+      const siteId = Number(sid)
+      const dual = managers.filter((m) => barberRows.some((b) => b.userId === m.userId && b.siteId === siteId))
+      if (dual.length === 0) continue
+      const done = await roleConfirmationsFor(siteId, weekEnding)
+      for (const m of dual)
+        items.push(
+          ...routeRoleConfirmations({
+            userId: m.userId,
+            personName: m.name,
+            siteId,
+            siteName: dir.siteNames[siteId] ?? `Site ${siteId}`,
+            weekEnding,
+            isBarberAtSite: true,
+            isSiteManagerOf: true,
+            barberConfirmed: done.some((d) => d.userId === m.userId && d.role === "barber" && d.attested),
+            managerConfirmed: done.some((d) => d.userId === m.userId && d.role === "site-manager" && d.attested),
+          }),
+        )
+    }
   }
 
   // Legacy actions table (RAID v1 rows, if any remain)
