@@ -72,15 +72,17 @@ export async function generateRun(args: {
  * inputs are read and the snapshot is built, but nothing is saved and no email
  * is sent. In production it saves (idempotently) only once migrated.
  */
-export async function scheduledGeneration(now = new Date()) {
+export async function scheduledGeneration(now = new Date(), opts: { dryRun?: boolean } = {}) {
   const week = followingPayWeek(now)
   const system: Actor = { id: null, name: "System (Saturday 00:00 UTC)" }
-  if (storeMode() !== "database") {
+  if (opts.dryRun || storeMode() !== "database") {
     const snapshot = buildSnapshot(await loadRunInputs(week))
     return {
       ok: true,
       dryRun: true,
-      reason: "Not production: dry run, nothing saved, nothing sent.",
+      reason: opts.dryRun
+        ? "Dry run requested: inputs read, nothing saved, nothing sent."
+        : "Not production: dry run, nothing saved, nothing sent.",
       weekStart: week.weekStart,
       weekEnd: week.weekEnd,
       employees: snapshot.totals.employees,

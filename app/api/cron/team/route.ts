@@ -105,7 +105,8 @@ export async function GET(req: Request) {
     if (!isScheduledSlot(now) && searchParams.get("force") !== "1")
       return NextResponse.json({ ok: true, step, skipped: "Not the Saturday 00:00 UTC slot.", sent: 0 })
     const { scheduledGeneration } = await import("@/lib/taxassist/server")
-    return NextResponse.json({ ok: true, step, result: await scheduledGeneration(now) })
+    const dryRun = searchParams.get("dry") === "1"
+    return NextResponse.json({ ok: true, step, result: await scheduledGeneration(now, { dryRun }) })
   }
 
   // --- Stage 11 data feeds: adapter polls, queue retries, exception sync.
