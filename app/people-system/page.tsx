@@ -1,6 +1,5 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { AccessNotice } from "@/components/access-notice"
 import { Pill } from "@/components/automation/frame"
 import { PeopleFrame, Panel, hrefWith, nameOf, siteName } from "@/components/people-system/frame"
 import { getAccessUser } from "@/lib/access"
@@ -9,24 +8,21 @@ import { hygieneFindings } from "@/lib/people/guards-shared"
 import { computeKpis } from "@/lib/people/kpi-shared"
 import { STATE_LABEL } from "@/lib/people/lifecycle-shared"
 import { onboardingExceptions } from "@/lib/people/onboarding-shared"
-import { canOpenExemplar, resolveContext } from "@/lib/people/server"
+import { resolveContext, type PeopleContext } from "@/lib/people/server"
 import { addDays } from "@/lib/people/types"
 
 export const dynamic = "force-dynamic"
 
-export default async function PeopleSystemPage({ searchParams }: { searchParams: Promise<{ as?: string; asOf?: string }> }) {
+export default async function PeopleSystemPage({ searchParams }: { searchParams: Promise<{ asOf?: string }> }) {
   const user = await getAccessUser()
   if (!user) redirect("/sign-in")
-  if (!canOpenExemplar(user)) {
-    return <AccessNotice user={user} meta="People system" title="People system" reason="The Stage 10 people-system exemplar is HR only (Martin, Cosmin, Luke) while it is in preview." />
-  }
-  const ctx = resolveContext(user, await searchParams)
+  const ctx = await resolveContext(user, await searchParams)
   const list = handlePeopleList(ctx.data, ctx.viewer, ctx.asOf, ctx.today)
   const people = list.status === 200 ? list.body : []
   const isHr = ctx.viewer.isHr && !ctx.viewer.accountSuspended
 
   return (
-    <PeopleFrame user={user} persona={ctx.persona} path="/people-system" asOf={ctx.asOf} title="People" subtitle="One effective-dated record per person: lifecycle, employment type, site, manager, role and pay basis, as they stood on any date.">
+    <PeopleFrame user={user} path="/people-system" asOf={ctx.asOf} title="People" subtitle="One effective-dated record per person: lifecycle, employment type, site, manager, role and pay basis, as they stood on any date.">
       {list.status !== 200 ? (
         <div role="status" className="rounded-md border border-border bg-card p-4 text-sm text-foreground">
           {"error" in list.body ? list.body.error : "Not available."}
@@ -51,13 +47,13 @@ export default async function PeopleSystemPage({ searchParams }: { searchParams:
                   {people.map((p) => (
                     <tr key={p.id} className="border-t border-border">
                       <td className="px-3 py-2">
-                        <Link className="font-medium text-foreground underline-offset-2 hover:underline" href={hrefWith(`/people-system/${p.id}`, ctx.persona, ctx.asOf)}>
+                        <Link className="font-medium text-foreground underline-offset-2 hover:underline" href={hrefWith(`/people-system/${p.id}`, ctx.asOf)}>
                           {p.name}
                         </Link>
                       </td>
                       <td className="px-3 py-2">{p.state ? STATE_LABEL[p.state] : "—"}</td>
                       <td className="px-3 py-2">{p.current.employmentType ?? "—"}</td>
-                      <td className="px-3 py-2">{siteName(p.current.siteId)}</td>
+                      <td className="px-3 py-2">{siteName(ctx.data, p.current.siteId)}</td>
                       <td className="px-3 py-2">{nameOf(ctx.data, p.current.managerId)}</td>
                       <td className="px-3 py-2"><Pill tone={p.level === "hr" ? "good" : "muted"}>{p.level}</Pill></td>
                     </tr>
@@ -72,14 +68,14 @@ export default async function PeopleSystemPage({ searchParams }: { searchParams:
   )
 }
 
-function HrPanels({ ctx }: { ctx: ReturnType<typeof resolveContext> }) {
+function HrPanels({ ctx }: { ctx: PeopleContext }) {
   const kpis = computeKpis(ctx.data, ctx.asOf, addDays(ctx.asOf, -90))
   const exceptions = onboardingExceptions(ctx.data, ctx.today)
   const hygiene = hygieneFindings(ctx.data, ctx.today)
   return (
     <>
       <div className="flex flex-wrap gap-3">
-        <Link href={hrefWith("/people-system/payroll", ctx.persona, ctx.asOf)} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
+        <Link href={hrefWith("/people-system/payroll", ctx.asOf)} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
           Payroll instruction and confirmations
         </Link>
       </div>
@@ -99,6 +95,26 @@ function HrPanels({ ctx }: { ctx: ReturnType<typeof resolveContext> }) {
             </details>
           ))}
         </div>
+      </Panel>
+      {!ctx.migrated && (
+        <div role="status" className="rounded-md border border-border bg-muted px-4 py-3 text-sm text-foreground">
+          The Stage 10 history tables are not created yet, so the timelines below are empty. Current details still come from live records.
+        </div>
+      )}
+      <Panel title={`Gaps to fill (${ctx.gaps.length})`} description="Facts the existing records don't evidence. They are left blank rather than guessed, so HR can supply them.">
+        <details className="rounded-lg border border-border bg-card">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-foreground">Show all gaps</summary>
+          <ul className="flex flex-col divide-y divide-border border-t border-border">
+            {ctx.gaps.map((g, i) => (
+              <li key={`${g.barberId}-${g.field}-${i}`} className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:gap-3">
+                <span className="font-medium text-foreground sm:w-48 sm:shrink-0">{g.name}</span>
+                <span className="text-muted-foreground sm:w-40 sm:shrink-0">{g.field}</span>
+                <span className="text-foreground">{g.detail}</span>
+              </li>
+            ))}
+            {!ctx.gaps.length && <li className="px-4 py-3 text-sm text-muted-foreground">No gaps.</li>}
+          </ul>
+        </details>
       </Panel>
       <Panel title="Exceptions" description="Onboarding and right-to-work items, and access that no longer matches someone's state.">
         <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">

@@ -104,14 +104,14 @@ export type AuditRecord = {
 export type Person = {
   id: string
   name: string
-  /** Every Stage 10 fixture is synthetic. Live records are never edited from here. */
-  synthetic: true
+  /** True only for test fixtures. Live people come from barbers + Stage 10 history. */
+  synthetic: boolean
   /** App account id, if the person has a login. */
   accountId: string | null
-  contact: { email: string; phone: string }
-  /** HR and self only. */
-  sensitive: { niNumber: string; taxCode: string; bankLast4: string }
-  dateOfBirth: ISODate
+  contact: { email: string | null; phone: string | null }
+  /** HR and self only. Not held for live people, so never invented. */
+  sensitive?: { niNumber: string; taxCode: string; bankLast4: string }
+  dateOfBirth: ISODate | null
 }
 
 export type Account = {
@@ -258,7 +258,9 @@ export type PeopleData = {
   instructions: InstructionRecord[]
   referrals: Referral[]
   ledger: LedgerEntry[]
+  /** Display names for ids with no person record (e.g. an owner manager without a barber row). */
+  directory?: Record<string, string>
 }
 
-/** The person looking. Resolved server-side from the session (or, in this preview, a synthetic persona). */
+/** The person looking. Resolved server-side from the session. */
 export type Viewer = { personId: string; isHr: boolean; accountSuspended?: boolean }

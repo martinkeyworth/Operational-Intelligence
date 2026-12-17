@@ -2,44 +2,40 @@ import "server-only"
 import { getAccessUser } from "@/lib/access"
 import { isHrUser } from "@/lib/access-rules"
 import type { AccessUser } from "@/lib/access-types"
-import { FIXTURE_TODAY, PERSONAS, fixtureData, parsePersona, type PersonaKey } from "./fixtures"
+import { londonToday } from "@/lib/pay-rates"
+import { loadLivePeople, type LivePeople } from "./live"
 import { isIsoDate, type ISODate, type PeopleData, type Viewer } from "./types"
 
 /**
- * Stage 10 runs on synthetic fixtures only. The migration
- * (scripts/stage-10-people-system.sql) is not applied, nothing here reads or
- * writes live people records, and there is no send path.
- *
- * Only a real HR login (Martin, Cosmin, Luke) can open the exemplar. Inside it,
- * HR can view as a synthetic persona to demonstrate the manager and staff
- * boundaries — every read still goes through the same server-side handlers.
+ * Stage 10 reads live records: barbers, users, payslips and confirmations,
+ * plus the Stage 10 history tables. The viewer is always the signed-in user —
+ * there is no "view as" on live data. Scope (HR / manager / self) is decided
+ * server-side by viewLevel(); nothing here sends anything to TaxAssist.
  */
-export const PEOPLE_SYSTEM_DATA_SOURCE = "synthetic" as const
+export const PEOPLE_SYSTEM_DATA_SOURCE = "live" as const
 
 export type PeopleContext = {
   user: AccessUser
-  persona: PersonaKey
   viewer: Viewer
   data: PeopleData
+  gaps: LivePeople["gaps"]
+  migrated: boolean
   today: ISODate
   asOf: ISODate
 }
 
-export function canOpenExemplar(user: AccessUser | null): user is AccessUser {
-  return !!user && isHrUser(user)
+export async function resolveContext(user: AccessUser, params: { asOf?: string | null }): Promise<PeopleContext> {
+  const live = await loadLivePeople()
+  const today = londonToday()
+  const asOf = params.asOf && isIsoDate(params.asOf) ? params.asOf : today
+  const viewer: Viewer = { personId: live.personForUser(user.id), isHr: isHrUser(user) }
+  return { user, viewer, data: live.data, gaps: viewer.isHr ? live.gaps : [], migrated: live.migrated, today, asOf }
 }
 
-export function resolveContext(user: AccessUser, params: { as?: string | null; asOf?: string | null }): PeopleContext {
-  const persona = parsePersona(params.as)
-  const asOf = params.asOf && isIsoDate(params.asOf) ? params.asOf : FIXTURE_TODAY
-  return { user, persona, viewer: PERSONAS[persona].viewer, data: fixtureData(), today: FIXTURE_TODAY, asOf }
-}
-
-/** API routes: real HR session required, then the persona decides scope. */
+/** API routes: a real session is required; scope then comes from viewLevel(). */
 export async function apiContext(req: Request): Promise<{ ctx: PeopleContext } | { status: 401 | 403; error: string }> {
   const user = await getAccessUser()
   if (!user) return { status: 401, error: "Sign in first." }
-  if (!canOpenExemplar(user)) return { status: 403, error: "The Stage 10 exemplar is HR only while it is in preview." }
   const url = new URL(req.url)
-  return { ctx: resolveContext(user, { as: url.searchParams.get("as"), asOf: url.searchParams.get("asOf") }) }
+  return { ctx: await resolveContext(user, { asOf: url.searchParams.get("asOf") }) }
 }

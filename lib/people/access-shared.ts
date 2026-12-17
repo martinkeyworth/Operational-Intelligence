@@ -75,7 +75,7 @@ export type PersonView = {
   absences: { date: ISODate; kind: string; hours: number; reason?: string | null }[]
   rota: { date: ISODate; scheduledHours: number; workedHours: number; approved: boolean }[]
   /** HR and self only. */
-  contact?: { email: string; phone: string }
+  contact?: { email: string | null; phone: string | null }
   sensitive?: { niNumber: string; taxCode: string; bankLast4: string }
 }
 

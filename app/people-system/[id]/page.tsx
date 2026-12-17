@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation"
-import { AccessNotice } from "@/components/access-notice"
 import { Pill } from "@/components/automation/frame"
 import { PeopleFrame, Panel, gbp, nameOf, siteName } from "@/components/people-system/frame"
 import { getAccessUser } from "@/lib/access"
@@ -7,14 +6,14 @@ import { handlePersonGet } from "@/lib/people/api-shared"
 import { confirmationState, managerForPeriod } from "@/lib/people/confirm-shared"
 import { STATE_LABEL } from "@/lib/people/lifecycle-shared"
 import { holidayPosition } from "@/lib/people/payroll-shared"
-import { canOpenExemplar, resolveContext } from "@/lib/people/server"
-import { ATTR_LABEL, type PayBasis } from "@/lib/people/types"
+import { resolveContext, type PeopleContext } from "@/lib/people/server"
+import { ATTR_LABEL, type PayBasis, type PeopleData } from "@/lib/people/types"
 
 export const dynamic = "force-dynamic"
 
-function show(v: unknown, attr?: string): string {
+function show(data: PeopleData, v: unknown, attr?: string): string {
   if (v === null || v === undefined) return "—"
-  if (attr === "siteId") return siteName(v as number)
+  if (attr === "siteId") return siteName(data, v as number)
   if (typeof v === "object" && v && "kind" in v) {
     const p = v as PayBasis
     return p.kind === "hourly" ? `${gbp(p.rate)}/hour` : `${p.pct}% profit split`
@@ -22,20 +21,17 @@ function show(v: unknown, attr?: string): string {
   return String(v)
 }
 
-export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ as?: string; asOf?: string }> }) {
+export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ asOf?: string }> }) {
   const user = await getAccessUser()
   if (!user) redirect("/sign-in")
-  if (!canOpenExemplar(user)) {
-    return <AccessNotice user={user} meta="People system" title="People system" reason="The Stage 10 people-system exemplar is HR only while it is in preview." />
-  }
   const { id } = await params
-  const ctx = resolveContext(user, await searchParams)
+  const ctx = await resolveContext(user, await searchParams)
   const res = handlePersonGet(ctx.data, ctx.viewer, id, ctx.asOf, ctx.today)
   const path = `/people-system/${id}`
 
   if (res.status !== 200) {
     return (
-      <PeopleFrame user={user} persona={ctx.persona} path={path} asOf={ctx.asOf} title="Person record">
+      <PeopleFrame user={user} path={path} asOf={ctx.asOf} title="Person record">
         <div role="status" className="rounded-md border border-border bg-card p-4 text-sm text-foreground">
           <span className="font-medium">{res.status}:</span> {"error" in res.body ? res.body.error : ""}
         </div>
@@ -45,12 +41,12 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
 
   const p = res.body
   const full = p.level === "hr" || p.level === "self"
-  const resolveName = (attr: string, v: unknown) => (attr === "managerId" ? nameOf(ctx.data, v as string) : show(v, attr))
+  const resolveName = (attr: string, v: unknown) => (attr === "managerId" ? nameOf(ctx.data, v as string) : show(ctx.data, v, attr))
   const holiday = full ? holidayPosition(ctx.data, id, ctx.asOf) : null
   const payslips = full ? ctx.data.payslips.filter((s) => s.personId === id && s.periodEnd <= ctx.asOf) : []
 
   return (
-    <PeopleFrame user={user} persona={ctx.persona} path={path} asOf={ctx.asOf} title={p.name} subtitle={`${p.state ? STATE_LABEL[p.state] : "No state"}${p.stateSince ? ` since ${p.stateSince}` : ""} · viewing with ${p.level} access`}>
+    <PeopleFrame user={user} path={path} asOf={ctx.asOf} title={p.name} subtitle={`${p.state ? STATE_LABEL[p.state] : "No state"}${p.stateSince ? ` since ${p.stateSince}` : ""} · viewing with ${p.level} access`}>
       <Panel title={`As of ${p.asOf}`}>
         <dl className="grid gap-3 rounded-lg border border-border bg-card p-4 text-sm sm:grid-cols-3">
           {(["employmentType", "siteId", "managerId", "role", "weeklyHours", ...(full ? ["payBasis"] : [])] as (keyof typeof ATTR_LABEL)[]).map((k) => (

@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation"
-import { AccessNotice } from "@/components/access-notice"
 import { Pill } from "@/components/automation/frame"
 import { PeopleFrame, Panel, gbp, hrefWith, nameOf } from "@/components/people-system/frame"
 import { getAccessUser } from "@/lib/access"
@@ -9,23 +8,20 @@ import { DEMO_PERIOD } from "@/lib/people/fixtures"
 import { lockedRuleIds } from "@/lib/people/guards-shared"
 import { taxAssistDraft, taxAssistSendBlock } from "@/lib/people/payroll-shared"
 import { reconcileInstruction } from "@/lib/people/reconcile-shared"
-import { canOpenExemplar, resolveContext } from "@/lib/people/server"
+import { resolveContext } from "@/lib/people/server"
 
 export const dynamic = "force-dynamic"
 
-export default async function PayrollPage({ searchParams }: { searchParams: Promise<{ as?: string; asOf?: string }> }) {
+export default async function PayrollPage({ searchParams }: { searchParams: Promise<{ asOf?: string }> }) {
   const user = await getAccessUser()
   if (!user) redirect("/sign-in")
-  if (!canOpenExemplar(user)) {
-    return <AccessNotice user={user} meta="People system" title="Payroll" reason="The Stage 10 people-system exemplar is HR only while it is in preview." />
-  }
-  const ctx = resolveContext(user, await searchParams)
+  const ctx = await resolveContext(user, await searchParams)
   const path = "/people-system/payroll"
   const res = handleExportGet(ctx.data, ctx.viewer, DEMO_PERIOD.start, DEMO_PERIOD.end, DEMO_PERIOD.label)
 
   if (res.status !== 200) {
     return (
-      <PeopleFrame user={user} persona={ctx.persona} path={path} asOf={ctx.asOf} title="Payroll instruction">
+      <PeopleFrame user={user} path={path} asOf={ctx.asOf} title="Payroll instruction">
         <div role="status" className="rounded-md border border-border bg-card p-4 text-sm text-foreground">
           <span className="font-medium">{res.status}:</span> {"error" in res.body ? res.body.error : ""}
         </div>
@@ -42,7 +38,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   const completion = confirmationCompletion(ctx.data, ctx.data.payslips)
 
   return (
-    <PeopleFrame user={user} persona={ctx.persona} path={path} asOf={ctx.asOf} title={`Payroll instruction · ${instr.label}`} subtitle="Employed people go to payroll; self-employed days route to profit split and never appear here.">
+    <PeopleFrame user={user} path={path} asOf={ctx.asOf} title={`Payroll instruction · ${instr.label}`} subtitle="Employed people go to payroll; self-employed days route to profit split and never appear here.">
       <Panel title="Instruction" description={`Status ${instr.status} · content hash ${instr.contentHash} · idempotency key ${instr.idempotencyKey}`}>
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-[720px] text-sm">
@@ -94,7 +90,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
           <p className="text-foreground"><span className="text-muted-foreground">Subject</span> {draft.subject}</p>
           <pre className="whitespace-pre-wrap rounded-md bg-muted p-3 font-mono text-xs text-foreground">{draft.body}</pre>
           <p className="text-muted-foreground">Send: {sendBlock}</p>
-          <a href={hrefWith("/api/people-system/export", ctx.persona)} className="self-start rounded-md border border-border px-3 py-1.5 font-medium text-foreground hover:bg-muted">
+          <a href={hrefWith("/api/people-system/export")} className="self-start rounded-md border border-border px-3 py-1.5 font-medium text-foreground hover:bg-muted">
             Download {draft.attachmentName}
           </a>
         </div>
