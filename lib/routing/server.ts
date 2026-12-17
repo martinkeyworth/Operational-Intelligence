@@ -11,16 +11,19 @@ import { CEO_EMAIL, COO_EMAIL } from "@/lib/access-types"
 import { FUNCTION_AREAS, canonicalAreaKey } from "@/lib/function-areas"
 import { getActions, getLatestWeek, type ActionRow } from "@/lib/data"
 import { getSubmissionStatus, submissionHref } from "@/lib/submissions"
-import { getMyPayslipConfirmTasks } from "@/lib/payslip-confirm"
+import { getMyPayslipConfirmTasks, getPayslipConfirmFindings } from "@/lib/payslip-confirm"
 import { roleConfirmationsFor } from "@/lib/confirmation-store"
+import { ageOf, attachLinks, escalationItems, stampDates, type ActionRaidLink, type AgedItem } from "@/lib/routing/ageing-shared"
+import { loadActionRaidLinks, loadPayslipResolutions, loadStructuredSiteManagers } from "@/lib/routing/ageing-store"
 import {
   dedupe,
-  matchManagerName,
+  resolveSiteManagers,
   routeAreaItem,
   routeHoliday,
   routePayslipTask,
   routeRoleConfirmations,
   routeSubmission,
+  routeUnablePayslip,
   type Person,
   type RoutedItem,
   type RoutingDirectory,
@@ -30,10 +33,11 @@ const accountable = (key: string) =>
   FUNCTION_AREAS.find((a) => a.key === key)?.accountable.email.toLowerCase() ?? null
 
 /** Live people + roles + site managers. Suspended accounts never own anything. */
-export async function loadDirectory(): Promise<{ dir: RoutingDirectory; people: Person[] }> {
-  const [users, siteRows] = await Promise.all([
+export async function loadDirectory(): Promise<{ dir: RoutingDirectory; people: Person[]; siteResolution: Record<number, string[]> }> {
+  const [users, siteRows, structured] = await Promise.all([
     db.select({ id: userTable.id, email: userTable.email, name: userTable.name, suspendedAt: userTable.suspendedAt }).from(userTable),
     db.select({ id: sites.id, name: sites.name, managerName: sites.managerName }).from(sites),
+    loadStructuredSiteManagers().catch(() => ({}) as Record<number, string[]>),
   ])
   const people: Person[] = users
     .filter((u) => !u.suspendedAt)
@@ -41,12 +45,16 @@ export async function loadDirectory(): Promise<{ dir: RoutingDirectory; people: 
   const byEmail = (email: string | null) => (email ? people.find((p) => p.email === email.toLowerCase()) ?? null : null)
   const siteManagers: Record<number, Person[]> = {}
   const siteNames: Record<number, string> = {}
+  const siteResolution: Record<number, string[]> = {}
   for (const s of siteRows) {
     siteNames[s.id] = s.name
-    siteManagers[s.id] = matchManagerName(s.managerName, people)
+    const r = resolveSiteManagers(structured[s.id], s.managerName, people)
+    siteManagers[s.id] = r.people
+    siteResolution[s.id] = r.unresolved
   }
   return {
     people,
+    siteResolution,
     dir: {
       ceo: byEmail(CEO_EMAIL),
       coo: byEmail(COO_EMAIL),
@@ -72,6 +80,13 @@ export type RoutedLoad = {
   people: Person[]
   items: RoutedItem[]
   weekLabel: string | null
+  /** The week the weekly items belong to (clock basis). */
+  weekEnding: string | null
+  links: ActionRaidLink[]
+  /** Items outstanding 5+ days, with their age. */
+  aged: AgedItem[]
+  /** Site name tokens that matched nobody (unrouted, not mis-routed). */
+  siteResolution: Record<number, string[]>
 }
 
 /**
@@ -80,7 +95,7 @@ export type RoutedLoad = {
  * ownership locally. Read-only.
  */
 export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Promise<RoutedLoad> {
-  const { dir, people } = await loadDirectory()
+  const { dir, people, siteResolution } = await loadDirectory()
   const items: RoutedItem[] = []
 
   // Weekly inputs
@@ -102,6 +117,7 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
       startDate: leaveRequests.startDate,
       endDate: leaveRequests.endDate,
       days: leaveRequests.days,
+      createdAt: leaveRequests.createdAt,
       barberName: barbers.name,
       barberUserId: barbers.userId,
       managerUserId: barbers.managerUserId,
@@ -111,8 +127,9 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
     .where(and(eq(leaveRequests.kind, "holiday"), eq(leaveRequests.status, "Pending")))
     .orderBy(asc(leaveRequests.startDate))
   for (const h of leave)
-    items.push(
-      routeHoliday(
+    items.push({
+      createdAt: h.createdAt ? new Date(h.createdAt).toISOString().slice(0, 10) : null,
+      ...routeHoliday(
         {
           id: h.id,
           barberName: h.barberName,
@@ -126,12 +143,40 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
         },
         dir,
       ),
-    )
+    })
 
-  // Payslip confirmations (already period-correct per confirmer)
+  // Payslip confirmations (already period-correct per confirmer). The CEO's own
+  // receipts route to the HR/ops oversight queue, never to his personal list.
+  const resolutions = await loadPayslipResolutions().catch(() => [])
+  const resolved = new Set(resolutions.map((r) => `payslip:${r.payslipId}:${r.side}`))
   const payslipUsers = opts.payslipsFor ?? people.map((p) => p.userId)
   for (const uid of payslipUsers) {
-    for (const t of await getMyPayslipConfirmTasks(uid)) items.push(routePayslipTask({ ...t, confirmerUserId: uid }))
+    for (const t of await getMyPayslipConfirmTasks(uid)) {
+      const item = routePayslipTask({ ...t, confirmerUserId: uid }, dir)
+      if (item.oversightOnly && resolved.has(item.key)) continue
+      items.push(item)
+    }
+  }
+
+  // Payslip sides nobody can confirm (no login / suspended): HR oversight only.
+  if (!opts.payslipsFor) {
+    const findings = await getPayslipConfirmFindings(todayIso()).catch(() => [])
+    for (const f of findings) {
+      if (f.kind !== "payslip-unable-to-confirm") continue
+      const [, id, side] = f.dedupeKey.split(":")
+      const key = `payslip:${id}:${side}`
+      if (resolved.has(key)) continue
+      items.push(
+        routeUnablePayslip({
+          payslipId: Number(id),
+          side: side as "individual" | "manager",
+          title: f.title,
+          detail: f.detail,
+          createdAt: f.dueDate,
+          dueDate: null,
+        }),
+      )
+    }
   }
 
   // Dual role: a site manager who is also an active barber at that site gets
@@ -226,11 +271,24 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
           overdue: a.overdue,
         },
         dir,
-      ),
+      ).map((r) => ({ ...r, dueDate: a.dueDate })),
     )
   }
 
-  return { dir, people, items: dedupe(items), weekLabel }
+  // Stage 13: clock basis, RAID links, and 5/10-day escalation items. Links are
+  // empty until scripts/stage-13-my-actions-raid.sql is applied, so no
+  // escalation item exists before then (ages still show).
+  const weekEnding = week ? String(week) : null
+  const today = todayIso()
+  const links = await loadActionRaidLinks().catch(() => [])
+  const stamped = attachLinks(stampDates(dedupe(items), weekEnding), links)
+  const aged: AgedItem[] = []
+  for (const item of stamped) {
+    const age = ageOf(item, today)
+    if (age?.outstanding) aged.push({ item, age })
+  }
+  const all = dedupe([...stamped, ...escalationItems(aged, links, dir)])
+  return { dir, people, items: all, weekLabel, weekEnding, links, aged, siteResolution }
 }
 
 /**

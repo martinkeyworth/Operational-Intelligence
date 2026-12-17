@@ -59,6 +59,36 @@ export function ageLabel(a: Age): string {
   return a.days === 0 ? since : `${a.days} day${a.days === 1 ? "" : "s"} · ${since}`
 }
 
+/**
+ * Clock basis for items whose source has no explicit date. Weekly inputs are due
+ * the Monday after their Saturday week ending; a daily takings entry is due that day.
+ * Items that already carry dueDate/createdAt are left alone.
+ */
+export function stampDates(items: RoutedItem[], weekEnding: string | null): RoutedItem[] {
+  return items.map((i) => {
+    if (i.dueDate || i.createdAt) return i
+    const parts = i.key.split(":")
+    if (i.key.startsWith("takings-self-day:")) return { ...i, dueDate: parts[2] ?? null }
+    const weekFromKey =
+      i.key.startsWith("takings-self-week:") || i.key.startsWith("takings-manager:")
+        ? parts[2]
+        : i.key.startsWith("role-confirm:")
+          ? parts[2]
+          : i.key.startsWith("submission:")
+            ? weekEnding
+            : null
+    return weekFromKey && /^\d{4}-\d{2}-\d{2}$/.test(weekFromKey)
+      ? { ...i, dueDate: addDays(weekFromKey, WEEKLY_DUE_OFFSET_DAYS) }
+      : i
+  })
+}
+
+/** Attach each item's RAID link id (for the two-way link in My actions / oversight). */
+export function attachLinks(items: RoutedItem[], links: ActionRaidLink[]): RoutedItem[] {
+  const by = new Map(links.filter((l) => !l.closedByActionAt).map((l) => [l.actionKey, l.raidItemId]))
+  return items.map((i) => (by.has(i.key) ? { ...i, raidItemId: by.get(i.key)! } : i))
+}
+
 /** Idempotency key: one RAID item per action, ever. */
 export const actionLinkKey = (actionKey: string) => `my-actions:${actionKey}`
 

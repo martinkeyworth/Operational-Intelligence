@@ -226,6 +226,7 @@ export async function getMyPayslipConfirmTasks(userId: string): Promise<ConfirmT
           taxWeek: s.taxWeek,
           payDate: s.payDate,
           status: statuses.get(s.id)!,
+          uploadedOn: s.createdAt ? new Date(s.createdAt).toISOString() : null,
         })),
     )
   } catch (e) {

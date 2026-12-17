@@ -78,6 +78,8 @@ export type RoutedItem = {
   oversightOnly?: boolean
   /** RAID type the item ages into (Issue unless the source is a risk). */
   raidType?: "I" | "R"
+  /** RAID item this action is linked to once it ages past 5 days. */
+  raidItemId?: number | null
 }
 
 /**
@@ -246,6 +248,43 @@ export type PayslipTaskInput = {
   detail: string
   href: string
   confirmerUserId: string
+  createdAt?: string | null
+  dueDate?: string | null
+}
+
+export type UnablePayslipInput = {
+  payslipId: number
+  side: "individual" | "manager"
+  title: string
+  detail: string
+  /** Upload date (when it became actionable). */
+  createdAt: string | null
+  dueDate: string | null
+}
+
+/**
+ * A payslip side nobody can confirm (no login, suspended): an HR process issue
+ * in the oversight queue. Never a personal action, never substituted by anyone.
+ */
+export function routeUnablePayslip(u: UnablePayslipInput): RoutedItem {
+  return {
+    key: `payslip:${u.payslipId}:${u.side}`,
+    category: "Payslip",
+    title: `Payslip ${u.side} side cannot be confirmed`,
+    detail: `${u.title} · ${u.detail}`,
+    href: `/payslips/${u.payslipId}`,
+    siteId: null,
+    ownerUserIds: [],
+    ownerLabel: UNABLE_PAYSLIP_OVERSIGHT_LABEL,
+    rule: "payslip-unable-oversight",
+    reason: "Nobody is able to confirm this side: HR (Luke) fixes the process. It is never confirmed on the person's behalf",
+    unrouted: false,
+    escalated: false,
+    overdue: false,
+    oversightOnly: true,
+    createdAt: u.createdAt,
+    dueDate: u.dueDate,
+  }
 }
 
 /**
@@ -257,8 +296,10 @@ export const CEO_PAYSLIP_OVERSIGHT_LABEL = "Oversight: CEO payslip receipts (HR 
 export const UNABLE_PAYSLIP_OVERSIGHT_LABEL = "Oversight: payslips nobody can confirm (HR Luke)"
 
 export function routePayslipTask(t: PayslipTaskInput, dir?: RoutingDirectory): RoutedItem {
+  const dates = { createdAt: t.createdAt ?? null, dueDate: t.dueDate ?? null }
   if (dir?.ceo && t.side === "individual" && t.confirmerUserId === dir.ceo.userId) {
     return {
+      ...dates,
       key: `payslip:${t.payslipId}:${t.side}`,
       category: "Payslip",
       title: `CEO payslip receipt unconfirmed: ${t.title.replace(/^Confirm (receipt of )?/i, "")}`,
@@ -276,6 +317,7 @@ export function routePayslipTask(t: PayslipTaskInput, dir?: RoutingDirectory): R
     }
   }
   return {
+    ...dates,
     key: `payslip:${t.payslipId}:${t.side}`,
     category: "Payslip",
     title: t.title,

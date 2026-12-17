@@ -205,6 +205,10 @@ export type ConfirmTask = {
   title: string
   detail: string
   href: string
+  /** Upload date: when the task became actionable. */
+  createdAt?: string | null
+  /** Stage 8 flag date (upload + 7 days). */
+  dueDate?: string | null
 }
 
 export type PayslipForTasks = {
@@ -214,15 +218,20 @@ export type PayslipForTasks = {
   taxWeek: number | null
   payDate: string | null
   status: PayslipConfirmStatus
+  uploadedOn?: string | null
 }
+
+const plusDays = (iso: string, n: number) => new Date(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** The open confirmation tasks for one user. A task disappears as soon as its side is confirmed. */
 export function tasksForUser(userId: string, payslips: PayslipForTasks[]): ConfirmTask[] {
   const tasks: ConfirmTask[] = []
   for (const p of payslips) {
     const paid = p.payDate ? `Paid ${p.payDate}` : "Pay date not recorded"
+    const dates = p.uploadedOn ? { createdAt: p.uploadedOn.slice(0, 10), dueDate: plusDays(p.uploadedOn, 7) } : {}
     if (canConfirm(userId, p.status.manager))
       tasks.push({
+        ...dates,
         key: `payslip-manager-${p.id}`,
         side: "manager",
         payslipId: p.id,
@@ -232,6 +241,7 @@ export function tasksForUser(userId: string, payslips: PayslipForTasks[]): Confi
       })
     if (canConfirm(userId, p.status.individual))
       tasks.push({
+        ...dates,
         key: `payslip-individual-${p.id}`,
         side: "individual",
         payslipId: p.id,
