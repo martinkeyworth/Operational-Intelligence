@@ -8,6 +8,7 @@ import { addDaysIso, weekEndingFor } from "@/lib/rota-shared"
 import { fmtDay, fmtMoney } from "@/lib/pay-shared"
 import { declarationDueDate } from "@/lib/declarations-shared"
 import { COMPLIANCE_START_WEEK } from "@/lib/compliance"
+import { PAY_TERMS_HREF, pendingPayTermIds } from "@/lib/pay-terms-shared"
 
 export type HrTask = { key: string; label: string; detail?: string; href: string; overdue?: boolean }
 
@@ -36,9 +37,13 @@ export async function getApprenticeTasks(barberId: number): Promise<HrTask[]> {
           )
       : Promise.resolve([]),
     db
-      .select({ id: barberPayRates.id })
+      .select({
+        id: barberPayRates.id,
+        effectiveFrom: barberPayRates.effectiveFrom,
+        acknowledgedAt: barberPayRates.acknowledgedAt,
+      })
       .from(barberPayRates)
-      .where(and(eq(barberPayRates.barberId, barberId), isNull(barberPayRates.acknowledgedAt))),
+      .where(eq(barberPayRates.barberId, barberId)),
     db
       .select()
       .from(apprenticeWagePayments)
@@ -72,8 +77,13 @@ export async function getApprenticeTasks(barberId: number): Promise<HrTask[]> {
       detail: `Paid ${fmtDay(String(c.paidOn))}${c.receiptNumber ? ` · receipt ${c.receiptNumber}` : ""}`,
       href: "/team/pay",
     })
-  if (terms.length)
-    tasks.push({ key: "pay-terms", label: "Confirm your pay rate and hours", href: "/team#my-pay" })
+  // Same rule as the Your pay card: only current/next unconfirmed terms count.
+  const pendingTerms = pendingPayTermIds(
+    terms.map((t) => ({ id: t.id, effectiveFrom: String(t.effectiveFrom), acknowledgedAt: t.acknowledgedAt })),
+    today,
+  )
+  if (pendingTerms.length)
+    tasks.push({ key: "pay-terms", label: "Confirm your pay rate and hours", href: PAY_TERMS_HREF })
   if (rota > 0)
     tasks.push({
       key: "rota",
