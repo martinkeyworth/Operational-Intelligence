@@ -75,11 +75,12 @@ export const ATTESTATION_VERSION = "2026-12-v1"
 export const ATTESTATION_TEXT =
   "I confirm that all of the information in this confirmation is true and accurate."
 
-export type AttestationScope = "site-confirmation" | "takings-manager" | "payslip-manager" | "holiday-approval"
+export type AttestationScope = "site-confirmation" | "takings-manager" | "takings-barber" | "payslip-manager" | "holiday-approval"
 
 export const ATTESTATION_SCOPE_LABEL: Record<AttestationScope, string> = {
   "site-confirmation": "Site weekly confirmation",
   "takings-manager": "Takings manager confirmation",
+  "takings-barber": "Barber weekly takings attestation",
   "payslip-manager": "Payslip manager confirmation",
   "holiday-approval": "Holiday approval",
 }

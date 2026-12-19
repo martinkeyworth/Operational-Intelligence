@@ -11,6 +11,7 @@ import { and, eq, gte, lte, sql, desc } from "drizzle-orm"
 import { weekEndingFor, weekDates } from "@/lib/format"
 import { computeRtb } from "@/lib/rtb"
 import { isDuplicateLine } from "@/lib/takings-self-shared"
+import { takingsWeekSchemaReady } from "@/lib/confirmation-store"
 
 export type TakingsMethod = "cash" | "card"
 export type TakingsKind = "cut" | "no_show" | "tip" | "retail"
@@ -110,6 +111,15 @@ export async function recordDailyTakings(args: {
   return { date, cash, card, tips, unconfirmedNoShows, retailSales, retailItems, weekEnding, rollup }
 }
 
+/** The barber-edited cash/card RTB for a week, or null when it follows the RTB engine. */
+async function editedRentFor(barberId: number, weekEnding: string): Promise<{ cashRent: number; cardRent: number } | null> {
+  if (!(await takingsWeekSchemaReady())) return null
+  const res = await db.execute(sql`select cash_rent, card_rent from weekly_takings
+    where barber_id = ${barberId} and week_ending = ${weekEnding} and rent_edited_at is not null`)
+  const row = ((res as { rows?: Record<string, unknown>[] }).rows ?? (res as unknown as Record<string, unknown>[]))[0]
+  return row ? { cashRent: Number(row.cash_rent), cardRent: Number(row.card_rent) } : null
+}
+
 /**
  * Sum a barber's daily rows for the given week, compute RTB, and upsert the
  * weekly_takings row. Returns the resulting weekly totals + RTB split.
@@ -143,12 +153,15 @@ export async function recomputeWeeklyRollup(barberId: number, weekEnding: string
   const retailItems = rows.reduce((s, r) => s + Number(r.retailItems ?? 0), 0)
   const total = cash + card
 
-  const rtb = computeRtb({
+  const computed = computeRtb({
     cash,
     card,
     barberPct: barber.barberPct == null ? null : Number(barber.barberPct),
     cardCap: barber.cardRtbCap == null ? null : Number(barber.cardRtbCap),
   })
+  // A barber's own RTB edit is kept; any resulting mismatch shows as a variance.
+  const edited = await editedRentFor(barberId, weekEnding)
+  const rtb = edited ? { ...computed, ...edited, totalRent: edited.cashRent + edited.cardRent } : computed
 
   await db
     .insert(weeklyTakings)

@@ -10,6 +10,7 @@ import {
 } from "@/lib/daily-takings"
 import { todayIso, weekEndingFor } from "@/lib/format"
 import { takingsDateEditable } from "@/lib/takings-self-shared"
+import { afterDailyEdit, dailySnapshot, lineDateFor } from "@/lib/takings-week"
 
 /**
  * A barber may add/remove cuts for ANY day of the CURRENT week, up to today,
@@ -68,6 +69,7 @@ export async function addTakingsLine(formData: FormData) {
       : "cut"
   if (amount <= 0) return { ok: false as const, error: "Enter an amount." }
 
+  const before = await dailySnapshot(barber.id, date)
   await addTakingsLineEntry({
     barberId: barber.id,
     siteId: barber.siteId,
@@ -77,6 +79,14 @@ export async function addTakingsLine(formData: FormData) {
     kind,
     enteredByUserId: user.id,
   })
+  await afterDailyEdit({
+    barberId: barber.id,
+    siteId: barber.siteId,
+    weekEnding: weekEndingFor(date),
+    date,
+    before,
+    actor: { id: user.id, name: user.name || user.email },
+  })
 
   revalidateTakings(barber.siteId)
   return { ok: true as const }
@@ -85,21 +95,32 @@ export async function addTakingsLine(formData: FormData) {
 /** Remove a line (own entries only) — current week, before the manager signs
  *  off. */
 export async function deleteTakingsLine(formData: FormData) {
-  const { barber } = await currentBarber()
+  const { user, barber } = await currentBarber()
   const id = Number(formData.get("id"))
   if (!Number.isFinite(id)) return { ok: false as const }
 
-  const rawDate = String(formData.get("date") ?? "").trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
-    // Guard the lock BEFORE deleting so a locked line is never removed.
-    await assertEditable(rawDate, barber.siteId)
-  }
+  // The line's own date (not the posted one) decides the lock, so a locked
+  // line can never be removed by posting a different date.
+  const lineDate = await lineDateFor(id, barber.id)
+  if (!lineDate) return { ok: false as const }
+  await assertEditable(lineDate, barber.siteId)
 
-  await deleteTakingsLineEntry({
+  const before = await dailySnapshot(barber.id, lineDate)
+  const removed = await deleteTakingsLineEntry({
     id,
     barberId: barber.id,
     siteId: barber.siteId,
   })
+  if (removed) {
+    await afterDailyEdit({
+      barberId: barber.id,
+      siteId: barber.siteId,
+      weekEnding: weekEndingFor(removed.date),
+      date: removed.date,
+      before,
+      actor: { id: user.id, name: user.name || user.email },
+    })
+  }
 
   revalidateTakings(barber.siteId)
   return { ok: true as const }

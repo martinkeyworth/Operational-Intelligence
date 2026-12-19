@@ -24,6 +24,31 @@ export const confirmationSchemaReady = cache(async (): Promise<boolean> => {
   }
 })
 
+/**
+ * scripts/stage-16-takings-week.sql: weekly_takings.rent_edited_at/_by (so a
+ * barber's RTB edit survives the daily rollup) and the 'takings-barber'
+ * attestation scope. Until applied, RTB edits and barber attestations refuse.
+ */
+export const takingsWeekSchemaReady = cache(async (): Promise<boolean> => {
+  try {
+    const r = rowsOf(
+      await db.execute(sql`select
+        exists (select 1 from information_schema.columns
+          where table_schema = 'public' and table_name = 'weekly_takings' and column_name = 'rent_edited_at') as a,
+        exists (select 1 from pg_constraint
+          where conname = 'confirmation_attestations_scope_check'
+            and pg_get_constraintdef(oid) like '%takings-barber%') as b`),
+    )[0]
+    return r?.a === true && r?.b === true
+  } catch (e) {
+    console.error("[confirmations] takings-week schema check failed", e)
+    return false
+  }
+})
+
+export const TAKINGS_WEEK_MIGRATION_PENDING =
+  "Weekly RTB edits and barber attestation need a database update that hasn't been applied yet. Nothing was saved."
+
 export const CONFIRM_PREVIEW_LOCK =
   "This is a preview build, which shares the live database, so confirmations are locked here. Nothing was saved."
 export const CONFIRM_MIGRATION_PENDING =

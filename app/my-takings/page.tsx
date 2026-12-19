@@ -1,14 +1,20 @@
 import Link from "next/link"
-import { ChevronRight, Lock, PencilLine } from "lucide-react"
+import { Lock, PencilLine } from "lucide-react"
 import { requireUser } from "@/lib/access"
 import { getTodayForBarber } from "@/lib/today"
+import { loadBarberWeek } from "@/lib/takings-week"
+import { CONFIRM_PREVIEW_LOCK, TAKINGS_WEEK_MIGRATION_PENDING } from "@/lib/confirmation-store"
 import { AppShell } from "@/components/app-shell"
+import { DayBreakdownList } from "@/components/my-takings/day-breakdown-list"
+import { WeeklyRtbPanel } from "@/components/my-takings/weekly-rtb-panel"
 import { fmtDate, fmtGBP } from "@/lib/format"
 
 export const metadata = {
   title: "My week's takings · LTZ",
   description: "Your takings for this week, day by day.",
 }
+
+const gbp = (n: number) => fmtGBP(n, { decimals: true })
 
 export default async function MyTakingsPage({
   searchParams,
@@ -20,14 +26,25 @@ export default async function MyTakingsPage({
   // A week-ending date selects that week; getTodayForBarber only honours the
   // current week or an unconfirmed last week, and otherwise falls back to today.
   const data = await getTodayForBarber(user, week)
+  const weekData = await loadBarberWeek(data.barberId, data.weekEnding)
 
-  const rows: { label: string; value: number }[] = [
-    { label: "Cash", value: data.weekCash },
-    { label: "Card", value: data.weekCard },
-    { label: "Tips", value: data.weekTips },
-    { label: "No-shows", value: data.weekNoShows },
-    { label: "Retail sales", value: data.weekRetailSales },
-  ]
+  const totals = weekData?.totals
+  const rows: { label: string; value: number; inTotal: boolean }[] = totals
+    ? [
+        { label: "Cash", value: totals.cash, inTotal: true },
+        { label: "Card", value: totals.card, inTotal: true },
+        { label: "Tips", value: totals.tips, inTotal: false },
+        { label: "No-shows", value: totals.noShows, inTotal: false },
+        { label: "Retail sales", value: totals.retail, inTotal: false },
+      ]
+    : []
+
+  const writesBlocked =
+    process.env.VERCEL_ENV === "preview"
+      ? CONFIRM_PREVIEW_LOCK
+      : weekData && !weekData.schemaReady
+        ? TAKINGS_WEEK_MIGRATION_PENDING
+        : undefined
 
   return (
     <AppShell user={user}>
@@ -46,41 +63,38 @@ export default async function MyTakingsPage({
 
         <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-foreground">Week total</h2>
-            <span className="text-2xl font-semibold tabular-nums text-foreground">{fmtGBP(data.weekTotal)}</span>
+            <h2 className="text-sm font-semibold text-foreground">Week total (cash + card)</h2>
+            <span className="text-2xl font-semibold tabular-nums text-foreground">{gbp(totals?.total ?? 0)}</span>
           </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             {rows.map((r) => (
               <div key={r.label} className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">{r.label}</dt>
-                <dd className="tabular-nums text-foreground">{fmtGBP(r.value)}</dd>
+                <dt className="text-muted-foreground">
+                  {r.label}
+                  {r.inTotal ? null : <span className="sr-only"> (not in total)</span>}
+                </dt>
+                <dd className="tabular-nums text-foreground">{gbp(r.value)}</dd>
               </div>
             ))}
           </dl>
         </section>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-foreground">Days</h2>
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
-            {data.weekDays.map((d) => (
-              <li key={d.date}>
-                <Link
-                  href={`/today?day=${d.date}`}
-                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted"
-                >
-                  <span className="text-foreground">
-                    {d.weekday} {d.dayNum}
-                    {d.isToday ? <span className="ml-2 text-xs text-muted-foreground">Today</span> : null}
-                  </span>
-                  <span className="flex items-center gap-2 text-muted-foreground">
-                    {d.hasEntries ? "Entered" : "Nothing entered"}
-                    <ChevronRight className="size-4" aria-hidden="true" />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <DayBreakdownList labels={data.weekDays} days={weekData?.days ?? []} />
+
+        {weekData ? (
+          <WeeklyRtbPanel
+            barberId={weekData.barberId}
+            weekEnding={weekData.weekEnding}
+            cashRent={weekData.weekly ? weekData.weekly.cashRent : null}
+            cardRent={weekData.weekly ? weekData.weekly.cardRent : null}
+            rentEdited={weekData.rentEdited}
+            reconciliation={weekData.reconciliation}
+            attestation={weekData.attestation}
+            canEdit={!data.weekConfirmed}
+            lockedReason={data.weekConfirmed ? "This week is locked, so RTB can't be changed." : undefined}
+            writesBlocked={writesBlocked}
+          />
+        ) : null}
 
         {!data.weekConfirmed ? (
           <Link
