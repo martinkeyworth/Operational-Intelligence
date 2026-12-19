@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { confirmMyPayTerms } from "@/app/team/pay-actions"
 import { fmtDay, fmtHours, fmtMoney } from "@/lib/pay-shared"
 import type { MyPayTerms, PayRateEntry } from "@/lib/pay-rates"
+import { PAY_TERMS_ANCHOR } from "@/lib/pay-terms-shared"
 
 function Terms({
   entry,
@@ -87,7 +88,7 @@ export function MyPayCard({ pay, readOnly }: { pay: MyPayTerms; readOnly: boolea
 
   return (
     <Card
-      id="pay"
+      id={PAY_TERMS_ANCHOR}
       className={`flex scroll-mt-24 flex-col gap-4 p-5 ${needsConfirming ? "border-amber-500/50" : ""}`}
     >
       <div className="flex flex-col gap-1">

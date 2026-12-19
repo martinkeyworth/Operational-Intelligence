@@ -6,6 +6,8 @@ import { db } from "@/lib/db"
 import { barberPayRates } from "@/lib/db/schema"
 import { requireUser } from "@/lib/access"
 import { resolveBarberForUser } from "@/lib/team"
+import { londonToday } from "@/lib/pay-rates"
+import { PAY_TERM_CONFIRM_ERRORS, decidePayTermConfirm } from "@/lib/pay-terms-shared"
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -13,21 +15,36 @@ type Result = { ok: true } | { ok: false; error: string }
 export async function confirmMyPayTerms(formData: FormData): Promise<Result> {
   const user = await requireUser()
   const barber = await resolveBarberForUser({ id: user.id, name: user.name, email: user.email })
-  if (!barber) return { ok: false, error: "We couldn't find your staff record." }
-
   const rateId = Number(formData.get("rateId"))
-  if (!Number.isInteger(rateId) || rateId <= 0) return { ok: false, error: "Unknown pay terms." }
 
-  const [row] = await db
-    .select({ id: barberPayRates.id })
-    .from(barberPayRates)
-    .where(and(eq(barberPayRates.id, rateId), eq(barberPayRates.barberId, barber.id)))
-  if (!row) return { ok: false, error: "Unknown pay terms." }
+  // Only the caller's own rows are loaded, so another person's id can never match.
+  const ownRows = barber
+    ? (
+        await db
+          .select({
+            id: barberPayRates.id,
+            barberId: barberPayRates.barberId,
+            effectiveFrom: barberPayRates.effectiveFrom,
+            acknowledgedAt: barberPayRates.acknowledgedAt,
+          })
+          .from(barberPayRates)
+          .where(eq(barberPayRates.barberId, barber.id))
+      ).map((r) => ({ ...r, effectiveFrom: String(r.effectiveFrom) }))
+    : []
+
+  const decision = decidePayTermConfirm(barber?.id ?? null, rateId, ownRows, londonToday())
+  if (!decision.ok) return { ok: false, error: PAY_TERM_CONFIRM_ERRORS[decision.reason] }
 
   await db
     .update(barberPayRates)
     .set({ acknowledgedAt: new Date(), acknowledgedByUserId: user.id })
-    .where(and(eq(barberPayRates.id, rateId), isNull(barberPayRates.acknowledgedAt)))
+    .where(
+      and(
+        eq(barberPayRates.id, decision.rateId),
+        eq(barberPayRates.barberId, barber!.id),
+        isNull(barberPayRates.acknowledgedAt),
+      ),
+    )
 
   revalidatePath("/team")
   revalidatePath("/admin/pay-rates")
