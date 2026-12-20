@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { roleLabelsFor } from "../lib/role-guide"
+import { effectiveLeadAreas } from "../lib/role-guide"
 import { canConfirmAreaWeek, isFunctionalLead, leadEmailForSubmission, PROGRAMME_LEAD } from "../lib/lead-routing-shared"
 
 const base = {
@@ -16,16 +16,14 @@ const base = {
 const person = (name: string, email: string, over: Partial<typeof base> = {}) => ({ ...base, name, email, ...over })
 
 test("lead labels come only from the real-owner mapping, not stored lead_areas/flags", () => {
-  const cosmin = roleLabelsFor(person("Cosmin", "cosmin@lessthanzerobarbers.com"))
-  assert.ok(!cosmin.some((l) => /HR Lead|Marketing Lead|Training Lead|RTB Lead|L&D Manager/.test(l)), cosmin.join("|"))
-  assert.ok(cosmin.some((l) => /Capacity/.test(l)))
-  const martin = roleLabelsFor(person("Martin", "martin@lessthanzerobarbers.com"))
-  assert.ok(!martin.some((l) => / Lead$|L&D Manager/.test(l)), martin.join("|"))
-  const rossco = roleLabelsFor(person("Rossco", "heyuprossco@gmail.com", { leadAreas: ["Subletting"], isHrLead: false, isTrainingLead: false }))
-  assert.ok(!rossco.some((l) => /Subletting|Marketing/.test(l)), rossco.join("|"))
-  const mario = roleLabelsFor(person("Mario", "mario@lessthanzerobarbers.com"))
-  assert.ok(mario.some((l) => /Marketing/.test(l)) && mario.some((l) => /RTB/.test(l)))
-  assert.ok(!mario.some((l) => /HR|Training|Capacity/.test(l)), mario.join("|"))
+  const areas = (name: string, email: string, over: Partial<typeof base> = {}) =>
+    [...effectiveLeadAreas(person(name, email, over) as never)].sort()
+  assert.deepEqual(areas("Cosmin", "cosmin@lessthanzerobarbers.com"), ["Capacity", "Strategy", "Subletting"])
+  assert.deepEqual(areas("Martin", "martin@lessthanzerobarbers.com"), [])
+  assert.deepEqual(areas("Rossco", "heyuprossco@gmail.com", { leadAreas: ["Subletting"] }), [])
+  assert.deepEqual(areas("Mario", "mario@lessthanzerobarbers.com"), ["Marketing", "RTB"])
+  assert.deepEqual(areas("Ravi", "ravi@lessthanzerobarbers.com"), ["Training"])
+  assert.deepEqual(areas("Luke", "luke@lessthanzerobarbers.com"), ["HR"])
 })
 
 test("Marketing week confirm: Mario or an owner only, never a social-input site manager", () => {
