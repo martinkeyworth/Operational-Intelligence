@@ -1,6 +1,8 @@
 // Canonical functional areas for the LTZ governance model. Actions, KPIs and
 // risks are tagged by functionArea; these definitions drive the functional-area
-// reporting pages (overview + per-area detail).
+// reporting pages (overview + per-area detail). Accountable leads come from
+// lib/lead-routing-shared.ts (the single lead mapping).
+import { LEADS } from "@/lib/lead-routing-shared"
 
 export type FunctionAreaDef = {
   // Stable key used in URLs and matched against actions.functionArea.
@@ -25,7 +27,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Chair occupancy across barbershops — keeping every chair filled and reallocating or recruiting where seats sit empty.",
     ownerRole: "Operations",
-    accountable: { name: "Cosmin Șustăr", title: "COO", email: "cosmin@lessthanzerobarbers.com" },
+    accountable: LEADS.cosmin,
     icon: "Armchair",
   },
   {
@@ -35,7 +37,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Rent returned to the business per barber against the £/barber assumption. Flags sites returning below the expected contribution.",
     ownerRole: "Finance / Operations",
-    accountable: { name: "Mario Karaj", title: "Brand & Operations", email: "mario@lessthanzerobarbers.com" },
+    accountable: LEADS.mario,
     icon: "Banknote",
   },
   {
@@ -45,7 +47,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Weekly chair/room rent income per site against target. Below-target weeks raise a quarterly review.",
     ownerRole: "Operations",
-    accountable: { name: "Cosmin Șustăr", title: "COO", email: "cosmin@lessthanzerobarbers.com" },
+    accountable: LEADS.cosmin,
     icon: "Building2",
   },
   {
@@ -55,7 +57,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Academy throughput — private learners and apprentices against weekly capacity across training sites.",
     ownerRole: "Training Lead",
-    accountable: { name: "Ravi Bhachoo", title: "CTO", email: "ravi@lessthanzerobarbers.com" },
+    accountable: LEADS.ravi,
     icon: "GraduationCap",
   },
   {
@@ -65,7 +67,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Recruitment, retention, onboarding and people compliance across the group.",
     ownerRole: "HR Lead",
-    accountable: { name: "Luke Dilly", title: "CPO", email: "luke@lessthanzerobarbers.com" },
+    accountable: LEADS.luke,
     icon: "Users",
   },
   {
@@ -75,7 +77,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "Brand, social media reach and marketing-driven demand generation across all sites.",
     ownerRole: "Social Media",
-    accountable: { name: "Mario Karaj", title: "Brand & Operations", email: "mario@lessthanzerobarbers.com" },
+    accountable: LEADS.mario,
     icon: "Megaphone",
   },
   {
@@ -85,7 +87,7 @@ export const FUNCTION_AREAS: FunctionAreaDef[] = [
     description:
       "The 5x5 expansion strategy — market analysis, growth, partnerships, financial oversight and the director-level milestones behind the 2025–2030 plan.",
     ownerRole: "Director / COO",
-    accountable: { name: "Martin Wallis-Keyworth", title: "CEO", email: "martin@lessthanzerobarbers.com" },
+    accountable: LEADS.cosmin,
     icon: "Compass",
   },
 ]
