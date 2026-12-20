@@ -10,9 +10,9 @@ import {
 } from "@/lib/learning-types"
 import { getResponsesForCycle } from "@/lib/three-sixty"
 
-// The model used for the PBC analysis. gpt-5.4-mini is fast and reliable for
-// structured scoring; runs through the Vercel AI Gateway (zero-config).
-const PBC_MODEL = "openai/gpt-5.4-mini"
+import { museModel } from "@/lib/muse/muse"
+
+const PBC_MODEL = museModel()
 
 export type AiPbcResult = {
   performance: number

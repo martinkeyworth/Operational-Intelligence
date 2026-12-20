@@ -11,6 +11,7 @@ import { NarrativeForm } from "@/components/narrative-form"
 import { RootCausePanel } from "@/components/root-cause-panel"
 import { SendReportNow } from "@/components/send-report-now"
 import { fmtDate } from "@/lib/format"
+import { sanitizeStoredAiText } from "@/lib/muse/sanitize-shared"
 import { buildComparison, getOrCreateReport } from "@/lib/reporting"
 import { fmtWeekLong, type Rag } from "@/lib/data"
 import {
@@ -160,7 +161,7 @@ export default async function ReportPage({
             AI week-on-week analysis
           </h2>
           <div className="mt-3">
-            <Prose text={report?.aiAnalysis ?? null} />
+            <Prose text={sanitizeStoredAiText(report?.aiAnalysis)} />
           </div>
           {!report?.aiAnalysis && (
             <p className="mt-2 text-xs text-muted-foreground">
