@@ -68,7 +68,8 @@ export function AiCommentary({
     <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
       <div className="mb-1.5 flex items-center gap-1.5">
         <Sparkles className="h-3.5 w-3.5 text-primary" />
-        <span className="text-xs font-semibold text-primary">AI Commentary</span>
+        <span className="text-xs font-semibold text-primary">Automatic summary</span>
+        <span className="text-xs text-muted-foreground">(rule-based, not AI)</span>
       </div>
       <p className="text-xs leading-relaxed text-foreground/90">{commentary}</p>
     </div>

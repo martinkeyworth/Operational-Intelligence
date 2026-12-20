@@ -13,8 +13,10 @@ import {
 } from "@/lib/data"
 import { getPlanProgress } from "@/lib/vision"
 import { COMPANY_DOMAIN } from "@/lib/access-types"
+import { museModel } from "@/lib/muse/muse"
+import { newCorrelationId } from "@/lib/muse/sanitize-shared"
 
-const MODEL = "openai/gpt-5.4-mini"
+const MODEL = museModel()
 
 /** Public base URL for links in emails. */
 export function appBaseUrl(): string {
@@ -136,9 +138,9 @@ export async function runWeeklyAnalysis(weekEnding: string): Promise<{
   try {
     const plan = await getPlanProgress(new Date(weekEnding + "T00:00:00Z"))
     planLines = `Plan tracking (${plan.quarterLabel}, vs LTZ 2025–2030 plan):
-- Chair turnover (barbering + LTZ Woodseats): ${fmtGBP(plan.chairAnnualised)} annualised = ${plan.chairAttainmentPct}% of the ${fmtGBP(plan.chairMilestone)} ${plan.year} milestone (${plan.chairRag}).
-- Shops open: ${plan.shopsOpen} vs ${plan.shopsPlanned} planned by now (${plan.shopsRag}).
-- Headcount: ${plan.headcountActual} barbers vs ${plan.headcountPlanned} planned (4/shop) (${plan.headcountRag}).
+- Chair turnover (barbering + LTZ Woodseats): ${fmtGBP(plan.chairAnnualised)} annualised = ${plan.chairAttainmentPct}% of the ${fmtGBP(plan.chairMilestone)} ${plan.year} milestone.
+- Shops open: ${plan.shopsOpen} vs ${plan.shopsPlanned} planned by now.
+- Headcount: ${plan.headcountActual} barbers vs ${plan.headcountPlanned} planned (4/shop).
 - Academy income target ${plan.year}: ${fmtGBP(plan.academyMilestone)}. Total group revenue target: ${fmtGBP(plan.totalMilestone)} (£5m goal incl. all streams).${
       plan.nextOpeningLabel ? `\n- Next planned opening: ${plan.nextOpeningLabel}.` : ""
     }`
@@ -149,17 +151,17 @@ export async function runWeeklyAnalysis(weekEnding: string): Promise<{
   const tableLines = rows
     .map(
       (r) =>
-        `- ${r.area}: ${r.currPct}% (${r.currRag})` +
+        `- ${r.area}: ${r.currPct}% of target` +
         (r.prevPct === null
           ? " — no prior week"
-          : ` vs ${r.prevPct}% (${r.prevRag}) last week → ${r.trend}`),
+          : ` vs ${r.prevPct}% last week → ${r.trend}`),
     )
     .join("\n")
 
   const prompt = `You are the group performance analyst for Less Than Zero, a barbershop group.
-Analyse this week's KPI performance week-on-week. The overall business RAG is ${current.overallRag.toUpperCase()} at ${current.overallPct}% (last week: ${
-    previous ? `${previous.overallRag.toUpperCase()} ${previous.overallPct}%` : "n/a"
-  }).
+Analyse this week's KPI performance week-on-week. The overall business score is ${current.overallPct}% of target (last week: ${
+    previous ? `${previous.overallPct}%` : "n/a"
+  }). Describe performance as actual vs target, variance and trend only; do not use colour bands or traffic-light language.
 
 Area scores (this week vs last week):
 ${tableLines}
@@ -176,11 +178,9 @@ End with a one-line bottom line. Be specific, use the numbers, no fluff, max ~26
     const res = await generateText({ model: MODEL, prompt })
     analysis = res.text.trim()
   } catch (e) {
-    analysis =
-      "AI analysis could not be generated this week (" +
-      (e instanceof Error ? e.message : "unknown error") +
-      "). Area movements: \n" +
-      tableLines
+    // Never persist provider text; log a correlation ID and store the hard data only.
+    console.error(`[muse] ${newCorrelationId()} weekly analysis failed`, e instanceof Error ? e.name : "unknown")
+    analysis = "Analysis unavailable. Area movements (actual vs target):\n" + tableLines
   }
 
   await db
@@ -213,9 +213,7 @@ export async function reviewNarrative(weekEnding: string): Promise<string> {
 
   const prompt = `You are summarising the leadership commentary for Less Than Zero's weekly board report (week ending ${fmtWeekLong(
     weekEnding,
-  )}). Overall business RAG: ${report.overallRag?.toUpperCase() ?? "?"} (${
-    report.overallPct ?? "?"
-  }%).
+  )}). Overall business score: ${report.overallPct ?? "?"}% of target. Do not use colour bands or traffic-light language.
 
 Source material:
 ${parts}
@@ -250,9 +248,7 @@ export async function synthesiseFinalReview(
 
   const prompt = `You are writing the definitive executive review that leads Less Than Zero's weekly board report to the whole company (week ending ${fmtWeekLong(
     weekEnding,
-  )}). Overall business RAG: ${report.overallRag?.toUpperCase() ?? "?"} (${
-    report.overallPct ?? "?"
-  }%).
+  )}). Overall business score: ${report.overallPct ?? "?"}% of target. Do not use colour bands or traffic-light language.
 
 Fold these three inputs into ONE cohesive, decisive board-level narrative:
 
@@ -334,7 +330,7 @@ export async function runRootCauseAnalysis(
   const tableLines = rows
     .map(
       (r) =>
-        `- ${r.area}: ${r.currPct}% (${r.currRag})` +
+        `- ${r.area}: ${r.currPct}% of target` +
         (r.prevPct === null
           ? ""
           : ` vs ${r.prevPct}% last week → ${r.trend}`),
@@ -342,7 +338,7 @@ export async function runRootCauseAnalysis(
     .join("\n")
 
   const prompt = `You are the group operations analyst for Less Than Zero, a barbershop group.
-Overall business RAG this week: ${current.overallRag.toUpperCase()} at ${current.overallPct}%.
+Overall business score this week: ${current.overallPct}% of target. Do not use colour bands or traffic-light language.
 
 Area scores (this week vs last week):
 ${tableLines}
