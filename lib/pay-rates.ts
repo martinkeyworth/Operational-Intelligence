@@ -1,6 +1,7 @@
 import "server-only"
 import { asc, desc, eq, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
+import { londonToday } from "@/lib/dates-shared"
 import { barbers, barberPayRates, minimumWageRates, sites } from "@/lib/db/schema"
 import {
   MIN_WAGE_BANDS,
@@ -63,14 +64,7 @@ export type MinWageBandRow = {
 }
 
 /** Today's date (YYYY-MM-DD) in UK time, so rates switch over at UK midnight. */
-export function londonToday(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/London",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now)
-}
+export { londonToday }
 
 function toEntry(r: typeof barberPayRates.$inferSelect): PayRateEntry {
   const rate = Number(r.hourlyRate)

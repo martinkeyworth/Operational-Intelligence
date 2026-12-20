@@ -289,65 +289,59 @@ export function buildNavSections(user: NavUser): NavSection[] {
     })
   }
 
-  if (canSeeAutomationHub({ id: "", email: user.email, isCompany: !!user.isCompany, canViewDashboard: !!user.canViewDashboard, isOwner: !!user.isOwner, isHrLead: !!user.isHrLead })) {
-    sections.push({
-      id: "automation",
-      title: "Automation",
-      shortTitle: "Auto",
-      icon: Workflow,
-      href: "/automation",
-      description: "Payslip intake, weekly close, evidence packs, rule watch and daily exceptions.",
-      items: [
-        { href: "/automation", label: "Automation hub", icon: Workflow },
-        { href: "/automation/exceptions", label: "Daily exceptions", icon: ShieldAlert },
-        { href: "/automation/intake", label: "Payslip intake", icon: Inbox },
-        { href: "/automation/week-close", label: "Weekly close", icon: CalendarCheck },
-        { href: "/automation/evidence", label: "HMRC evidence pack", icon: FileText },
-        { href: "/automation/rules", label: "Rule watch", icon: Banknote },
-        { href: "/automation/access-review", label: "Access review", icon: Users },
-        { href: "/automation/cadence", label: "Cadence proof", icon: CalendarRange },
-        { href: "/automation/changes", label: "Change control", icon: ClipboardCheck },
-        { href: "/automation/site-photos", label: "Site photos", icon: Store },
-        { href: "/automation/people", label: "People rhythm", icon: UserSearch },
-        { href: "/automation/customers", label: "Customer loop", icon: Megaphone },
-        { href: "/people-system", label: "People system (preview)", icon: Users },
-      ],
-    })
-  }
-
+  // Programme: RAID, Data feeds and Automation grouped under one section.
+  // Each group keeps its own visibility predicate exactly as before.
+  const programmeItems: NavItem[] = []
   const feedViewer = { id: "", email: user.email, isCompany: !!user.isCompany, canViewDashboard: !!user.canViewDashboard, isOwner: !!user.isOwner, isHrLead: !!user.isHrLead }
-  if (canSeeFeeds(feedViewer)) {
-    sections.push({
-      id: "feeds",
-      title: "Data feeds",
-      shortTitle: "Feeds",
-      icon: LayoutGrid,
-      href: "/feeds",
-      description: "Live KPIs from source systems and app records, with freshness and the records behind each number.",
-      items: [
-        ...(user.canViewDashboard ? [{ href: "/leadership/weekly", label: "Weekly leadership view", icon: LayoutGrid }] : []),
-        ...(user.canViewDashboard ? [{ href: "/muse", label: "Muse analysis (preview)", icon: LayoutGrid }] : []),
-        { href: "/feeds", label: "Feed KPIs", icon: LayoutGrid },
-        { href: "/feeds/sources", label: "Feed sources", icon: Inbox },
-        ...(canSeeFeedHealth(feedViewer) ? [{ href: "/feeds/queue", label: "Queue health", icon: ShieldAlert }] : []),
-      ],
-    })
+  const raidViewer = { ...feedViewer, siteManagerSiteIds: user.siteManagerSiteIds }
+
+  if (canSeeRaid(raidViewer)) {
+    programmeItems.push(
+      { href: "/raid", label: "RAID register", icon: ShieldAlert, group: "RAID" },
+      { href: "/raid/review", label: "RAID review cadence", icon: CalendarCheck, group: "RAID" },
+      { href: "/raid/meetings", label: "Weekly RAID meeting", icon: CalendarCheck, group: "RAID" },
+      { href: "/raid/new", label: "Raise a RAID item", icon: ClipboardCheck, group: "RAID" },
+    )
   }
 
-  const raidViewer = { ...feedViewer, siteManagerSiteIds: user.siteManagerSiteIds }
-  if (canSeeRaid(raidViewer)) {
+  if (canSeeFeeds(feedViewer)) {
+    programmeItems.push(
+      ...(user.canViewDashboard ? [{ href: "/leadership/weekly", label: "Weekly leadership view", icon: LayoutGrid, group: "Data feeds" }] : []),
+      ...(user.canViewDashboard ? [{ href: "/muse", label: "Muse analysis (preview)", icon: LayoutGrid, group: "Data feeds" }] : []),
+      { href: "/feeds", label: "Feed KPIs", icon: LayoutGrid, group: "Data feeds" },
+      { href: "/feeds/sources", label: "Feed sources", icon: Inbox, group: "Data feeds" },
+      ...(canSeeFeedHealth(feedViewer) ? [{ href: "/feeds/queue", label: "Queue health", icon: ShieldAlert, group: "Data feeds" }] : []),
+    )
+  }
+
+  if (canSeeAutomationHub(feedViewer)) {
+    const g = "Automation"
+    programmeItems.push(
+      { href: "/automation", label: "Automation hub", icon: Workflow, group: g },
+      { href: "/automation/exceptions", label: "Daily exceptions", icon: ShieldAlert, group: g },
+      { href: "/automation/intake", label: "Payslip intake", icon: Inbox, group: g },
+      { href: "/automation/week-close", label: "Weekly close", icon: CalendarCheck, group: g },
+      { href: "/automation/evidence", label: "HMRC evidence pack", icon: FileText, group: g },
+      { href: "/automation/rules", label: "Rule watch", icon: Banknote, group: g },
+      { href: "/automation/access-review", label: "Access review", icon: Users, group: g },
+      { href: "/automation/cadence", label: "Cadence proof", icon: CalendarRange, group: g },
+      { href: "/automation/changes", label: "Change control", icon: ClipboardCheck, group: g },
+      { href: "/automation/site-photos", label: "Site photos", icon: Store, group: g },
+      { href: "/automation/people", label: "People rhythm", icon: UserSearch, group: g },
+      { href: "/automation/customers", label: "Customer loop", icon: Megaphone, group: g },
+      { href: "/people-system", label: "People system (preview)", icon: Users, group: g },
+    )
+  }
+
+  if (programmeItems.length > 0) {
     sections.push({
-      id: "raid",
-      title: "RAID",
-      icon: ShieldAlert,
-      href: "/raid",
-      description: "Risks, assumptions, issues and dependencies with owners, decisions, retests and escalation.",
-      items: [
-        { href: "/raid", label: "RAID register", icon: ShieldAlert },
-        { href: "/raid/review", label: "RAID review cadence", icon: CalendarCheck },
-        { href: "/raid/meetings", label: "Weekly RAID meeting", icon: CalendarCheck },
-        { href: "/raid/new", label: "Raise a RAID item", icon: ClipboardCheck },
-      ],
+      id: "programme",
+      title: "Programme",
+      shortTitle: "Programme",
+      icon: Workflow,
+      href: programmeItems[0].href,
+      description: "RAID, data feeds and automation — the programme machinery behind the weekly cycle.",
+      items: programmeItems,
     })
   }
 
