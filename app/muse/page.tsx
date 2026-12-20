@@ -4,7 +4,7 @@ import type { MuseResult } from "@/lib/muse/muse"
 import { fallbackNarrative, type NarrativeKind } from "@/lib/muse/narrative-shared"
 import { PROMPT_VERSION } from "@/lib/muse/prompts-shared"
 import { DISABLED_MESSAGE, ROLE_TYPES, narrativeDiff } from "@/lib/muse/intake-shared"
-import type { DraftRecord } from "@/lib/muse/intake-memory-shared"
+import type { DraftRecord } from "@/lib/muse/intake-store-shared"
 import { intakeAvailability, intakeStore, roleFor } from "@/lib/muse/intake-server"
 import { IntakePanel, type DraftView } from "@/components/muse/intake-panel"
 import { rankRaidFocus, reviewProposal, socialFunnel } from "@/lib/muse/loop-shared"
@@ -26,11 +26,21 @@ export default async function MusePage() {
   const todayISO = new Date().toISOString().slice(0, 10)
   // No model is called here. An approved Muse intake submission replaces the
   // deterministic summary; otherwise the summary is shown.
-  const store = intakeStore()
-  const availability = intakeAvailability()
+  const store = await intakeStore()
+  const availability = await intakeAvailability()
+  const [approvedCoo, approvedCeo, storedTokens, storedDrafts, storedRegister, storedAudit] = store
+    ? await Promise.all([
+        store.approvedNarrative(pack.weekEnding, "coo"),
+        store.approvedNarrative(pack.weekEnding, "ceo"),
+        store.listTokens(user.isOwner ? undefined : user.id, 10),
+        store.listDrafts(undefined, 20),
+        store.register(),
+        store.auditEvents(30),
+      ])
+    : [null, null, [], [], [], []]
   const role = roleFor(user)
   const view = (kind: NarrativeKind): { result: MuseResult; provenance?: string } => {
-    const approved = store?.approvedNarrative(pack.weekEnding, kind) ?? null
+    const approved = kind === "coo" ? approvedCoo : approvedCeo
     return {
       result: {
         kind,
@@ -74,7 +84,7 @@ export default async function MusePage() {
       social: (p.social ?? []).map((c) => ({ text: c.text, attribution: c.attribution })),
     }
   }
-  const tokens = (store?.listTokens(user.isOwner ? undefined : user.id) ?? []).slice(0, 10).map((t) => ({
+  const tokens = storedTokens.map((t) => ({
     id: t.id,
     createdAt: t.createdAt,
     expiresAt: t.expiresAt,
@@ -122,9 +132,9 @@ export default async function MusePage() {
             roleLabel={role === "ceo" ? "CEO" : role === "coo" ? "COO" : "leadership"}
             allowedTypes={ROLE_TYPES[role]}
             tokens={tokens}
-            drafts={(store?.listDrafts() ?? []).slice(0, 20).map(toDraftView)}
-            register={(store?.register() ?? []).map((r) => ({ id: r.id, title: r.action.title, owner: r.action.owner, dueDate: r.action.dueDate, approvedBy: r.approvedBy }))}
-            audit={(store?.auditEvents() ?? []).slice(0, 30).map((a) => ({ id: a.id, at: a.at, kind: a.kind, codes: a.codes }))}
+            drafts={storedDrafts.map(toDraftView)}
+            register={storedRegister.map((r) => ({ id: r.id, title: r.action.title, owner: r.action.owner, dueDate: r.action.dueDate, approvedBy: r.approvedBy }))}
+            audit={storedAudit.map((a) => ({ id: a.id, at: a.at, kind: a.kind, codes: a.codes }))}
           />
         </Section>
 

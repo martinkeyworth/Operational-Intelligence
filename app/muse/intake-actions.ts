@@ -16,13 +16,13 @@ const DENIED = "Only leadership can use Muse intake."
 export async function exportFactPack(): Promise<{ ok: true; bundle: ExportBundle } | { ok: false; message: string }> {
   const user = await leader()
   if (!user) return { ok: false, message: DENIED }
-  return handleExport(viewerFor(user), intakeDeps(), Date.now())
+  return handleExport(viewerFor(user), await intakeDeps(), Date.now())
 }
 
 export async function createIntakeToken(): Promise<{ ok: true; token: string; expiresAt: string } | { ok: false; message: string }> {
   const user = await leader()
   if (!user) return { ok: false, message: DENIED }
-  const r = await handleCreateToken(viewerFor(user), intakeDeps(), Date.now())
+  const r = await handleCreateToken(viewerFor(user), await intakeDeps(), Date.now())
   if (r.ok) revalidatePath("/muse")
   return r.ok ? { ok: true, token: r.token, expiresAt: r.expiresAt } : r
 }
@@ -30,11 +30,12 @@ export async function createIntakeToken(): Promise<{ ok: true; token: string; ex
 export async function revokeIntakeToken(id: string): Promise<{ ok: boolean; message?: string }> {
   const user = await leader()
   if (!user) return { ok: false, message: DENIED }
-  const store = intakeStore()
+  if (typeof id !== "string" || id.length > 64) return { ok: false, message: "Token not found." }
+  const store = await intakeStore()
   if (!store) return { ok: false, message: DISABLED_MESSAGE }
-  const tok = store.listTokens().find((t) => t.id === id)
+  const tok = await store.getToken(id)
   if (!tok || (tok.issuerUserId !== user.id && !user.isOwner)) return { ok: false, message: "Token not found." }
-  const ok = store.revokeToken(id, user.id, Date.now())
+  const ok = await store.revokeToken(id, user.id, Date.now())
   revalidatePath("/muse")
   return ok ? { ok } : { ok, message: "Token is already used or revoked." }
 }
@@ -45,7 +46,7 @@ export async function submitMuseJson(raw: string): Promise<PasteResult> {
   const user = await leader()
   if (!user) return { ok: false, message: DENIED }
   if (typeof raw !== "string" || Buffer.byteLength(raw) > MAX_BODY_BYTES) return { ok: false, message: "Submission is too large." }
-  const r = await handlePasteSubmission(raw, viewerFor(user), intakeDeps(), Date.now())
+  const r = await handlePasteSubmission(raw, viewerFor(user), await intakeDeps(), Date.now())
   if (r.ok) revalidatePath("/muse")
   return r.ok ? { ok: true, draftId: r.draftId, duplicate: r.duplicate } : { ok: false, message: r.message, errors: r.errors }
 }
@@ -54,9 +55,10 @@ export async function decideMuseDraft(id: string, decision: "approved" | "reject
   const user = await leader()
   if (!user) return { ok: false, message: DENIED }
   if (decision !== "approved" && decision !== "rejected") return { ok: false, message: "Unknown decision." }
-  const store = intakeStore()
+  if (typeof id !== "string" || id.length > 64) return { ok: false, message: "Submission not found." }
+  const store = await intakeStore()
   if (!store) return { ok: false, message: DISABLED_MESSAGE }
-  const r = store.decide(id, decision, { userId: user.id, name: user.name }, Date.now())
+  const r = await store.decide(id, decision, { userId: user.id, name: user.name }, Date.now())
   revalidatePath("/muse")
   return r.ok ? { ok: true } : { ok: false, message: r.reason }
 }

@@ -226,20 +226,20 @@ test("export → token → signed API submission → pending draft → approve �
   const file = JSON.parse(exp.bundle.file)
   const tok = await handleCreateToken(viewer, deps(store), NOW)
   assert.ok(tok.ok)
-  assert.equal(store.listTokens()[0].tokenHash, hashToken(tok.token))
-  assert.ok(!JSON.stringify(store.listTokens()).includes(tok.token), "raw token is never stored")
+  assert.equal((await store.listTokens())[0].tokenHash, hashToken(tok.token))
+  assert.ok(!JSON.stringify(await store.listTokens()).includes(tok.token), "raw token is never stored")
 
   const body = JSON.stringify({ ...narrativeSub(), manifest: file.manifest, manifestSignature: file.manifestSignature })
   const r = await post(store, tok.token, body)
   assert.ok(r.ok && r.status === 201)
-  assert.equal(store.approvedNarrative("2026-12-19", "coo"), null, "nothing live before approval")
-  assert.equal(store.listDrafts()[0].status, "pending")
+  assert.equal(await store.approvedNarrative("2026-12-19", "coo"), null, "nothing live before approval")
+  assert.equal((await store.listDrafts())[0].status, "pending")
 
   assert.equal((await post(store, tok.token, body, { key: "idem-key-0000000002" })).status, 409, "token is single-use")
-  assert.ok(store.decide(r.draftId, "approved", { userId: "u2", name: "Martin" }, NOW).ok)
-  assert.equal(store.decide(r.draftId, "rejected", { userId: "u2", name: "Martin" }, NOW).ok, false, "decisions are final")
-  assert.equal(store.approvedNarrative("2026-12-19", "coo")?.id, r.draftId)
-  assert.ok(store.auditEvents().every((a) => !JSON.stringify(a).includes(tok.token)))
+  assert.ok((await store.decide(r.draftId, "approved", { userId: "u2", name: "Martin" }, NOW)).ok)
+  assert.equal((await store.decide(r.draftId, "rejected", { userId: "u2", name: "Martin" }, NOW)).ok, false, "decisions are final")
+  assert.equal((await store.approvedNarrative("2026-12-19", "coo"))?.id, r.draftId)
+  assert.ok((await store.auditEvents()).every((a) => !JSON.stringify(a).includes(tok.token)))
 })
 
 test("API rejects bad signature, replay, skew, wrong content type and revoked/expired tokens", async () => {
@@ -256,7 +256,7 @@ test("API rejects bad signature, replay, skew, wrong content type and revoked/ex
   assert.equal((await post(store, t1.token, bad, { key: "replay-key-00000001" })).status, 422)
   assert.equal((await post(store, t1.token, bad, { key: "replay-key-00000001" })).status, 409)
 
-  store.revokeToken(store.listTokens()[0].id, "u1", NOW)
+  await store.revokeToken((await store.listTokens())[0].id, "u1", NOW)
   assert.equal((await post(store, t1.token, body, { key: "idem-key-0000000009" })).status, 401)
 
   const t2 = await handleCreateToken(viewer, deps(store), NOW - 3 * 3600_000)
@@ -270,7 +270,7 @@ test("token auto-revokes after repeated invalid submissions", async () => {
   assert.ok(t.ok)
   const bad = JSON.stringify({ ...narrativeSub(), extra: 1 })
   for (let i = 0; i < 5; i++) await post(store, t.token, bad, { key: `attempt-key-00000${i}0` })
-  assert.ok(store.listTokens()[0].revokedAt)
+  assert.ok((await store.listTokens())[0].revokedAt)
 })
 
 test("paste: valid draft, duplicate content is idempotent, reject never goes live", async () => {
@@ -279,8 +279,8 @@ test("paste: valid draft, duplicate content is idempotent, reject never goes liv
   const a = await handlePasteSubmission(raw, viewer, deps(store), NOW)
   const b = await handlePasteSubmission(raw, viewer, deps(store), NOW)
   assert.ok(a.ok && b.ok && b.duplicate && a.draftId === b.draftId)
-  store.decide(a.draftId, "rejected", { userId: "u2", name: "Martin" }, NOW)
-  assert.equal(store.approvedNarrative("2026-12-19", "coo"), null)
+  await store.decide(a.draftId, "rejected", { userId: "u2", name: "Martin" }, NOW)
+  assert.equal(await store.approvedNarrative("2026-12-19", "coo"), null)
 })
 
 test("approved actions land only in the preview register", async () => {
@@ -288,9 +288,9 @@ test("approved actions land only in the preview register", async () => {
   const sub = { schemaVersion: "muse-intake/1.0.0", ...signed(), submissionType: "actions", muse: { name: "M" }, actions: [{ title: "Run a Tuesday rebooking push", owner: "Cosmin", baselineFactId: F, successMetricFactId: F, dueDate: "2026-12-30", reviewDate: "2027-01-06", effort: "S", expectedImpact: "Close the £1,500.00 gap", factIds: [F] }] }
   const r = await handlePasteSubmission(JSON.stringify(sub), viewer, deps(store), NOW)
   assert.ok(r.ok)
-  assert.equal(store.register().length, 0)
-  store.decide(r.draftId, "approved", { userId: "u2", name: "Martin" }, NOW)
-  assert.equal(store.register().length, 1)
+  assert.equal((await store.register()).length, 0)
+  await store.decide(r.draftId, "approved", { userId: "u2", name: "Martin" }, NOW)
+  assert.equal((await store.register()).length, 1)
   const again = await handlePasteSubmission(JSON.stringify({ ...sub, muse: { name: "M2" } }), viewer, deps(store), NOW)
   assert.ok(!again.ok && again.errors?.some((e) => e.code === "duplicate"), "approved register is deduped against")
 })

@@ -1,36 +1,53 @@
 import "server-only"
 import { COO_EMAIL, isCeoEmail, type AccessUser } from "@/lib/access-types"
+import { pool } from "@/lib/db"
 import { loadMuseInputs } from "@/lib/muse/inputs"
 import { MIN_SECRET_LENGTH, type IntakeRole } from "@/lib/muse/intake-shared"
 import { MemoryIntakeStore } from "@/lib/muse/intake-memory-shared"
+import { PgIntakeStore, museIntakeSchemaReady, type PgDb } from "@/lib/muse/intake-pg"
+import type { IntakeStore } from "@/lib/muse/intake-store-shared"
 import type { IntakeData, IntakeDeps, Viewer } from "@/lib/muse/intake-handler-shared"
 
 export type IntakeAvailability =
-  | { enabled: true; mode: "preview-memory" }
-  | { enabled: false; reason: "not-configured" | "production-storage-pending" }
+  | { enabled: true; mode: "preview-memory" | "postgres" }
+  | { enabled: false; reason: "not-configured" | "schema-missing" }
 
 function intakeSecret(): string | null {
   const s = process.env.MUSE_INTAKE_SECRET
   return s && s.length >= MIN_SECRET_LENGTH ? s : null
 }
 
-/**
- * Preview shares the production database, so the only adapter built is the
- * in-memory preview store. Production stays disabled until the Postgres
- * adapter + scripts/muse-intake.sql are reviewed and applied.
- */
-export function intakeAvailability(): IntakeAvailability {
-  if (!intakeSecret()) return { enabled: false, reason: "not-configured" }
-  if (process.env.VERCEL_ENV === "production") return { enabled: false, reason: "production-storage-pending" }
-  return { enabled: true, mode: "preview-memory" }
+const isProduction = () => process.env.VERCEL_ENV === "production"
+
+const g = globalThis as unknown as { __museIntakeStore?: MemoryIntakeStore; __musePgStore?: PgIntakeStore; __museSchemaReady?: boolean }
+
+/** Only a positive result is cached, so applying the migration takes effect without a redeploy. */
+async function schemaReady(): Promise<boolean> {
+  if (g.__museSchemaReady) return true
+  try {
+    g.__museSchemaReady = await museIntakeSchemaReady(pool as unknown as PgDb)
+  } catch {
+    g.__museSchemaReady = false
+  }
+  return g.__museSchemaReady
 }
 
-const globalStore = globalThis as unknown as { __museIntakeStore?: MemoryIntakeStore }
+/**
+ * Production: Postgres (scripts/muse-intake.sql), enabled only once the secret is
+ * set and every intake table exists. Preview and local dev share the production
+ * database, so they use the in-memory store and never write to it.
+ */
+export async function intakeAvailability(): Promise<IntakeAvailability> {
+  if (!intakeSecret()) return { enabled: false, reason: "not-configured" }
+  if (!isProduction()) return { enabled: true, mode: "preview-memory" }
+  return (await schemaReady()) ? { enabled: true, mode: "postgres" } : { enabled: false, reason: "schema-missing" }
+}
 
-export function intakeStore(): MemoryIntakeStore | null {
-  if (!intakeAvailability().enabled) return null
-  globalStore.__museIntakeStore ??= new MemoryIntakeStore()
-  return globalStore.__museIntakeStore
+export async function intakeStore(): Promise<IntakeStore | null> {
+  const a = await intakeAvailability()
+  if (!a.enabled) return null
+  if (a.mode === "postgres") return (g.__musePgStore ??= new PgIntakeStore(pool as unknown as PgDb))
+  return (g.__museIntakeStore ??= new MemoryIntakeStore())
 }
 
 export async function loadIntakeData(nowMs = Date.now()): Promise<IntakeData> {
@@ -44,9 +61,9 @@ export async function loadIntakeData(nowMs = Date.now()): Promise<IntakeData> {
   }
 }
 
-export function intakeDeps(): IntakeDeps {
-  const enabled = intakeAvailability().enabled
-  return { secret: enabled ? intakeSecret() : null, store: intakeStore(), load: () => loadIntakeData() }
+export async function intakeDeps(): Promise<IntakeDeps> {
+  const store = await intakeStore()
+  return { secret: store ? intakeSecret() : null, store, load: () => loadIntakeData() }
 }
 
 export function roleFor(user: Pick<AccessUser, "email">): IntakeRole {

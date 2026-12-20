@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   const clientKey = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim().slice(0, 64)
   const r = await handleApiSubmission(
     { header: (n) => req.headers.get(n), rawBody, clientKey, nowMs: Date.now() },
-    intakeDeps(),
+    await intakeDeps(),
   )
   const body = r.ok
     ? { ok: true, draftId: r.draftId, duplicate: r.duplicate, status: "pending-approval" }

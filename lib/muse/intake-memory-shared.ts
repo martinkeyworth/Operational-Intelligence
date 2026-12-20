@@ -1,75 +1,32 @@
 import { randomBytes } from "node:crypto"
+import { MAX_TOKEN_ATTEMPTS, TOKEN_TTL_MS, canonicalJson, hashToken, mintToken, sha256, type IntakeTokenRecord } from "@/lib/muse/intake-shared"
 import {
-  MAX_TOKEN_ATTEMPTS,
-  TOKEN_TTL_MS,
-  canonicalJson,
-  hashToken,
-  mintToken,
-  sha256,
-  type IntakeRole,
-  type IntakeTokenRecord,
-  type Submission,
-  type SubmissionType,
-} from "@/lib/muse/intake-shared"
-import type { ProposedAction } from "@/lib/muse/narrative-shared"
+  SlidingWindowLimiter,
+  actionsOf,
+  type AddDraftResult,
+  type AuditEvent,
+  type AuditKind,
+  type CreateTokenInput,
+  type DecideResult,
+  type DraftInput,
+  type DraftRecord,
+  type IntakeStore,
+  type RegisterEntry,
+} from "@/lib/muse/intake-store-shared"
+
+export type { AuditEvent, AuditKind, DraftRecord, DraftStatus, RegisterEntry } from "@/lib/muse/intake-store-shared"
 
 /**
- * PREVIEW-ONLY storage adapter. Preview shares the production database, so
- * nothing here touches it: state lives in process memory and is lost when the
- * server restarts. Production needs the Postgres adapter described in
- * scripts/muse-intake.sql (not applied); until then intake is disabled there.
+ * PREVIEW-ONLY adapter. Preview shares the production database, so nothing here
+ * touches it: state lives in process memory and is lost on restart. Production
+ * uses PgIntakeStore (lib/muse/intake-pg.ts).
  */
-
-export type AuditKind =
-  | "export"
-  | "token-created"
-  | "token-revoked"
-  | "token-auto-revoked"
-  | "submission-received"
-  | "submission-rejected"
-  | "draft-created"
-  | "approved"
-  | "rejected"
-
-/** Codes and ids only: never tokens, secrets, raw bodies or free text. */
-export type AuditEvent = { id: number; at: string; kind: AuditKind; actor: string; ref: string | null; codes: string[] }
-
-export type DraftStatus = "pending" | "approved" | "rejected"
-
-export type DraftRecord = {
-  id: string
-  type: SubmissionType
-  weekEnding: string
-  factPackHash: string
-  factPackVersion: string
-  promptVersion: string
-  submittedBy: { userId: string; name: string; role: IntakeRole; via: "paste" | "api" }
-  muse: { name: string; version?: string }
-  payload: Submission
-  contentHash: string
-  checks: string[]
-  citedFacts: string[]
-  status: DraftStatus
-  createdAt: string
-  decidedAt: string | null
-  decidedBy: { userId: string; name: string } | null
-}
-
-export type RegisterEntry = {
-  id: string
-  draftId: string
-  action: ProposedAction
-  approvedBy: string
-  approvedAt: string
-  weekEnding: string
-}
-
-export class MemoryIntakeStore {
+export class MemoryIntakeStore implements IntakeStore {
   readonly mode = "preview-memory" as const
   private tokens = new Map<string, IntakeTokenRecord>()
   private byHash = new Map<string, string>()
   private idem = new Map<string, number>()
-  private rate = new Map<string, number[]>()
+  private limiter = new SlidingWindowLimiter()
   private drafts: DraftRecord[] = []
   private registerList: RegisterEntry[] = []
   private auditLog: AuditEvent[] = []
@@ -81,25 +38,20 @@ export class MemoryIntakeStore {
     return `${prefix}_${this.rand(9).toString("base64url")}`
   }
 
-  audit(kind: AuditKind, actor: string, ref: string | null, codes: string[] = [], nowMs = Date.now()) {
+  private log(kind: AuditKind, actor: string, ref: string | null, codes: string[] = [], nowMs = Date.now()) {
     this.auditLog.push({ id: ++this.seq, at: new Date(nowMs).toISOString(), kind, actor, ref, codes: codes.slice(0, 10) })
     if (this.auditLog.length > 500) this.auditLog.shift()
   }
 
-  auditEvents(): AuditEvent[] {
-    return [...this.auditLog].reverse()
+  async audit(kind: AuditKind, actor: string, ref: string | null, codes: string[] = [], nowMs = Date.now()) {
+    this.log(kind, actor, ref, codes, nowMs)
   }
 
-  // ---- tokens ----------------------------------------------------------------
+  async auditEvents(limit = 50): Promise<AuditEvent[]> {
+    return [...this.auditLog].reverse().slice(0, limit)
+  }
 
-  createToken(input: {
-    weekEnding: string
-    factPackHash: string
-    role: IntakeRole
-    allowedTypes: SubmissionType[]
-    issuer: { userId: string; name: string }
-    nowMs: number
-  }): { token: string; record: IntakeTokenRecord } {
+  async createToken(input: CreateTokenInput) {
     const token = mintToken(this.rand)
     const record: IntakeTokenRecord = {
       id: this.id("tok"),
@@ -119,49 +71,49 @@ export class MemoryIntakeStore {
     }
     this.tokens.set(record.id, record)
     this.byHash.set(record.tokenHash, record.id)
-    this.audit("token-created", input.issuer.userId, record.id, [input.role, input.weekEnding], input.nowMs)
-    return { token, record }
+    this.log("token-created", input.issuer.userId, record.id, [input.role, input.weekEnding], input.nowMs)
+    return { token, record: { ...record } }
   }
 
-  findTokenByHash(hash: string): IntakeTokenRecord | undefined {
+  async findTokenByHash(hash: string) {
     const id = this.byHash.get(hash)
-    return id ? this.tokens.get(id) : undefined
+    const t = id ? this.tokens.get(id) : undefined
+    return t ? { ...t } : undefined
   }
 
-  listTokens(issuerUserId?: string): IntakeTokenRecord[] {
-    return [...this.tokens.values()].filter((t) => !issuerUserId || t.issuerUserId === issuerUserId).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  async getToken(id: string) {
+    const t = this.tokens.get(id)
+    return t ? { ...t } : undefined
   }
 
-  revokeToken(id: string, actor: string, nowMs: number): boolean {
+  async listTokens(issuerUserId?: string, limit = 50) {
+    return [...this.tokens.values()]
+      .filter((t) => !issuerUserId || t.issuerUserId === issuerUserId)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+      .slice(0, limit)
+      .map((t) => ({ ...t }))
+  }
+
+  async revokeToken(id: string, actor: string, nowMs: number) {
     const t = this.tokens.get(id)
     if (!t || t.revokedAt || t.usedAt) return false
     t.revokedAt = new Date(nowMs).toISOString()
-    this.audit("token-revoked", actor, id, [], nowMs)
+    this.log("token-revoked", actor, id, [], nowMs)
     return true
   }
 
-  /** Atomic in a single process: only the first caller wins. */
-  consumeToken(id: string, nowMs: number): boolean {
-    const t = this.tokens.get(id)
-    if (!t || t.usedAt || t.revokedAt) return false
-    t.usedAt = new Date(nowMs).toISOString()
-    return true
-  }
-
-  /** Counts a signed but invalid attempt; revokes the token after too many. */
-  recordFailedAttempt(id: string, nowMs: number): number {
+  async recordFailedAttempt(id: string, nowMs: number) {
     const t = this.tokens.get(id)
     if (!t) return 0
     t.attempts += 1
     if (t.attempts >= MAX_TOKEN_ATTEMPTS && !t.revokedAt) {
       t.revokedAt = new Date(nowMs).toISOString()
-      this.audit("token-auto-revoked", "system", id, ["too-many-attempts"], nowMs)
+      this.log("token-auto-revoked", "system", id, ["too-many-attempts"], nowMs)
     }
     return t.attempts
   }
 
-  /** Returns false if this idempotency key was already seen for the token (replay). */
-  claimIdempotencyKey(tokenId: string, key: string, nowMs: number): boolean {
+  async claimIdempotencyKey(tokenId: string, key: string, nowMs: number) {
     for (const [k, at] of this.idem) if (nowMs - at > 24 * 3600_000) this.idem.delete(k)
     const k = `${tokenId}:${key}`
     if (this.idem.has(k)) return false
@@ -169,65 +121,59 @@ export class MemoryIntakeStore {
     return true
   }
 
-  /** Sliding-window limiter. Returns false when the caller is over the limit. */
-  allow(key: string, nowMs: number, limit = 20, windowMs = 60_000): boolean {
-    const hits = (this.rate.get(key) ?? []).filter((t) => nowMs - t < windowMs)
-    if (hits.length >= limit) {
-      this.rate.set(key, hits)
-      return false
+  async allow(key: string, nowMs: number, limit = 20, windowMs = 60_000) {
+    return this.limiter.allow(key, nowMs, limit, windowMs)
+  }
+
+  async addDraft(input: DraftInput, nowMs: number, consumeTokenId?: string): Promise<AddDraftResult> {
+    if (consumeTokenId) {
+      const t = this.tokens.get(consumeTokenId)
+      if (!t || t.usedAt || t.revokedAt || Date.parse(t.expiresAt) <= nowMs) return { ok: false, reason: "token-used" }
+      t.usedAt = new Date(nowMs).toISOString()
     }
-    hits.push(nowMs)
-    this.rate.set(key, hits)
-    return true
-  }
-
-  // ---- drafts ----------------------------------------------------------------
-
-  findByContent(contentHash: string): DraftRecord | undefined {
-    return this.drafts.find((d) => d.contentHash === contentHash && d.status !== "rejected")
-  }
-
-  addDraft(input: Omit<DraftRecord, "id" | "status" | "createdAt" | "decidedAt" | "decidedBy" | "contentHash">, nowMs: number): DraftRecord {
     const contentHash = sha256(canonicalJson(input.payload))
-    const existing = this.findByContent(contentHash)
-    if (existing) return existing
+    const existing = this.drafts.find((d) => d.contentHash === contentHash && d.status !== "rejected")
+    if (existing) return { ok: true, draft: existing, duplicate: true }
     const d: DraftRecord = { ...input, id: this.id("msub"), contentHash, status: "pending", createdAt: new Date(nowMs).toISOString(), decidedAt: null, decidedBy: null }
     this.drafts.push(d)
-    this.audit("draft-created", input.submittedBy.userId, d.id, [d.type, input.submittedBy.via], nowMs)
-    return d
+    this.log("draft-created", input.submittedBy.userId, d.id, [d.type, input.submittedBy.via], nowMs)
+    return { ok: true, draft: d, duplicate: false }
   }
 
-  listDrafts(weekEnding?: string): DraftRecord[] {
-    return this.drafts.filter((d) => !weekEnding || d.weekEnding === weekEnding).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  async listDrafts(weekEnding?: string, limit = 50) {
+    return this.drafts
+      .filter((d) => !weekEnding || d.weekEnding === weekEnding)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+      .slice(0, limit)
   }
 
-  getDraft(id: string): DraftRecord | undefined {
+  async getDraft(id: string) {
     return this.drafts.find((d) => d.id === id)
   }
 
-  /** The approval gate: only a pending draft can be decided, and only approval makes anything live. */
-  decide(id: string, decision: "approved" | "rejected", by: { userId: string; name: string }, nowMs: number): { ok: true; draft: DraftRecord } | { ok: false; reason: string } {
-    const d = this.getDraft(id)
+  async decide(id: string, decision: "approved" | "rejected", by: { userId: string; name: string }, nowMs: number): Promise<DecideResult> {
+    const d = this.drafts.find((x) => x.id === id)
     if (!d) return { ok: false, reason: "Submission not found." }
     if (d.status !== "pending") return { ok: false, reason: "Submission has already been decided." }
     d.status = decision
     d.decidedAt = new Date(nowMs).toISOString()
     d.decidedBy = by
-    if (decision === "approved") {
-      const actions = d.payload.narrative?.actions ?? d.payload.actions ?? []
-      for (const a of actions)
+    if (decision === "approved")
+      for (const a of actionsOf(d))
         this.registerList.push({ id: this.id("mact"), draftId: d.id, action: a, approvedBy: by.name, approvedAt: d.decidedAt, weekEnding: d.weekEnding })
-    }
-    this.audit(decision, by.userId, d.id, [d.type], nowMs)
+    this.log(decision, by.userId, d.id, [d.type], nowMs)
     return { ok: true, draft: d }
   }
 
-  /** Latest approved COO/CEO narrative for the week; null means show the deterministic fallback. */
-  approvedNarrative(weekEnding: string, kind: "coo" | "ceo"): DraftRecord | null {
-    return this.drafts.filter((d) => d.status === "approved" && d.type === kind && d.weekEnding === weekEnding).sort((a, b) => ((a.decidedAt ?? "") < (b.decidedAt ?? "") ? 1 : -1))[0] ?? null
+  async approvedNarrative(weekEnding: string, kind: "coo" | "ceo") {
+    return (
+      this.drafts
+        .filter((d) => d.status === "approved" && d.type === kind && d.weekEnding === weekEnding)
+        .sort((a, b) => ((a.decidedAt ?? "") < (b.decidedAt ?? "") ? 1 : -1))[0] ?? null
+    )
   }
 
-  register(weekEnding?: string): RegisterEntry[] {
+  async register(weekEnding?: string) {
     return this.registerList.filter((r) => !weekEnding || r.weekEnding === weekEnding)
   }
 }
