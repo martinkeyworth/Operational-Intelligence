@@ -61,7 +61,7 @@ export const ROLES: RoleDef[] = [
     reportsTo: "ceo",
     purpose:
       "Runs the business day to day. Accountable for operations, P&L and profitability, compliance and risk, property and expansion within the growth plan, and for driving the team to deliver while interlocking actions as a single programme plan.",
-    ownsAreas: ["Strategy", "RTB", "Finance", "Compliance", "Stock"],
+    ownsAreas: ["Strategy", "Capacity", "Subletting", "Finance", "Compliance", "Stock"],
     responsibilities: [
       "Own group operations, P&L and the 40% per-shop profitability target.",
       "Find and secure new sites within the 10-mile expansion radius.",
@@ -75,6 +75,7 @@ export const ROLES: RoleDef[] = [
       "governance", "compliance", "risk", "h&s", "health and safety", "gdpr",
       "licen", "property", "site", "lease", "expansion", "p&l", "profit",
       "finance", "budget", "cash", "stock", "inventory", "supplier", "interlock", "programme",
+      "capacity", "utilisation", "utilization", "chair", "sublet",
     ],
   },
   {
@@ -135,7 +136,7 @@ export const ROLES: RoleDef[] = [
     reportsTo: "coo",
     purpose:
       "Owns brand, demand and shop performance. Runs social media, brand strategy and campaigns, all shops and barber utilisation, RTB and target, and identifies where and when to grow by brand — including who is placed there initially.",
-    ownsAreas: ["Marketing", "Capacity", "RTB", "Subletting", "CustomerExperience"],
+    ownsAreas: ["Marketing", "RTB", "CustomerExperience"],
     responsibilities: [
       "Own brand strategy, visual identity and campaign oversight.",
       "Run social media (daily Facebook, Instagram, Google) and reach.",
@@ -146,8 +147,8 @@ export const ROLES: RoleDef[] = [
     kpis: ["Chair utilisation %", "RTB per barber vs target", "Review score & volume", "Social reach"],
     routingKeywords: [
       "brand", "social", "marketing", "campaign", "instagram", "facebook",
-      "google", "utilisation", "utilization", "rtb", "footfall", "review",
-      "loyalty", "retention", "customer", "promotion", "menu", "pricing", "sublet",
+      "google", "rtb", "footfall", "review",
+      "loyalty", "retention", "customer", "promotion", "menu", "pricing",
     ],
   },
   {

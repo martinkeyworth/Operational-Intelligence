@@ -83,11 +83,8 @@ export type NavSection = {
 export const AREA_LEADER_GROUPS: { leader: string; areas: string[] }[] = [
   { leader: "Luke · CPO (People)", areas: ["HR"] },
   { leader: "Ravi · CTO (Training)", areas: ["Training"] },
-  {
-    leader: "Mario · Brand & Operations",
-    areas: ["Capacity", "RTB", "Subletting", "Marketing"],
-  },
-  { leader: "Martin · CEO (Strategy)", areas: ["Strategy"] },
+  { leader: "Mario · Brand & Operations", areas: ["RTB", "Marketing"] },
+  { leader: "Cosmin · COO", areas: ["Capacity", "Subletting", "Strategy"] },
 ]
 
 const AREA_DISPLAY_LABELS: Record<string, string> = {
@@ -256,7 +253,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
     const luke = AREA_LEADER_GROUPS[0].leader
     const ravi = AREA_LEADER_GROUPS[1].leader
     const mario = AREA_LEADER_GROUPS[2].leader
-    const martin = AREA_LEADER_GROUPS[3].leader
+    const cosmin = AREA_LEADER_GROUPS[3].leader
     sections.push({
       id: "functions",
       title: "Functional areas",
@@ -275,11 +272,11 @@ export function buildNavSections(user: NavUser): NavSection[] {
         { href: "/learning/plans", label: "Learning Plans", icon: ClipboardCheck, group: ravi },
         { href: "/learning/courses", label: "Course Catalogue", icon: FileText, group: ravi },
         { href: "/training-funnel", label: "Training Funnel", icon: CalendarRange, group: ravi },
-        { href: "/functions/Capacity", label: "Capacity", icon: Armchair, group: mario },
         { href: "/functions/RTB", label: "Revenue to Business (RTB)", icon: Banknote, group: mario },
-        { href: "/functions/Subletting", label: "Subletting", icon: Building2, group: mario },
         { href: "/functions/Marketing", label: "Marketing", icon: Megaphone, group: mario },
-        { href: "/functions/Strategy", label: "Expansion — actions & risks", icon: Compass, group: martin },
+        { href: "/functions/Capacity", label: "Capacity", icon: Armchair, group: cosmin },
+        { href: "/functions/Subletting", label: "Subletting", icon: Building2, group: cosmin },
+        { href: "/functions/Strategy", label: "Expansion — actions & risks", icon: Compass, group: cosmin },
       ],
     })
     sections.push({
