@@ -1,5 +1,6 @@
 import "server-only"
-import { generateText, Output } from "ai"
+import { Output } from "ai"
+import { guardedGenerateText as generateText } from "@/lib/ai/gateway"
 import { z } from "zod"
 import {
   PBC_BANDS,

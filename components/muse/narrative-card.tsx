@@ -68,10 +68,13 @@ export function NarrativeCard({
   title,
   result,
   reviews,
+  provenance,
 }: {
   title: string
   result: MuseResult
   reviews: ProposalReview[]
+  /** Set when the narrative is an approved Muse intake submission. */
+  provenance?: string
 }) {
   const n = result.narrative
   const isMuse = result.mode === "muse"
@@ -83,9 +86,10 @@ export function NarrativeCard({
           <span
             className={`rounded-full border px-2 py-0.5 text-xs font-medium ${isMuse ? "border-primary/30 bg-primary/10 text-primary" : "border-border bg-muted text-muted-foreground"}`}
           >
-            {isMuse ? "Muse narrative (validated)" : "Deterministic summary"}
+            {isMuse ? (provenance ? "Muse narrative (approved)" : "Muse narrative (validated)") : "Deterministic summary"}
           </span>
         </div>
+        {provenance && <p className="text-xs text-muted-foreground">{provenance}</p>}
         {!isMuse && result.fallbackReason !== "disabled" && (
           <p className="text-sm text-muted-foreground">
             {ANALYSIS_UNAVAILABLE} Showing the hard-data summary instead. Reference {result.correlationId}.
@@ -117,7 +121,7 @@ export function NarrativeCard({
       </div>
 
       <footer className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-3 font-mono text-xs text-muted-foreground">
-        <span>model {result.modelId ?? "none"}</span>
+        <span>model {result.modelId ?? "none (no AI call)"}</span>
         <span>{result.promptVersion}</span>
         <span>{result.factPackVersion}</span>
         <span>hash {result.factPackHash.slice(0, 12)}</span>

@@ -1,6 +1,12 @@
 import { requireUser } from "@/lib/access"
 import { loadMuseInputs } from "@/lib/muse/inputs"
-import { generateMuseNarrative } from "@/lib/muse/muse"
+import type { MuseResult } from "@/lib/muse/muse"
+import { fallbackNarrative, type NarrativeKind } from "@/lib/muse/narrative-shared"
+import { PROMPT_VERSION } from "@/lib/muse/prompts-shared"
+import { DISABLED_MESSAGE, ROLE_TYPES, narrativeDiff } from "@/lib/muse/intake-shared"
+import type { DraftRecord } from "@/lib/muse/intake-store-shared"
+import { intakeAvailability, intakeStore, roleFor } from "@/lib/muse/intake-server"
+import { IntakePanel, type DraftView } from "@/components/muse/intake-panel"
 import { rankRaidFocus, reviewProposal, socialFunnel } from "@/lib/muse/loop-shared"
 import { FeedsFrame, Section } from "@/components/feeds/frame"
 import { NarrativeCard } from "@/components/muse/narrative-card"
@@ -18,10 +24,72 @@ export default async function MusePage() {
   const inputs = await loadMuseInputs()
   const { pack, owners, openItems } = inputs
   const todayISO = new Date().toISOString().slice(0, 10)
-  const [coo, ceo] = await Promise.all([
-    generateMuseNarrative({ pack, kind: "coo", owners, todayISO }),
-    generateMuseNarrative({ pack, kind: "ceo", owners, todayISO }),
-  ])
+  // No model is called here. An approved Muse intake submission replaces the
+  // deterministic summary; otherwise the summary is shown.
+  const store = await intakeStore()
+  const availability = await intakeAvailability()
+  const [approvedCoo, approvedCeo, storedTokens, storedDrafts, storedRegister, storedAudit] = store
+    ? await Promise.all([
+        store.approvedNarrative(pack.weekEnding, "coo"),
+        store.approvedNarrative(pack.weekEnding, "ceo"),
+        store.listTokens(user.isOwner ? undefined : user.id, 10),
+        store.listDrafts(undefined, 20),
+        store.register(),
+        store.auditEvents(30),
+      ])
+    : [null, null, [], [], [], []]
+  const role = roleFor(user)
+  const view = (kind: NarrativeKind): { result: MuseResult; provenance?: string } => {
+    const approved = kind === "coo" ? approvedCoo : approvedCeo
+    return {
+      result: {
+        kind,
+        mode: approved ? "muse" : "fallback",
+        fallbackReason: "disabled",
+        narrative: approved?.payload.narrative ?? fallbackNarrative(pack, kind),
+        modelId: null,
+        promptVersion: approved?.promptVersion ?? PROMPT_VERSION,
+        factPackVersion: approved?.factPackVersion ?? pack.version,
+        factPackHash: approved?.factPackHash ?? pack.hash,
+        correlationId: "",
+      },
+      provenance: approved
+        ? `Submitted via Muse (${approved.muse.name}) by ${approved.submittedBy.name} · approved by ${approved.decidedBy?.name ?? "leadership"} · fact pack ${approved.factPackVersion} ${approved.factPackHash.slice(0, 12)}${approved.factPackHash !== pack.hash ? " · fact pack has changed since approval" : ""}`
+        : undefined,
+    }
+  }
+  const cooView = view("coo")
+  const ceoView = view("ceo")
+  const coo = cooView.result
+  const ceo = ceoView.result
+  const nowMs = Date.now()
+  const toDraftView = (d: DraftRecord): DraftView => {
+    const p = d.payload
+    return {
+      id: d.id,
+      type: d.type,
+      status: d.status,
+      submittedBy: d.submittedBy.name,
+      via: d.submittedBy.via,
+      muse: d.muse.name,
+      createdAt: d.createdAt,
+      decidedBy: d.decidedBy?.name ?? null,
+      stale: d.factPackHash !== pack.hash,
+      checks: d.checks,
+      citedFacts: d.citedFacts,
+      headline: p.narrative?.headline.text ?? null,
+      diff: p.narrative && (d.type === "coo" || d.type === "ceo") && d.factPackHash === pack.hash ? narrativeDiff(p.narrative, pack, d.type) : null,
+      actions: (p.narrative?.actions ?? p.actions ?? []).map((a) => ({ title: a.title, owner: a.owner, dueDate: a.dueDate })),
+      raid: (p.raid ?? []).map((r) => ({ ref: r.ref, reason: r.reason.text })),
+      social: (p.social ?? []).map((c) => ({ text: c.text, attribution: c.attribution })),
+    }
+  }
+  const tokens = storedTokens.map((t) => ({
+    id: t.id,
+    createdAt: t.createdAt,
+    expiresAt: t.expiresAt,
+    status: (t.revokedAt ? "revoked" : t.usedAt ? "used" : Date.parse(t.expiresAt) <= nowMs ? "expired" : "active") as "active" | "used" | "revoked" | "expired",
+  }))
   const reviewsFor = (r: typeof coo) =>
     r.narrative.actions.map((a) => reviewProposal(a, { pack, open: openItems, approvedBy: null }))
   const focus = rankRaidFocus(inputs.raidFocus)
@@ -50,9 +118,25 @@ export default async function MusePage() {
         </Section>
 
         <div className="grid gap-6 xl:grid-cols-2">
-          <NarrativeCard title="COO narrative" result={coo} reviews={reviewsFor(coo)} />
-          <NarrativeCard title="CEO narrative" result={ceo} reviews={reviewsFor(ceo)} />
+          <NarrativeCard title="COO narrative" result={coo} reviews={reviewsFor(coo)} provenance={cooView.provenance} />
+          <NarrativeCard title="CEO narrative" result={ceo} reviews={reviewsFor(ceo)} provenance={ceoView.provenance} />
         </div>
+
+        <Section
+          title="Muse intake"
+          description="Muse runs outside the app. Export the signed fact pack, let Muse write the analysis, then submit it here. Every submission is validated against the exact fact pack and stays a draft until a leader approves it."
+        >
+          <IntakePanel
+            enabled={availability.enabled}
+            disabledMessage={DISABLED_MESSAGE}
+            roleLabel={role === "ceo" ? "CEO" : role === "coo" ? "COO" : "leadership"}
+            allowedTypes={ROLE_TYPES[role]}
+            tokens={tokens}
+            drafts={storedDrafts.map(toDraftView)}
+            register={storedRegister.map((r) => ({ id: r.id, title: r.action.title, owner: r.action.owner, dueDate: r.action.dueDate, approvedBy: r.approvedBy }))}
+            audit={storedAudit.map((a) => ({ id: a.id, at: a.at, kind: a.kind, codes: a.codes }))}
+          />
+        </Section>
 
         <Section title="RAID focus" description="Ranked by exposure, age and dependencies. Empty when nothing needs attention.">
           {focus.length === 0 ? (

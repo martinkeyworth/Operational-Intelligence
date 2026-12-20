@@ -1,5 +1,6 @@
 import "server-only"
-import { generateObject } from "ai"
+import { guardedGenerateObject as generateObject } from "@/lib/ai/gateway"
+import { aiEnabled } from "@/lib/ai/mode-shared"
 import { packForModel, type FactPack } from "@/lib/muse/fact-pack-shared"
 import {
   fallbackNarrative,
@@ -51,7 +52,7 @@ export async function generateMuseNarrative(input: {
     modelId: null,
   })
 
-  if (process.env.MUSE_DISABLED === "1") return fallback("disabled")
+  if (process.env.MUSE_DISABLED === "1" || !aiEnabled()) return fallback("disabled")
 
   const modelId = museModel()
   try {
