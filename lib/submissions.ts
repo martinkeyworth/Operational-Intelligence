@@ -14,6 +14,7 @@ import { and, eq, gte, lte, sql } from "drizzle-orm"
 import { fmtWeekLong, isPastSubmissionDeadline } from "@/lib/format"
 import { CEO_EMAIL } from "@/lib/access-types"
 import { normalizeSiteName } from "@/lib/brands"
+import { isChaseable } from "@/lib/lead-routing-shared"
 import {
   getManualKpiResults,
   getMarketingResultsBySite,
@@ -362,7 +363,9 @@ export async function getSubmissionStatus(
     }
   }
 
-  const outstanding = items.filter((i) => !i.submitted)
+  // Every chase path reads this list live at send time, so a confirmed item
+  // drops out on the very next run (no persisted chase queue exists).
+  const outstanding = items.filter(isChaseable)
   const submittedCount = items.length - outstanding.length
   const total = items.length
   const pct = total === 0 ? 100 : Math.round((submittedCount / total) * 100)
