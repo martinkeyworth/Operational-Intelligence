@@ -50,7 +50,9 @@ import type { RuleKind, RuleValues } from "@/lib/rules-watch-shared"
 export const HR_GROUP = "hr"
 export const HR_LEAD_EMAIL = "luke@lessthanzerobarbers.com"
 
-export { londonToday, weekEndingFor as weekEndingOf, lastWeekEndingOn as lastWeekEnding }
+export { londonToday }
+export const weekEndingOf = weekEndingFor
+export const lastWeekEnding = lastWeekEndingOn
 
 const iso = (v: Date | string | null | undefined) =>
   v == null ? null : v instanceof Date ? v.toISOString() : String(v)

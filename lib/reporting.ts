@@ -34,7 +34,8 @@ export function appBaseUrl(): string {
  *  Re-exported from the canonical helper so existing imports keep working. */
 export { currentWeekEnding }
 
-export { previousWeekEnding } from "@/lib/dates-shared"
+import { previousWeekEnding } from "@/lib/dates-shared"
+export { previousWeekEnding }
 
 /** Get-or-create the weekly_reports row for a week. */
 export async function getOrCreateReport(weekEnding: string) {
