@@ -33,6 +33,7 @@ import {
   sublettingEntryFor,
 } from "@/lib/confirmation-rules-shared"
 import { confirmationWriteBlock } from "@/lib/confirmation-store"
+import { emailsSentSince, recordConfirmationAudit } from "@/lib/confirmation-audit"
 import { currentSiteWeekValues, reattestSiteWeek, recordAttestationAudited } from "@/lib/reattestation"
 import { siteWeekKey } from "@/lib/reattestation-shared"
 
@@ -195,15 +196,17 @@ export async function editSite(formData: FormData) {
  *  (analysis → COO request → CEO request → board report). Dynamically imported
  *  to avoid pulling the heavy workflow module into this action's load path, and
  *  wrapped so a failure never blocks the confirmation. */
-async function advanceCadenceIfComplete(weekEnding: string) {
+async function advanceCadenceIfComplete(weekEnding: string): Promise<string | null> {
   try {
     const { getSubmissionStatus } = await import("@/lib/submissions")
     const status = await getSubmissionStatus(weekEnding)
-    if (!status.complete) return
+    if (!status.complete) return null
     const { advanceWeeklyCadence } = await import("@/lib/weekly-workflow")
     await advanceWeeklyCadence(weekEnding)
+    return "weekly-cadence-advance"
   } catch (err) {
-    console.log("[v0] advanceWeeklyCadence after site confirm failed:", err)
+    console.error("advanceWeeklyCadence after site confirm failed:", err)
+    return "weekly-cadence-advance (failed)"
   }
 }
 
@@ -238,6 +241,16 @@ export async function confirmMarketingWeek(formData: FormData) {
     await db.insert(marketingConfirmations).values({ weekEnding, ...values })
   }
 
+  await recordConfirmationAudit({
+    kind: "marketing-week",
+    entityId: weekEnding,
+    weekEnding,
+    confirmer: { id: actor.id, name: actor.name || actor.email, email: actor.email },
+    confirmedAt: values.confirmedAt,
+    trigger: null,
+    emails: [],
+  })
+
   revalidatePath("/functions/Marketing")
   revalidatePath("/reports/submissions")
   revalidatePath("/")
@@ -266,14 +279,25 @@ export async function confirmTrainingWeek(formData: FormData) {
   if (existing.length === 0)
     throw new Error("Enter this week's training figures before confirming")
 
+  const trainingConfirmedAt = new Date()
   await db
     .update(trainingWeeks)
     .set({
       confirmed: true,
       confirmedBy: user.name || user.email,
-      confirmedAt: new Date(),
+      confirmedAt: trainingConfirmedAt,
     })
     .where(eq(trainingWeeks.id, existing[0].id))
+
+  await recordConfirmationAudit({
+    kind: "training-week",
+    entityId: `${siteId}:${weekEnding}`,
+    weekEnding,
+    confirmer: { id: user.id, name: user.name || user.email, email: user.email },
+    confirmedAt: trainingConfirmedAt,
+    trigger: null,
+    emails: [],
+  })
 
   revalidatePath("/functions/Training/input")
   revalidatePath("/sites")
@@ -654,7 +678,18 @@ export async function confirmSiteWeek(formData: FormData) {
   // narrative request is generated immediately — no waiting for the next cron
   // tick. Best-effort and gated on completeness so it never fires premature
   // chase emails from a single confirmation.
-  await advanceCadenceIfComplete(weekEnding)
+  const triggerStartedAt = new Date()
+  const trigger = await advanceCadenceIfComplete(weekEnding)
+  const emails = trigger ? await emailsSentSince(triggerStartedAt, weekEnding).catch(() => []) : []
+  await recordConfirmationAudit({
+    kind: "site-week",
+    entityId: `${siteId}:${weekEnding}`,
+    weekEnding,
+    confirmer: { id: user.id, name: user.name || user.email, email: user.email },
+    confirmedAt: triggerStartedAt,
+    trigger,
+    emails,
+  })
 }
 
 /** Recompute chair-utilisation and RTB red actions for a site + week. */
