@@ -57,6 +57,38 @@ export function groupByOwner(lines: ExceptionLine[], today: string): OwnerGroup[
   return [...owners.values()].sort((a, b) => b.total - a.total || a.ownerName.localeCompare(b.ownerName))
 }
 
+const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i
+export function isValidEmailAddress(v: string | null | undefined): boolean {
+  return !!v && EMAIL_RE.test(v.trim())
+}
+
+export type DigestGroup = OwnerGroup & { reassignedFrom: string[] }
+
+/**
+ * Digest recipients: each owner group keeps its own owner when the address is
+ * valid. A group whose owner address is invalid/empty (e.g. the 17 Dec `hr`
+ * literal) is merged into the fallback owner's digest, recording where it came
+ * from, so no item is dropped and nothing is sent to an invalid `to`.
+ */
+export function resolveDigestGroups(groups: OwnerGroup[], fallback: { email: string; name: string }): DigestGroup[] {
+  const out = new Map<string, DigestGroup>()
+  const fb = fallback.email.toLowerCase()
+  for (const g of groups) {
+    const valid = isValidEmailAddress(g.ownerEmail)
+    const key = valid ? g.ownerEmail.toLowerCase() : fb
+    const cur =
+      out.get(key) ??
+      ({ ownerEmail: key, ownerName: valid ? g.ownerName : fallback.name, total: 0, oldestDays: null, byKind: [], reassignedFrom: [] } as DigestGroup)
+    if (valid) cur.ownerName = g.ownerName
+    cur.total += g.total
+    cur.oldestDays = maxN(cur.oldestDays, g.oldestDays)
+    for (const k of g.byKind) cur.byKind.push({ ...k })
+    if (!valid) cur.reassignedFrom.push(g.ownerEmail || "(blank)")
+    out.set(key, cur)
+  }
+  return [...out.values()].sort((a, b) => b.total - a.total || a.ownerName.localeCompare(b.ownerName))
+}
+
 export const NUDGE_MIN_GAP_HOURS = 24
 export const NUDGE_MAX_PER_WEEK = 3
 

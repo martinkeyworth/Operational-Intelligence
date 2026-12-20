@@ -2,6 +2,19 @@ import "server-only"
 import { Resend } from "resend"
 import { db } from "@/lib/db"
 import { emailLog } from "@/lib/db/schema"
+import { randomUUID } from "node:crypto"
+import {
+  EMAIL_MIN_SPACING_MS,
+  createSlotScheduler,
+  isRateLimited,
+  parseRetryAfterMs,
+  realClock,
+  runWithRateLimitRetry,
+  type AttemptOutcome,
+} from "@/lib/email-throttle-shared"
+
+// Every sendEmail in this server instance shares one slot queue (8/s).
+const acquireSendSlot = createSlotScheduler(EMAIL_MIN_SPACING_MS, realClock)
 
 // Sending via Resend (https://resend.com).
 // Required env var:
@@ -193,36 +206,50 @@ export async function sendEmail({
     return { ok: false, error }
   }
 
-  try {
-    const { error: sendError } = await resend.emails.send({
-      from: fromHeader,
-      to,
-      ...(ccList.length ? { cc: ccList } : {}),
-      ...(replyToList.length ? { replyTo: replyToList } : {}),
-      subject,
-      html,
-      ...(attachments && attachments.length
-        ? {
-            attachments: attachments.map((a) => ({
-              filename: a.filename,
-              content: Buffer.from(a.content, "utf-8"),
-              contentType: a.contentType,
-            })),
-          }
-        : {}),
-    })
-    if (sendError) {
-      const error = sendError.message || "Resend rejected the message"
-      await logEmail({ kind, recipient: recipientLabel, subject, weekEnding, status: "failed", error })
-      return { ok: false, error }
-    }
-    await logEmail({ kind, recipient: recipientLabel, subject, weekEnding, status: "sent" })
-    return { ok: true }
-  } catch (e) {
-    const error = e instanceof Error ? e.message : "Unknown send error"
-    await logEmail({ kind, recipient: recipientLabel, subject, weekEnding, status: "failed", error })
-    return { ok: false, error }
+  const payload = {
+    from: fromHeader,
+    to,
+    ...(ccList.length ? { cc: ccList } : {}),
+    ...(replyToList.length ? { replyTo: replyToList } : {}),
+    subject,
+    html,
+    ...(attachments && attachments.length
+      ? {
+          attachments: attachments.map((a) => ({
+            filename: a.filename,
+            content: Buffer.from(a.content, "utf-8"),
+            contentType: a.contentType,
+          })),
+        }
+      : {}),
   }
+  // One key for every attempt of this logical send, so Resend itself refuses
+  // to deliver twice even if a 429 retry races an accepted request.
+  const idempotencyKey = `ltz-${randomUUID()}`
+
+  const result = await runWithRateLimitRetry(
+    async (): Promise<AttemptOutcome> => {
+      try {
+        const { error: sendError, headers } = await resend.emails.send(payload, { idempotencyKey })
+        if (!sendError) return { kind: "sent" }
+        const error = sendError.message || "Resend rejected the message"
+        if (isRateLimited(sendError)) {
+          return { kind: "rate-limited", error, retryAfterMs: parseRetryAfterMs(headers?.["retry-after"], Date.now()) }
+        }
+        return { kind: "failed", error }
+      } catch (e) {
+        return { kind: "failed", error: e instanceof Error ? e.message : "Unknown send error" }
+      }
+    },
+    { acquire: acquireSendSlot, sleep: realClock.sleep, rand: Math.random },
+  )
+
+  if (!result.ok) {
+    await logEmail({ kind, recipient: recipientLabel, subject, weekEnding, status: "failed", error: result.error })
+    return { ok: false, error: result.error }
+  }
+  await logEmail({ kind, recipient: recipientLabel, subject, weekEnding, status: "sent" })
+  return { ok: true }
 }
 
 async function logEmail(row: {

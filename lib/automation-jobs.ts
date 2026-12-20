@@ -5,7 +5,8 @@ import { automationNudges, ruleChangeProposals, ruleWatchSources } from "@/lib/d
 import { automationJobBlock } from "@/lib/automation-schema"
 import { currentRuleValues, getExceptionLines, londonToday } from "@/lib/automation"
 import { buildProposal, contentApiText, htmlToText, parseRule, stableHash, type RuleKind } from "@/lib/rules-watch-shared"
-import { groupByOwner, shouldNudge } from "@/lib/exceptions-shared"
+import { groupByOwner, resolveDigestGroups, shouldNudge } from "@/lib/exceptions-shared"
+import { PROGRAMME_LEAD } from "@/lib/lead-routing-shared"
 import { isOutboundHold } from "@/lib/outbound-hold"
 import { sendEmail } from "@/lib/email"
 
@@ -63,7 +64,10 @@ async function runRulesWatch(today: string) {
 
 /** One exceptions digest per owner, capped by shouldNudge (24h gap, 3 per week). */
 async function runExceptionNudges(today: string) {
-  const groups = groupByOwner(await getExceptionLines(today), today)
+  const groups = resolveDigestGroups(groupByOwner(await getExceptionLines(today), today), {
+    email: PROGRAMME_LEAD.email,
+    name: PROGRAMME_LEAD.name,
+  })
   const since = new Date(Date.now() - 7 * 86400000)
   const recent = await db
     .select({ recipient: automationNudges.recipient, sentAt: automationNudges.sentAt })
@@ -85,7 +89,11 @@ async function runExceptionNudges(today: string) {
     const res = await sendEmail({
       to: g.ownerEmail,
       subject: `${g.total} item${g.total === 1 ? "" : "s"} need your attention`,
-      html: `<p>Hi ${esc(g.ownerName)},</p><p>These are open and owned by you:</p><ul>${items}</ul>`,
+      html: `<p>Hi ${esc(g.ownerName)},</p><p>These are open and owned by you:</p><ul>${items}</ul>${
+        g.reassignedFrom.length
+          ? `<p>Some items had no valid owner address (${esc(g.reassignedFrom.join(", "))}) and were sent to you as programme lead.</p>`
+          : ""
+      }`,
       kind: "automation-exceptions-digest",
     })
     if (res && (res as { ok?: boolean }).ok === false) continue

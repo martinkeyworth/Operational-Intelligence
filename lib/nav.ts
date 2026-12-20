@@ -239,13 +239,13 @@ export function buildNavSections(user: NavUser): NavSection[] {
     })
   } else if (siteCheckHref) {
     sections.push({
-      id: "sites",
+      id: "site-check",
       title: "Weekly site check",
       shortTitle: "Site check",
       icon: ClipboardEdit,
       href: siteCheckHref,
       description: "Check and confirm your site's figures for the week.",
-      items: [{ href: siteCheckHref, label: "Weekly site check", icon: ClipboardEdit }],
+      items: [{ href: siteCheckHref, label: "Confirm this week's figures", icon: ClipboardEdit }],
     })
   }
 
