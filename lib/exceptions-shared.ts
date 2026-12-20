@@ -79,7 +79,7 @@ export function resolveDigestGroups(groups: OwnerGroup[], fallback: { email: str
     const cur =
       out.get(key) ??
       ({ ownerEmail: key, ownerName: valid ? g.ownerName : fallback.name, total: 0, oldestDays: null, byKind: [], reassignedFrom: [] } as DigestGroup)
-    if (valid && key === fb && cur.reassignedFrom.length && !out.has(key)) cur.ownerName = g.ownerName
+    if (valid) cur.ownerName = g.ownerName
     cur.total += g.total
     cur.oldestDays = maxN(cur.oldestDays, g.oldestDays)
     for (const k of g.byKind) cur.byKind.push({ ...k })
