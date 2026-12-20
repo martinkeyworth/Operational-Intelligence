@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/ui-bits"
 import { getMyWork } from "@/lib/my-work"
 import { meHubCards, type MeCard } from "@/lib/hubs-shared"
 import { ChevronRight } from "lucide-react"
+import { isHrUser } from "@/lib/access-rules"
+import { PayOversightCard } from "@/components/pay/pay-oversight-card"
 
 export const metadata = {
   title: "Me · LTZ Governance",
@@ -33,6 +35,7 @@ export default async function MeHubPage() {
         {cards.map((c) => (
           <HubCard key={c.key} card={c} />
         ))}
+        {isHrUser(user) && <PayOversightCard />}
       </div>
     </AppShell>
   )

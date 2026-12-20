@@ -19,6 +19,7 @@ import {
 import { fmtGBP } from "@/lib/format"
 import { saveWeeklyTakings } from "@/app/data-entry/actions"
 import type { DataEntryBarber, SiteOption } from "@/lib/data"
+import { APPRENTICE_NO_TARGET_TEXT } from "@/lib/apprentice-target-shared"
 
 export function BarberEntryCard({
   barber,
@@ -46,6 +47,12 @@ export function BarberEntryCard({
   const total = (Number(cash) || 0) + (Number(card) || 0)
   const attainment =
     barber.targetWeekly > 0 ? (total / barber.targetWeekly) * 100 : 0
+  const noTarget = barber.targetStatus.kind === "apprentice"
+  const targetLabel = noTarget
+    ? "No target"
+    : barber.targetStatus.kind === "partial"
+      ? `Target ${fmtGBP(barber.targetWeekly)} from ${barber.targetStatus.startsOn}`
+      : `Target ${fmtGBP(barber.targetWeekly)}`
 
   async function action(formData: FormData) {
     setPending(true)
@@ -109,7 +116,7 @@ export function BarberEntryCard({
           <div>
             <p className="text-sm font-semibold text-foreground">{barber.name}</p>
             <p className="text-xs text-muted-foreground">
-              {barber.role} · Target {fmtGBP(barber.targetWeekly)}
+              {barber.role} · {targetLabel}
               {barber.reported ? " · Already reported" : ""}
             </p>
           </div>
@@ -118,10 +125,17 @@ export function BarberEntryCard({
               {fmtGBP(total)}
             </p>
             <p className="text-xs tabular-nums text-muted-foreground">
-              {attainment.toFixed(0)}% of target
+              {noTarget ? "Actuals only" : `${attainment.toFixed(0)}% of target`}
             </p>
           </div>
         </div>
+
+        {noTarget && (
+          <p className="mb-4 rounded-lg border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+            {APPRENTICE_NO_TARGET_TEXT} Target and RTB start only from the date they move to Junior Barber or
+            Barber.
+          </p>
+        )}
 
         <div className="mb-4 rounded-lg border border-border bg-muted/40 p-3">
           <Label
@@ -192,6 +206,8 @@ export function BarberEntryCard({
               className="text-base"
             />
           </div>
+          {noTarget ? null : (
+          <>
           <div className="grid gap-1.5">
             <Label htmlFor={`cashRent-${barber.id}`} className="text-xs">
               Cash rent (£)
@@ -222,6 +238,8 @@ export function BarberEntryCard({
               className="text-base"
             />
           </div>
+          </>
+          )}
         </div>
 
         <div className="mt-3 grid gap-3 md:grid-cols-2">

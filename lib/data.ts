@@ -33,6 +33,8 @@ import {
   trainingRevenueTarget,
 } from "@/lib/training-config"
 import { effectiveBarberPct } from "@/lib/split-config"
+import { loadRoleTimelines, FULL_STATUS, type RoleTimeline } from "@/lib/apprentice-target"
+import { effectiveWeeklyTarget, rtbHeadcount, weekTargetStatus, type WeekTargetStatus } from "@/lib/apprentice-target-shared"
 import {
   trainingWeeks,
   user as userTable,
@@ -203,12 +205,19 @@ export type GroupRevenueBreakdown = {
   totalTarget: number
 }
 
-async function chairTargetTotal(): Promise<number> {
-  const [t] = await db
-    .select({ t: sql<number>`coalesce(sum(${barbers.targetWeekly}), 0)` })
+function statusFor(timelines: Map<number, RoleTimeline>, barberId: number, week: string): WeekTargetStatus {
+  const t = timelines.get(barberId)
+  return t ? weekTargetStatus(week, t.events, t.liveIsApprentice) : FULL_STATUS
+}
+
+/** Active barbers' chair target for a week. Apprentice days carry no target. */
+async function chairTargetTotal(week: string, timelines?: Map<number, RoleTimeline>): Promise<number> {
+  const tl = timelines ?? (await loadRoleTimelines())
+  const rows = await db
+    .select({ id: barbers.id, target: barbers.targetWeekly })
     .from(barbers)
     .where(eq(barbers.active, true))
-  return Number(t?.t ?? 0)
+  return rows.reduce((a, r) => a + effectiveWeeklyTarget(Number(r.target), statusFor(tl, r.id, week)), 0)
 }
 
 export async function getGroupRevenueBreakdown(
@@ -273,7 +282,7 @@ export async function getGroupRevenueBreakdown(
   // Target is always the fixed weekly policy target (£950) whenever subletting
   // is tracked at all — never a £0 target derived from missing rows.
   const subletTarget = subletRows > 0 ? SUBLET_WEEKLY_TARGET : 0
-  const chairTarget = await chairTargetTotal()
+  const chairTarget = await chairTargetTotal(week)
 
   return {
     week,
@@ -402,15 +411,23 @@ export async function getSiteWeek(week: string): Promise<SiteWeekRow[]> {
       sites.name,
     )
 
-  const targetAgg = await db
-    .select({
-      siteId: barbers.siteId,
-      target: sql<number>`coalesce(sum(${barbers.targetWeekly}), 0)`,
-      total: sql<number>`count(*)`,
-    })
+  // Per-site target and RTB headcount honour the apprentice rule: an apprentice
+  // week adds headcount (they occupy the roster) but no target and no RTB.
+  const timelines = await loadRoleTimelines()
+  const activeRows = await db
+    .select({ id: barbers.id, siteId: barbers.siteId, target: barbers.targetWeekly })
     .from(barbers)
     .where(eq(barbers.active, true))
-    .groupBy(barbers.siteId)
+  const targetAgg = [...new Set(activeRows.map((r) => r.siteId))].map((siteId) => {
+    const team = activeRows.filter((r) => r.siteId === siteId)
+    const statuses = team.map((r) => statusFor(timelines, r.id, week))
+    return {
+      siteId,
+      target: team.reduce((a, r, i) => a + effectiveWeeklyTarget(Number(r.target), statuses[i]), 0),
+      total: team.length,
+      rtbHeadcount: rtbHeadcount(statuses),
+    }
+  })
 
   const revAgg = await db
     .select({
@@ -456,7 +473,7 @@ export async function getSiteWeek(week: string): Promise<SiteWeekRow[]> {
     )
     const utilisationRag = ragForUtilisation(staffedChairs, chairCapacity)
     const rtbActual = Number(rev?.rent ?? 0)
-    const rtbExpected = activeBarbers * Number(s.rtbPerBarber ?? 500)
+    const rtbExpected = Number(t?.rtbHeadcount ?? 0) * Number(s.rtbPerBarber ?? 500)
     const rtbReported = Number(rev?.reporting ?? 0) > 0
     // Not reported: red only once the Saturday 6pm deadline has passed,
     // otherwise amber (still awaited).
@@ -578,7 +595,13 @@ export async function getGroupTrend(): Promise<TrendPoint[]> {
   )
 
   // Combined weekly target: chair targets + sublet targets + training target.
-  const chairTarget = await chairTargetTotal()
+  // Chair target is per week (apprentice weeks carry none).
+  const timelines = await loadRoleTimelines()
+  const chairTargetByWeek = new Map<string, number>()
+  for (const r of chairRows) {
+    const wk = String(r.week)
+    chairTargetByWeek.set(wk, await chairTargetTotal(wk, timelines))
+  }
   const [subletTargetRow] = await db
     .select({
       t: sql<number>`coalesce(sum(${sublettingTakings.target}), 0)`,
@@ -597,10 +620,9 @@ export async function getGroupTrend(): Promise<TrendPoint[]> {
     (a, s) => a + trainingRevenueTarget(Number(s.cap ?? 0)),
     0,
   )
-  const weekTarget = chairTarget + subletTargetWeekly + trainingTargetWeekly
-
   return chairRows.map((r) => {
     const wk = String(r.week)
+    const weekTarget = (chairTargetByWeek.get(wk) ?? 0) + subletTargetWeekly + trainingTargetWeekly
     const total =
       Number(r.revenue) + (subletByWeek.get(wk) ?? 0) + (trainByWeek.get(wk) ?? 0)
     return {
@@ -635,6 +657,8 @@ export type BarberWeekRow = {
   /** Not yet reported, but the Saturday 6pm deadline has NOT passed — still
    *  awaited rather than outstanding. UIs should show this as neutral, not red. */
   pending: boolean
+  /** Apprentice for the whole week: no target, no RTB, takings are actuals only. */
+  noTarget: boolean
 }
 
 export async function getBarberWeek(
@@ -675,6 +699,7 @@ export async function getBarberWeek(
   // brand and the current plan year. RTB is the 50% house share. A barber's own
   // stored target overrides it only if it is higher.
   const planYear = new Date(week).getFullYear()
+  const timelines = await loadRoleTimelines()
 
   return barberRows
     .map((b) => {
@@ -686,7 +711,9 @@ export async function getBarberWeek(
         tierForBrand(barberSite?.brand),
         planYear,
       )
-      const target = Math.max(visionGrossTarget, Number(b.targetWeekly))
+      const status = statusFor(timelines, b.id, week)
+      const noTarget = status.kind === "apprentice"
+      const target = effectiveWeeklyTarget(Math.max(visionGrossTarget, Number(b.targetWeekly)), status)
       const attainmentPct = target > 0 ? (revenue / target) * 100 : 0
       return {
         id: b.id,
@@ -702,13 +729,15 @@ export async function getBarberWeek(
         // Reported → score it. Not reported and past the 6pm Saturday deadline
         // → red (outstanding). Not reported but still before the deadline →
         // amber/neutral "pending", not a red failure.
-        rag: t ? ragFromAttainment(attainmentPct) : pastDeadline ? "red" : "amber",
+        // Apprentices are never scored against a target (and never chased red).
+        rag: noTarget ? (t ? "green" : "amber") : t ? ragFromAttainment(attainmentPct) : pastDeadline ? "red" : "amber",
         cash: t ? Number(t.cash) : 0,
         card: t ? Number(t.card) : 0,
         manager: t?.manager ?? "",
         comments: t?.comments ?? null,
         reported: !!t,
         pending: !t && !pastDeadline,
+        noTarget,
       }
     })
     .sort((a, b) => b.revenue - a.revenue)
@@ -1505,6 +1534,8 @@ export type DataEntryBarber = {
   transferCompleted: boolean
   comments: string | null
   reported: boolean
+  /** Target/RTB status for this week (apprentice = none, partial = promoted mid-week). */
+  targetStatus: WeekTargetStatus
 }
 
 export type SiteOption = { id: number; name: string }
@@ -1543,6 +1574,7 @@ export async function getDataEntrySites(
   const scopedSiteRows = onlyBarberId
     ? siteRows.filter((s) => barberRows.some((b) => b.siteId === s.id))
     : siteRows
+  const timelines = await loadRoleTimelines()
 
   return scopedSiteRows.map((s) => ({
     id: s.id,
@@ -1552,11 +1584,13 @@ export async function getDataEntrySites(
       .filter((b) => b.siteId === s.id)
       .map((b) => {
         const t = takingRows.find((r) => r.barberId === b.id)
+        const targetStatus = statusFor(timelines, b.id, week)
         return {
           id: b.id,
           name: b.name,
           role: b.role,
-          targetWeekly: Number(b.targetWeekly),
+          targetWeekly: effectiveWeeklyTarget(Number(b.targetWeekly), targetStatus),
+          targetStatus,
           siteId: b.siteId,
           cash: t ? Number(t.cash) : 0,
           card: t ? Number(t.card) : 0,

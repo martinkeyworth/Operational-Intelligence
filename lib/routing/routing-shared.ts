@@ -40,6 +40,10 @@ export type RoutingRule =
   | "payslip-ceo-oversight"
   /** A payslip side nobody can confirm (no login / suspended): HR process issue, oversight only. */
   | "payslip-unable-oversight"
+  /** Weekly pay: the person paid confirms they received it. Only ever that person. */
+  | "pay-received-individual"
+  /** Weekly pay: their manager in force for that week confirms payment was made. */
+  | "pay-made-manager"
 
 export type RoutedCategory =
   | "Training"
@@ -88,6 +92,7 @@ export type RoutedItem = {
  */
 export const CEO_ALLOWED_RULES: readonly RoutingRule[] = [
   "payslip-manager",
+  "pay-made-manager",
   "escalation",
   "strategy",
   "holiday",
@@ -485,6 +490,66 @@ export function personalFor(viewerUserId: string, items: RoutedItem[], dir: Rout
   return dedupe(items).filter(
     (i) => !i.oversightOnly && i.ownerUserIds.includes(viewerUserId) && (!isCeo || CEO_ALLOWED_RULES.includes(i.rule)),
   )
+}
+
+const addDays = (iso: string, n: number) => {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Weekly pay confirmation sides. Individual -> the person only; manager -> the
+ * manager in force for that week only. A side with nobody able to act becomes
+ * HR oversight, never somebody else's personal action.
+ */
+export function routePayConfirmSide(
+  p: {
+    barberId: number
+    name: string
+    weekEnding: string
+    side: "individual" | "manager"
+    personUserId: string | null
+    managerUserId: string | null
+    managerName: string | null
+    amount: number
+  },
+  dir: RoutingDirectory,
+): RoutedItem {
+  const base: Base = {
+    key: `pay-${p.side}:${p.barberId}:${p.weekEnding}`,
+    category: "HR",
+    title: p.side === "individual" ? `Confirm you received your pay (w/e ${p.weekEnding})` : `Confirm ${p.name} was paid (w/e ${p.weekEnding})`,
+    detail: `£${p.amount.toFixed(2)} paid · ${p.side === "individual" ? "Individual (payment received)" : "Manager (payment made)"}`,
+    href: `/team/pay-confirm?barber=${p.barberId}&week=${p.weekEnding}`,
+    siteId: null,
+    escalated: false,
+    overdue: false,
+    roleLabel: p.side === "individual" ? "As the person paid" : "As their manager",
+    dueDate: addDays(p.weekEnding, 7),
+  }
+  void dir
+  const owner = p.side === "individual" ? p.personUserId : p.managerUserId
+  const known = owner ? { userId: owner, name: p.side === "individual" ? p.name : p.managerName ?? "Manager" } : null
+  if (!owner || !known || (p.side === "manager" && owner === p.personUserId)) {
+    return {
+      ...base,
+      ownerUserIds: [],
+      ownerLabel: "HR oversight",
+      rule: p.side === "individual" ? "pay-received-individual" : "pay-made-manager",
+      reason: p.side === "individual" ? `${p.name} has no login — HR to resolve` : `No manager recorded for ${p.name} this week — HR to set one`,
+      unrouted: false,
+      oversightOnly: true,
+    }
+  }
+  return {
+    ...base,
+    ownerUserIds: [owner],
+    ownerLabel: known.name,
+    rule: p.side === "individual" ? "pay-received-individual" : "pay-made-manager",
+    reason: p.side === "individual" ? "Only the person paid can confirm receipt" : "Manager in force at week end confirms payment",
+    unrouted: false,
+  }
 }
 
 /** Personal badge / digest count. Oversight never adds to it. */

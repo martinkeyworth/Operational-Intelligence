@@ -8,6 +8,7 @@ import { requireDataEntry } from "@/lib/access"
 import { getBarberForUser } from "@/lib/team"
 import { invalidateWeekAttestations } from "@/lib/takings-week"
 import { canWriteTakingsFor } from "@/lib/takings-self-shared"
+import { targetStatusesForWeek } from "@/lib/apprentice-target"
 
 export async function saveWeeklyTakings(formData: FormData) {
   const user = await requireDataEntry()
@@ -17,8 +18,10 @@ export async function saveWeeklyTakings(formData: FormData) {
   const confirmedSiteId = Number(formData.get("siteId")) || 0
   const cash = Number(formData.get("cash") ?? 0) || 0
   const card = Number(formData.get("card") ?? 0) || 0
-  const cashRent = Number(formData.get("cashRent") ?? 0) || 0
-  const cardRent = Number(formData.get("cardRent") ?? 0) || 0
+  // Apprentice weeks have no RTB: rent is never recorded, whatever the form sends.
+  const rtbDue = (await targetStatusesForWeek(weekEnding)).get(barberId)?.kind !== "apprentice"
+  const cashRent = rtbDue ? Number(formData.get("cashRent") ?? 0) || 0 : 0
+  const cardRent = rtbDue ? Number(formData.get("cardRent") ?? 0) || 0 : 0
   const manager = String(formData.get("manager") ?? "").trim()
   const transferCompleted = formData.get("transferCompleted") === "on"
   const comments = String(formData.get("comments") ?? "").trim() || null

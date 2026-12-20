@@ -6,11 +6,13 @@ import { RagDot } from "@/components/rag"
 import { RunSchedulerButton } from "@/components/run-scheduler-button"
 import { isCalendarConfigured } from "@/lib/google-calendar"
 import { CalendarCheck, CalendarX } from "lucide-react"
+import { canManagePayslips } from "@/lib/access-rules"
+import { PeoplePayIndicators } from "@/components/pay/people-pay-indicators"
 
 export const dynamic = "force-dynamic"
 
 export default async function TeamAdminPage() {
-  await requireTeamAdmin()
+  const viewer = await requireTeamAdmin()
   const [roster, kpis] = await Promise.all([getTeamRoster(), getTeamKpis()])
   const calendarConnected = isCalendarConfigured()
 
@@ -63,6 +65,7 @@ export default async function TeamAdminPage() {
             </div>
           ))}
         </section>
+        {canManagePayslips(viewer) && <PeoplePayIndicators />}
         <TeamRoster roster={roster} />
       </div>
     </>
