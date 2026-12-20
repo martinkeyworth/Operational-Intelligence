@@ -1,6 +1,7 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto"
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import { z } from "zod"
-import { factById, packForModel, type FactPack } from "@/lib/muse/fact-pack-shared"
+import { canonicalJson, sha256Hex } from "./canonical-shared"
+import { LEGACY_FACT_PACK_VERSIONS, factById, packForModel, type FactPack } from "@/lib/muse/fact-pack-shared"
 import {
   checkClaim,
   fallbackNarrative,
@@ -44,18 +45,10 @@ export const DISABLED_MESSAGE = "Muse intake is not enabled in this environment.
 // Canonical JSON + manifest signing
 // ---------------------------------------------------------------------------
 
-export function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value)
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`
-  const obj = value as Record<string, unknown>
-  return `{${Object.keys(obj)
-    .filter((k) => obj[k] !== undefined)
-    .sort()
-    .map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`)
-    .join(",")}}`
-}
+/** Single shared implementation (see lib/muse/canonical-shared.ts). */
+export { canonicalJson }
 
-export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex")
+export const sha256 = sha256Hex
 
 export type Manifest = {
   schemaVersion: string
@@ -328,6 +321,8 @@ export function validateSubmission(s: Submission, ctx: IntakeContext): IntakeErr
     if (ctx.token.factPackHash !== m.factPackHash) return [err("manifest.factPackHash", "wrong-hash", m.factPackHash.slice(0, 12))]
   }
   if (m.weekEnding !== ctx.pack.weekEnding) return [err("manifest.weekEnding", "wrong-week", m.weekEnding)]
+  if (LEGACY_FACT_PACK_VERSIONS.includes(m.factPackVersion))
+    return [err("manifest.factPackVersion", "stale-pack", `retired format ${m.factPackVersion} - export again`)]
   if (m.factPackHash !== ctx.pack.hash || m.factPackVersion !== ctx.pack.version)
     return [err("manifest.factPackHash", "stale-pack", "fact pack changed since export; export again")]
   if (!m.allowedTypes.includes(s.submissionType) || !ctx.allowedTypes.includes(s.submissionType))

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { canonicalJson, codeUnitCompare, sha256Hex } from "./canonical-shared"
 
 /**
  * Deterministic Muse fact pack. All arithmetic (variance, trend, bridges)
@@ -6,7 +6,15 @@ import { createHash } from "node:crypto"
  * by ID. Missing inputs stay explicitly missing — never 0, 100% or "on track".
  */
 
-export const FACT_PACK_VERSION = "muse-facts/1.0.0"
+/**
+ * 1.1.0: content hash v2 (shared canonicaliser, order-independent, `asOf`
+ * excluded) and deterministic fact IDs. 1.0.0 hashed the load time, so a
+ * 1.0.0 pack could never match a rebuild; such exports are refused with an
+ * explicit "export again" message rather than a generic mismatch.
+ */
+export const FACT_PACK_VERSION = "muse-facts/1.1.0"
+export const FACT_PACK_HASH_SCHEME = "muse-facthash/2"
+export const LEGACY_FACT_PACK_VERSIONS: readonly string[] = ["muse-facts/1.0.0"]
 
 export type FactUnit = "GBP" | "pct" | "count" | "rating" | "ratio"
 export type FactScope = { kind: "group" | "shop" | "barber"; id?: string; name?: string }
@@ -186,17 +194,54 @@ function buildBridge(spec: BridgeSpec, byKey: Map<string, Fact>): Bridge {
   }
 }
 
-/** Canonical JSON so the hash only changes when a fact changes. */
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`
-  if (v && typeof v === "object") {
-    const o = v as Record<string, unknown>
-    return `{${Object.keys(o)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`)
-      .join(",")}}`
-  }
-  return JSON.stringify(v ?? null)
+const AREA_ORDER: FactArea[] = ["Revenue", "Capacity", "People", "Training", "Marketing", "Customer", "Operations", "Plan"]
+
+/**
+ * Deterministic fact order: area (fixed list above), then fact key by code
+ * unit. Fact IDs (F001…) are assigned in THIS order, so the same set of facts
+ * always gets the same IDs no matter what order the loaders returned rows in.
+ */
+function compareInputs(a: FactInput, b: FactInput): number {
+  const ar = AREA_ORDER.indexOf(a.area) - AREA_ORDER.indexOf(b.area)
+  return ar !== 0 ? ar : codeUnitCompare(a.key, b.key)
+}
+
+/**
+ * Fields left OUT of the fact-pack content hash, and why:
+ * - `asOf`: the time the loader computed the value. Internal feeds stamp it
+ *   with the load time, so it changes on every rebuild even when nothing
+ *   changed. Real staleness is still covered by `freshness`/`stale`, which
+ *   ARE hashed.
+ * Pack-level `generatedAt` and `coverage` are not hashed either: the first is
+ * export metadata and the second is derived from the hashed facts.
+ *
+ * Everything else on a fact IS hashed: id, key, area, scope, label, unit,
+ * actual, target, variance, variancePct, previous, wowDelta, wowPct,
+ * trend4Avg, trend4Delta, trendPoints, better, period, source, recordIds
+ * (already sorted), freshness, sampleSize, missing, stale, status, note.
+ * Bridges are hashed in full (id, label, steps in their meaningful order,
+ * total, reconciles, note).
+ */
+export const FACT_HASH_EXCLUDED_FIELDS = ["asOf"] as const
+
+/**
+ * Content hash shared by export and submit (both rebuild the pack and call
+ * this). Facts are sorted by key and bridges by id, so array order never
+ * matters; a top-level `undefined` field hashes the same as `null`.
+ */
+export function factPackContentHash(p: { weekEnding: string; facts: Fact[]; bridges: Bridge[] }): string {
+  const facts = [...p.facts]
+    .sort((a, b) => codeUnitCompare(a.key, b.key))
+    .map((f) => {
+      const out: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(f)) {
+        if ((FACT_HASH_EXCLUDED_FIELDS as readonly string[]).includes(k)) continue
+        out[k] = k === "recordIds" && Array.isArray(v) ? [...v].sort(codeUnitCompare) : (v ?? null)
+      }
+      return out
+    })
+  const bridges = [...p.bridges].sort((a, b) => codeUnitCompare(a.id, b.id))
+  return sha256Hex(canonicalJson({ v: FACT_PACK_HASH_SCHEME, w: p.weekEnding, facts, bridges })).slice(0, 16)
 }
 
 export function buildFactPack(
@@ -205,13 +250,10 @@ export function buildFactPack(
 ): FactPack {
   const seen = new Set<string>()
   const unique = inputs.filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)))
-  const facts = unique.map(buildFact)
+  const facts = [...unique].sort(compareInputs).map(buildFact)
   const byKey = new Map(facts.map((f) => [f.key, f]))
   const bridges = (opts.bridges ?? []).map((b) => buildBridge(b, byKey))
-  const hash = createHash("sha256")
-    .update(canonical({ v: FACT_PACK_VERSION, w: opts.weekEnding, facts, bridges }))
-    .digest("hex")
-    .slice(0, 16)
+  const hash = factPackContentHash({ weekEnding: opts.weekEnding, facts, bridges })
   return {
     version: FACT_PACK_VERSION,
     hash,
