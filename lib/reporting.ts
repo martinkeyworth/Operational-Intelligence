@@ -1,5 +1,5 @@
 import "server-only"
-import { generateText, generateObject } from "ai"
+import { guardedGenerateText as generateText, guardedGenerateObject as generateObject } from "@/lib/ai/gateway"
 import { z } from "zod"
 import { eq } from "drizzle-orm"
 import { db } from "@/lib/db"

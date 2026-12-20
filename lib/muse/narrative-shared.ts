@@ -104,7 +104,7 @@ function allowedFor(pack: FactPack, ids: string[]): number[] {
   return vals
 }
 
-function checkClaim(path: string, claim: { text: string; factIds: string[] }, ctx: ValidationContext, errors: ValidationError[]) {
+export function checkClaim(path: string, claim: { text: string; factIds: string[] }, ctx: ValidationContext, errors: ValidationError[]) {
   const unknown = claim.factIds.filter((id) => !factById(ctx.pack, id))
   for (const id of unknown) errors.push({ path, code: "unknown-fact", detail: id })
   const allowed = allowedFor(ctx.pack, claim.factIds)
@@ -118,8 +118,6 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00
 
 export function validateNarrative(n: Narrative, ctx: ValidationContext): ValidationError[] {
   const errors: ValidationError[] = []
-  const horizon = ctx.maxHorizonDays ?? 120
-  const owners = new Set(ctx.owners.map((o) => o.trim().toLowerCase()))
 
   checkClaim("headline", n.headline, ctx, errors)
   for (const [section, list] of [
@@ -132,8 +130,18 @@ export function validateNarrative(n: Narrative, ctx: ValidationContext): Validat
     list.forEach((c, i) => checkClaim(`${section}[${i}]`, c, ctx, errors))
   }
 
-  n.actions.forEach((a, i) => {
-    const p = `actions[${i}]`
+  errors.push(...validateActions(n.actions, ctx, "actions"))
+  return errors
+}
+
+
+/** Validates proposed actions on their own (also used by the Muse intake "actions" submissions). */
+export function validateActions(actions: ProposedAction[], ctx: ValidationContext, prefix = "actions"): ValidationError[] {
+  const errors: ValidationError[] = []
+  const horizon = ctx.maxHorizonDays ?? 120
+  const owners = new Set(ctx.owners.map((o) => o.trim().toLowerCase()))
+  actions.forEach((a, i) => {
+    const p = `${prefix}[${i}]`
     const cited = [...a.factIds, a.baselineFactId, a.successMetricFactId]
     checkClaim(`${p}.title`, { text: a.title, factIds: cited }, ctx, errors)
     checkClaim(`${p}.expectedImpact`, { text: a.expectedImpact, factIds: cited }, ctx, errors)

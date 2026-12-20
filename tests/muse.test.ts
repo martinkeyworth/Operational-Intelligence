@@ -92,8 +92,8 @@ test("sanitize: stored provider/free-tier errors never shown", () => {
 test("no-RAG guard: prompts and preview AI UI contain no RAG wording", () => {
   const rag = /\bRAG\b|\bred\/amber\/green\b|\b(red|amber|green) (status|band|rating)\b/i
   assert.doesNotMatch(MUSE_SYSTEM_PROMPT, rag)
-  assert.doesNotMatch(museTaskPrompt({ kind: "coo", pack, owners: ctx.owners, todayISO: ctx.todayISO }), rag)
-  assert.doesNotMatch(museTaskPrompt({ kind: "ceo", pack, owners: ctx.owners, todayISO: ctx.todayISO }), rag)
+  assert.doesNotMatch(museTaskPrompt({ kind: "coo", packJson: JSON.stringify(pack), owners: ctx.owners, todayISO: ctx.todayISO, horizonDays: 28 }), rag)
+  assert.doesNotMatch(museTaskPrompt({ kind: "ceo", packJson: JSON.stringify(pack), owners: ctx.owners, todayISO: ctx.todayISO, horizonDays: 28 }), rag)
   assert.match(PROMPT_VERSION, /^muse-prompt\//)
   for (const f of ["components/muse/narrative-card.tsx", "components/muse/fact-table.tsx", "app/muse/page.tsx", "components/ai-commentary.tsx", "lib/raid-ai.ts", "lib/muse/fact-pack-shared.ts"]) {
     const src = readFileSync(new URL(`../${f}`, import.meta.url), "utf8")
