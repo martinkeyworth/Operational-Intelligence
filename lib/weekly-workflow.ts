@@ -23,6 +23,7 @@ import { sweepAutoEscalations } from "@/lib/registers"
 import { sendChatDm, sendSpaceChat, sendAreaChat } from "@/lib/google-chat"
 import { OWNER_EMAILS, COO_EMAIL, CEO_EMAIL } from "@/lib/access-types"
 import { defaultOwnerEmailForArea } from "@/lib/area-owners"
+import { leadEmailForSubmission } from "@/lib/lead-routing-shared"
 import {
   currentWeekEnding,
   getOrCreateReport,
@@ -279,20 +280,14 @@ function responsibleEmailsFor(
   if (item.siteId != null) {
     const emails = contacts.get(item.siteId)?.emails ?? []
     if (emails.length > 0) return emails
-    // No resolvable site manager → fall back to the accountable area lead.
-    if (item.category === "Training")
-      return [defaultOwnerEmailForArea("Training")]
-    if (item.category === "Subletting")
-      return [defaultOwnerEmailForArea("Subletting")]
-    return [defaultOwnerEmailForArea("Marketing")] // Takings/Confirmation → Head of Brands
+    // No resolvable site manager → the accountable area lead from the single
+    // mapping (Takings→RTB/Mario, Confirmation→Capacity/Cosmin,
+    // Subletting→Cosmin, Training→Ravi). No Mario fallback.
+    return [leadEmailForSubmission(item)]
   }
-  // Group-level KPI areas.
-  if (item.category === "KPI") {
-    const l = item.label.toLowerCase()
-    if (l.startsWith("hr")) return [defaultOwnerEmailForArea("HR")]
-    if (l.startsWith("training")) return [defaultOwnerEmailForArea("Training")]
-    return [defaultOwnerEmailForArea("Marketing")]
-  }
+  // Group-level KPI areas (HR→Luke, Training→Ravi, Marketing→Mario, anything
+  // unrecognised → programme lead Cosmin, never Mario).
+  if (item.category === "KPI") return [leadEmailForSubmission(item)]
   return []
 }
 

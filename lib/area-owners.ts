@@ -10,12 +10,12 @@
 //  - Ravi   (Training)  — Learning & development, CPD, Google Classroom, private
 //                         training, apprentice progress and growing staff into
 //                         new roles.
-//  - Mario  (Marketing) — Social media, brand, all shops & barber utilisation,
-//                         RTB & target, and identifying/placing brand growth.
-//                         Owns Capacity, RTB, Subletting (utilisation) too.
-//  - Cosmin (Strategy)  — Governance, property/site-finding for growth, driving
-//                         delivery and interlocking actions as a programme plan.
+//  - Mario  (Marketing) — RTB and Marketing only (brand, social, RTB & target).
+//  - Cosmin (COO)       — Capacity, Subletting and Expansion (Strategy), plus
+//                         governance and the programme-plan fallback.
+// The core-area leads come from lib/lead-routing-shared.ts via FUNCTION_AREAS.
 import { canonicalAreaKey, FUNCTION_AREAS } from "@/lib/function-areas"
+import { PROGRAMME_LEAD } from "@/lib/lead-routing-shared"
 import { ROLES } from "@/lib/roles"
 
 // Canonical function-area key -> default owner email.
@@ -33,8 +33,8 @@ const AREA_OWNER_EMAIL: Record<string, string> = {
 }
 
 // Governance/programme-level fallback owner when an area has no explicit lead —
-// Cosmin drives delivery and interlocks actions as the programme plan.
-export const PROGRAMME_OWNER_EMAIL = "cosmin@lessthanzerobarbers.com"
+// Cosmin drives delivery and interlocks actions as the programme plan. Never Mario.
+export const PROGRAMME_OWNER_EMAIL = PROGRAMME_LEAD.email
 
 /** Default owner email for a raw or canonical function-area string. */
 export function defaultOwnerEmailForArea(functionArea: string): string {
