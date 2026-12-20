@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/ui-bits"
 import { getCurrentOperatingWeek } from "@/lib/data"
 import { getSubmissionStatus, submissionHref } from "@/lib/submissions"
 import { groupThisWeek, thisWeekVisible, type WeekState } from "@/lib/hubs-shared"
+import { isHrUser } from "@/lib/access-rules"
+import { PayOversightCard } from "@/components/pay/pay-oversight-card"
 
 export const metadata = {
   title: "This week · LTZ Governance",
@@ -50,6 +52,7 @@ export default async function ThisWeekPage() {
         }
       />
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
+        {isHrUser(user) && <PayOversightCard />}
         {groups.map((g) => (
           <section key={g.category} aria-labelledby={`wk-${g.category}`} className="rounded-lg border border-border bg-card">
             <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">

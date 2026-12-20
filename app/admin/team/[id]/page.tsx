@@ -9,6 +9,8 @@ import { ArrowLeft, Eye } from "lucide-react"
 import { PayslipsCard } from "@/components/payslips-card"
 import { getPayslipsFor } from "@/lib/payslips"
 import { canManagePayslips } from "@/lib/access-rules"
+import { loadPayTimelines } from "@/lib/pay-oversight"
+import { PayTimeline } from "@/components/pay/pay-timeline"
 
 export const dynamic = "force-dynamic"
 
@@ -24,7 +26,13 @@ export default async function TeamMemberPage({
   if (!detail) notFound()
 
   // null for team admins who aren't HR — the section is then not rendered at all.
-  const [users, payslips] = await Promise.all([getAllUsers(), getPayslipsFor(viewer, barberId)])
+  const [users, payslips, timelines] = await Promise.all([
+    getAllUsers(),
+    getPayslipsFor(viewer, barberId),
+    // Pay is person + HR only: managers on this page do not see the timeline.
+    canManagePayslips(viewer) ? loadPayTimelines([barberId]).catch(() => []) : Promise.resolve([]),
+  ])
+  const timeline = timelines[0] ?? null
 
   return (
     <>
@@ -61,6 +69,7 @@ export default async function TeamMemberPage({
             isSelf={false}
           />
         )}
+        {timeline && <PayTimeline t={timeline} />}
       </div>
     </>
   )

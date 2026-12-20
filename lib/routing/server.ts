@@ -13,6 +13,8 @@ import { getActions, getLatestWeek, type ActionRow } from "@/lib/data"
 import { getSubmissionStatus, submissionHref } from "@/lib/submissions"
 import { getMyPayslipConfirmTasks, getPayslipConfirmFindings } from "@/lib/payslip-confirm"
 import { roleConfirmationsFor } from "@/lib/confirmation-store"
+import { loadPayTimelines } from "@/lib/pay-oversight"
+import { routePayConfirmSide } from "@/lib/routing/routing-shared"
 import { ageOf, attachLinks, escalationItems, stampDates, type ActionRaidLink, type AgedItem } from "@/lib/routing/ageing-shared"
 import { loadActionRaidLinks, loadPayslipResolutions, loadStructuredSiteManagers } from "@/lib/routing/ageing-store"
 import {
@@ -251,6 +253,33 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
   }
 
   items.push(...(await loadBarberSelfTakings(week ? String(week) : null, activeIds)))
+
+  // Weekly pay dual confirmation: each missing side to its own confirmer only.
+  try {
+    for (const t of await loadPayTimelines())
+      for (const w of t.weeks)
+        for (const a of w.awaiting) {
+          if (a.side !== "individual" && a.side !== "manager") continue
+          if (w.individual.state === "disputed" && a.side === "individual") continue
+          items.push(
+            routePayConfirmSide(
+              {
+                barberId: t.person.barberId,
+                name: t.person.name,
+                weekEnding: w.weekEnding,
+                side: a.side,
+                personUserId: t.person.userId,
+                managerUserId: w.managerUserId,
+                managerName: w.managerName,
+                amount: w.paid,
+              },
+              dir,
+            ),
+          )
+        }
+  } catch (e) {
+    console.error("[routing] pay confirmation items failed", e)
+  }
 
   // Legacy actions table (RAID v1 rows, if any remain)
   for (const a of await getActions()) {

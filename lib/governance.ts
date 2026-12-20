@@ -14,6 +14,8 @@ import { forumEvidence, type ForumEvidence, type MeetingRecord, type StandardsAn
 import { isOpenStatus } from "@/lib/raid-enforcement-shared"
 
 import { londonToday } from "@/lib/dates-shared"
+import { FULL_STATUS, targetStatusesForWeek } from "@/lib/apprentice-target"
+import { effectiveWeeklyTarget } from "@/lib/apprentice-target-shared"
 
 export async function getForumEvidence(): Promise<ForumEvidence[]> {
   const since = new Date(Date.now() - 200 * 86400000).toISOString().slice(0, 10)
@@ -98,6 +100,8 @@ export async function getAssurance(weekEnding: string): Promise<SiteAssurance[]>
       .where(inArray(actions.status, ["Open", "In Progress"])),
   ])
 
+  const statuses = await targetStatusesForWeek(weekEnding)
+
   return siteRows
     .map((s) => {
       const team = barberRows.filter((b) => b.siteId === s.id)
@@ -105,7 +109,10 @@ export async function getAssurance(weekEnding: string): Promise<SiteAssurance[]>
       const tk = takings.filter((t) => t.siteId === s.id)
       const check = checks.find((c) => c.siteId === s.id)
       const total = tk.reduce((sum, t) => sum + Number(t.total), 0)
-      const target = team.reduce((sum, b) => sum + Number(b.target), 0)
+      const target = team.reduce(
+        (sum, b) => sum + effectiveWeeklyTarget(Number(b.target), statuses.get(b.id) ?? FULL_STATUS),
+        0,
+      )
       return {
         siteId: s.id,
         siteName: s.name,

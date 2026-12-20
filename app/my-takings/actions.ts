@@ -16,6 +16,8 @@ import {
 import { buildAttestation } from "@/lib/confirmation-rules-shared"
 import { recordAttestationAudited } from "@/lib/reattestation"
 import { invalidateWeekAttestations, loadBarberWeek, writeWeeklyRent } from "@/lib/takings-week"
+import { targetStatusesForWeek } from "@/lib/apprentice-target"
+import { APPRENTICE_NO_TARGET_TEXT } from "@/lib/apprentice-target-shared"
 import {
   auditLinesFor,
   barberAttestValues,
@@ -74,6 +76,9 @@ export async function saveWeeklyRent(_prev: WeekActionState, formData: FormData)
   })
   if (!allowed.ok) return allowed
   if (!week?.weekly) return { ok: false, error: "Enter your daily takings for this week first." }
+  if ((await targetStatusesForWeek(weekEnding)).get(barber.id)?.kind === "apprentice") {
+    return { ok: false, error: APPRENTICE_NO_TARGET_TEXT }
+  }
 
   const plan = planRentSave({
     before: { cashRent: week.weekly.cashRent, cardRent: week.weekly.cardRent },
