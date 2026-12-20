@@ -14,7 +14,7 @@ import {
 import { getPlanProgress } from "@/lib/vision"
 import { COMPANY_DOMAIN } from "@/lib/access-types"
 import { museModel } from "@/lib/muse/muse"
-import { newCorrelationId } from "@/lib/muse/sanitize-shared"
+import { newCorrelationId, sanitizeStoredAiText } from "@/lib/muse/sanitize-shared"
 
 const MODEL = museModel()
 
@@ -202,7 +202,7 @@ export async function reviewNarrative(weekEnding: string): Promise<string> {
   if (!report) return ""
 
   const parts = [
-    `AI analysis:\n${report.aiAnalysis ?? "(none)"}`,
+    `AI analysis:\n${sanitizeStoredAiText(report.aiAnalysis) ?? "(none)"}`,
     `Cosmin (COO) narrative:\n${report.cosminNarrative ?? "(not supplied)"}`,
     `Martin (CEO) response:\n${report.martinResponse ?? "(not supplied)"}`,
   ].join("\n\n")
@@ -220,7 +220,7 @@ Produce a single cohesive executive review (max ~180 words) that blends the data
     const res = await generateText({ model: MODEL, prompt })
     return res.text.trim()
   } catch {
-    return report.aiAnalysis ?? ""
+    return sanitizeStoredAiText(report.aiAnalysis) ?? ""
   }
 }
 
@@ -249,7 +249,7 @@ export async function synthesiseFinalReview(
 Fold these three inputs into ONE cohesive, decisive board-level narrative:
 
 AI week-on-week analysis:
-${report.aiAnalysis ?? "(none)"}
+${sanitizeStoredAiText(report.aiAnalysis) ?? "(none)"}
 
 COO narrative (Cosmin):
 ${report.cosminNarrative ?? "(none)"}

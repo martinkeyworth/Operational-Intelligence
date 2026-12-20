@@ -298,7 +298,10 @@ export function buildNavSections(user: NavUser): NavSection[] {
       icon: ShieldAlert,
       href: "/governance",
       description: "Actions & risks, decisions, roles and the review cadence.",
-      items: [{ href: "/governance", label: "Governance", icon: ShieldAlert }],
+      items: [
+        { href: "/governance", label: "Governance", icon: ShieldAlert },
+        { href: "/governance/data", label: "Data & storage", icon: ShieldAlert },
+      ],
     })
   }
 

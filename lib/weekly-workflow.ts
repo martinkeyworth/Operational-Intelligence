@@ -1,6 +1,7 @@
 import "server-only"
 import { and, eq, gte, isNotNull, isNull, ne, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
+import { sanitizeStoredAiText } from "@/lib/muse/sanitize-shared"
 import {
   weeklyReports,
   actions,
@@ -700,7 +701,7 @@ export async function requestCosminNarrative(weekEnding = currentWeekEnding()) {
        report.overallRag ?? "amber",
      )} ${report.overallPct ?? ""}%). Please add your COO narrative so it can be combined and sent to Martin.</p>
      <div style="background:#f4f4f5;border-radius:8px;padding:12px;margin:0 0 16px;">${toHtml(
-       report.aiAnalysis ?? "Analysis pending.",
+       sanitizeStoredAiText(report.aiAnalysis) ?? "Analysis pending.",
      )}</div>
      <p style="margin:16px 0;"><a href="${url}/reports/${weekEnding}#leadership-input" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;">Add my narrative</a></p>`,
   )
@@ -868,7 +869,7 @@ export async function requestMartinResponse(weekEnding = currentWeekEnding()) {
      <p style="margin:0 0 12px;">Please add your CEO response to this week's analysis and Cosmin's narrative.</p>
      <div style="background:#f4f4f5;border-radius:8px;padding:12px;margin:0 0 12px;">
        <strong style="font-size:12px;color:#6b7280;text-transform:uppercase;">AI analysis</strong>
-       ${toHtml(report.aiAnalysis ?? "Pending.")}
+       ${toHtml(sanitizeStoredAiText(report.aiAnalysis) ?? "Pending.")}
        <strong style="font-size:12px;color:#6b7280;text-transform:uppercase;">COO narrative</strong>
        ${toHtml(report.cosminNarrative ?? "Not yet submitted.")}
      </div>

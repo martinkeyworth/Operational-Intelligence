@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { withCronLedger } from "@/lib/cron-ledger"
 import { STEPS, type StepName } from "@/lib/weekly-workflow"
 import { isOutboundHold } from "@/lib/outbound-hold"
 import { isCommEnabled, type CommKey } from "@/lib/comms"
@@ -35,6 +36,10 @@ const STEP_CHANNEL: Partial<Record<StepName, CommKey>> = {
  * a manual ?secret= for testing.
  */
 export async function GET(req: Request) {
+  return withCronLedger(req, "/api/cron/weekly", handleCron)
+}
+
+async function handleCron(req: Request) {
   const { searchParams } = new URL(req.url)
   const step = searchParams.get("step") as StepName | null
 
