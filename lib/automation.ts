@@ -35,6 +35,7 @@ import {
 } from "@/lib/db/schema"
 import { stage9SchemaReady } from "@/lib/automation-schema"
 import { COO_EMAIL } from "@/lib/access-types"
+import { areasLedBy } from "@/lib/lead-routing-shared"
 import { CUSTOMER_LOOP_OWNER_EMAIL } from "@/lib/ownership-shared"
 import { ageDays } from "@/lib/intake-shared"
 import { addDays, buildChecklist, type CloseItem, type WeekFacts } from "@/lib/weekly-close-shared"
@@ -351,10 +352,11 @@ export async function getAccessSubjects(): Promise<AccessSubject[]> {
     const b = people.find((p) => p.userId === u.id)
     const roles = [
       u.canViewDashboard ? "Dashboard" : null,
-      u.isHrLead ? "HR lead" : null,
-      u.isTrainingLead ? "Training lead" : null,
-      u.isSocialMedia ? "Social media" : null,
-      u.leadAreas ? `Lead: ${u.leadAreas}` : null,
+      areasLedBy(u.email).length ? `Functional lead: ${areasLedBy(u.email).join(", ")}` : null,
+      u.isHrLead ? "HR team access" : null,
+      u.isTrainingLead ? "Training input" : null,
+      u.isSocialMedia ? "Social input" : null,
+      u.leadAreas ? `Input areas: ${u.leadAreas}` : null,
       b?.role ?? null,
     ].filter(Boolean) as string[]
     return {

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import { requireDashboard, canInputArea } from "@/lib/access"
+import { canConfirmAreaWeek } from "@/lib/lead-routing-shared"
 import { AppShell } from "@/components/app-shell"
 import { areaDisplayLabel } from "@/lib/nav"
 import { PageHeader, StatCard } from "@/components/ui-bits"
@@ -113,7 +114,7 @@ export default async function FunctionAreaPage({
             week={week}
             confirmed={marketingConf.confirmed}
             confirmedBy={marketingConf.confirmedBy}
-            canConfirm={isLead}
+            canConfirm={canConfirmAreaWeek(user, area.key)}
             entryHref={isLead ? `/functions/${area.key}/input` : undefined}
           />
         )}

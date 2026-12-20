@@ -10,6 +10,7 @@
 // server-side email builder import from here so the wording stays identical.
 
 import { FUNCTION_AREAS } from "@/lib/function-areas"
+import { areasLedBy, isFunctionalLead } from "@/lib/lead-routing-shared"
 
 export type GuideSection = {
   id: string
@@ -192,10 +193,9 @@ function areaSection(areaKey: string): GuideSection {
 /** Effective set of functional-area keys this person leads, merging the
  *  leadAreas list with the legacy capability flags (deduped). */
 export function effectiveLeadAreas(p: PersonRoleInput): string[] {
-  const set = new Set<string>(p.leadAreas)
-  if (p.isHrLead) set.add("HR")
-  if (p.isTrainingLead) set.add("Training")
-  if (p.isSocialMedia) set.add("Marketing")
+  // Lead status comes only from the real-owner mapping. Stored lead_areas and
+  // the legacy flags are input rights and must not label anyone a lead.
+  const set = new Set<string>(areasLedBy(p.email))
   // Preserve the canonical ordering from FUNCTION_AREAS.
   return FUNCTION_AREAS.map((a) => a.key).filter((k) => set.has(k))
 }
@@ -207,7 +207,7 @@ function roleLabelsFor(p: PersonRoleInput, areas: string[]): string[] {
   else if (/manager/i.test(base)) labels.push("Manager")
   else labels.push("Barber")
   if (p.canViewDashboard) labels.push("Leadership")
-  const managesLd = p.isTrainingLead || p.leadAreas.includes("Training")
+  const managesLd = isFunctionalLead(p.email, "Training")
   if (managesLd) labels.push("L&D Manager")
   for (const a of areas) labels.push(`${areaLabel(a)} Lead`)
   // Dedupe while preserving order.
@@ -220,7 +220,7 @@ export function buildPersonGuide(p: PersonRoleInput): PersonGuide {
   const isApprentice = p.isApprentice || /apprentice/i.test(base)
   const isManager = /manager/i.test(base)
   const areas = effectiveLeadAreas(p)
-  const managesLd = p.isTrainingLead || p.leadAreas.includes("Training")
+  const managesLd = isFunctionalLead(p.email, "Training")
 
   const sections: GuideSection[] = []
   // 1. Universal intro.

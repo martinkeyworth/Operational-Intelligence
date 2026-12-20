@@ -745,7 +745,7 @@ export function meetingKpis(meetings: RaidMeeting[], weeks: CadenceWeek[], items
 // --- access ----------------------------------------------------------------------------
 
 const emailOf = (u: { email?: string | null }) => (u.email ?? "").trim().toLowerCase()
-const ownsArea = (u: RuleUser, area: FeedArea) => emailOf(u) === AREA_OWNERS[area].email || (area === "people" && !!u.isHrLead)
+const ownsArea = (u: RuleUser, area: FeedArea) => emailOf(u) === AREA_OWNERS[area].email
 
 /** Cosmin (chair) and Martin see and run everything. */
 export const hasFullMeetingAccess = (u: RuleUser) => !!u.isCompany && (!!u.isOwner || emailOf(u) === COO.email || emailOf(u) === CEO.email)

@@ -34,6 +34,7 @@ import {
 } from "@/lib/confirmation-rules-shared"
 import { confirmationWriteBlock } from "@/lib/confirmation-store"
 import { emailsSentSince, recordConfirmationAudit } from "@/lib/confirmation-audit"
+import { canConfirmAreaWeek } from "@/lib/lead-routing-shared"
 import { currentSiteWeekValues, reattestSiteWeek, recordAttestationAudited } from "@/lib/reattestation"
 import { siteWeekKey } from "@/lib/reattestation-shared"
 
@@ -216,6 +217,9 @@ async function advanceCadenceIfComplete(weekEnding: string): Promise<string | nu
 export async function confirmMarketingWeek(formData: FormData) {
   // Gated to the Marketing/social lead (Mario) or an owner.
   const actor = await requireAreaLead("Marketing")
+  if (!canConfirmAreaWeek(actor, "Marketing")) {
+    throw new Error("Only the Marketing lead (Mario) or an owner can confirm the Marketing week")
+  }
   const weekEnding = String(formData.get("weekEnding"))
   if (!weekEnding) throw new Error("Missing week")
 

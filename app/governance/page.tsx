@@ -16,6 +16,8 @@ import {
 } from "@/lib/registers"
 import { getDefaultWeek } from "@/lib/data"
 import { getAssurance, getForumEvidence } from "@/lib/governance"
+import { getConfirmationAudit } from "@/lib/confirmation-audit"
+import { ConfirmationAuditList } from "@/components/confirmation-audit-list"
 
 /**
  * Governance hub — one place for the full RAID model plus leading-indicator
@@ -40,9 +42,10 @@ export default async function GovernancePage() {
     ])
 
   const assuranceWeek = await getDefaultWeek()
-  const [forums, assurance] = await Promise.all([
+  const [forums, assurance, confirmationAudit] = await Promise.all([
     getForumEvidence(),
     getAssurance(assuranceWeek),
+    getConfirmationAudit(50),
   ])
   const cadence = { forums, assurance, assuranceWeek }
 
@@ -53,7 +56,7 @@ export default async function GovernancePage() {
         title="Governance"
         subtitle="The full RAID picture in one place — actions, risks and decisions — plus the leading-indicator activity tracker and the review cadence that keeps the group accountable."
       />
-      <div className="px-5 py-6 md:px-8">
+      <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
         <Suspense fallback={null}>
           <GovernanceHub
             actions={actions}
@@ -65,6 +68,7 @@ export default async function GovernancePage() {
             cadence={cadence}
           />
         </Suspense>
+        <ConfirmationAuditList rows={confirmationAudit} />
       </div>
     </AppShell>
   )

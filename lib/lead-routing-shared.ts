@@ -48,6 +48,21 @@ export function areasLedBy(email: string): string[] {
     .map(([k]) => k)
 }
 
+/** True only for the one real-owner lead of this area (never derived from
+ *  stored user.lead_areas or the legacy is_*_lead flags — those are input
+ *  rights, not lead status). */
+export function isFunctionalLead(email: string | null | undefined, areaKey: string): boolean {
+  const lead = AREA_LEAD[areaKey]
+  return !!lead && !!email && lead.email === email.trim().toLowerCase()
+}
+
+/** Who may sign off an area's weekly confirmation: its functional lead, or an
+ *  owner (Martin/Cosmin) as the overall-owner override. Input rights alone
+ *  (e.g. a site manager flagged for social input) are not enough. */
+export function canConfirmAreaWeek(u: { email: string; isOwner: boolean }, areaKey: string): boolean {
+  return u.isOwner || isFunctionalLead(u.email, areaKey)
+}
+
 /** Which functional area a weekly submission item belongs to. */
 export function areaForSubmission(item: { category: string; label: string }): string | null {
   switch (item.category) {
