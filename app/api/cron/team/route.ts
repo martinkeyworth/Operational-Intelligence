@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { withCronLedger } from "@/lib/cron-ledger"
 import {
   autoScheduleOneToOnes,
   autoOpenThreeSixtyCycles,
@@ -56,6 +57,10 @@ export const maxDuration = 300
  * a manual ?secret= for testing.
  */
 export async function GET(req: Request) {
+  return withCronLedger(req, "/api/cron/team", handleCron)
+}
+
+async function handleCron(req: Request) {
   const { searchParams } = new URL(req.url)
 
   const secret = process.env.CRON_SECRET

@@ -5,6 +5,7 @@ import { and, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzl
 import type { AccessUser } from "@/lib/access-types"
 import { canDownloadPayslipPdf, canManagePayslips, canViewPayslips, payslipSearchScope } from "@/lib/access-rules"
 import { payslipSchemaReady } from "@/lib/payslip-schema"
+import { choosePdfSource, payslipBlobEnabled } from "@/lib/payslip-storage-shared"
 import { dedupeKey } from "@/lib/payslip-import-shared"
 
 export type PayslipRow = {
@@ -219,6 +220,15 @@ export async function getPayslipPdf(user: AccessUser | null, payslipId: number) 
   if (!row || !row.pdf) return null
   const owner = await getPayslipOwner(row.barberId)
   if (!owner || !canDownloadPayslipPdf(user, owner)) return null
+  // Storage choice only after the permission check. Blob reads aren't wired
+  // (no Blob store/package yet), so this always resolves to the bytea column.
+  const source = choosePdfSource({
+    blobEnabled: payslipBlobEnabled(process.env),
+    blobConfigured: false,
+    blobPathname: null,
+    hasBytea: true,
+  })
+  if (source.kind !== "bytea") return null
   return { pdf: row.pdf, name: row.pdfName ?? `payslip-${payslipId}.pdf`, barberId: row.barberId }
 }
 
