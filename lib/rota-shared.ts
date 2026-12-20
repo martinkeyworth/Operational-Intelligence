@@ -16,37 +16,12 @@ export const DAY_NAMES = [
 export const ROTA_NOTICE_DAYS = 7
 export const MAX_SHIFT_MINUTES = 12 * 60
 
+import { addDaysIso, dayOfWeek } from "@/lib/dates-shared"
+
+export { addDaysIso, dayOfWeek, isIsoDate, weekDates, weekEndingFor } from "@/lib/dates-shared"
+
 function toUtc(iso: string): Date {
   return new Date(`${iso.slice(0, 10)}T12:00:00Z`)
-}
-
-function toIso(d: Date): string {
-  return d.toISOString().slice(0, 10)
-}
-
-export function isIsoDate(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(toUtc(value).getTime())
-}
-
-export function addDaysIso(iso: string, days: number): string {
-  const d = toUtc(iso)
-  d.setUTCDate(d.getUTCDate() + days)
-  return toIso(d)
-}
-
-/** 0 = Sunday … 6 = Saturday. */
-export function dayOfWeek(iso: string): number {
-  return toUtc(iso).getUTCDay()
-}
-
-/** The Saturday that ends the Sunday–Saturday week containing `iso`. */
-export function weekEndingFor(iso: string): string {
-  return addDaysIso(iso, 6 - dayOfWeek(iso))
-}
-
-/** The seven dates (Sunday first) of the week ending on `weekEnding`. */
-export function weekDates(weekEnding: string): string[] {
-  return Array.from({ length: 7 }, (_, i) => addDaysIso(weekEnding, i - 6))
 }
 
 export function parseTime(value: string): number | null {

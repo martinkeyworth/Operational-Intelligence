@@ -1,3 +1,5 @@
+import { londonToday } from "@/lib/dates-shared"
+
 /**
  * Governance review cadence for Less Than Zero.
  *
@@ -37,11 +39,9 @@ function toISO(d: Date): string {
   return d.toISOString().slice(0, 10)
 }
 
-function londonToday(now = new Date()): Date {
-  const london = new Date(
-    now.toLocaleString("en-US", { timeZone: "Europe/London" }),
-  )
-  return new Date(Date.UTC(london.getFullYear(), london.getMonth(), london.getDate()))
+/** UK calendar date for `now`, as a Date at 00:00 UTC (the day arithmetic below is UTC). */
+function londonMidnightUtc(now = new Date()): Date {
+  return new Date(`${londonToday(now)}T00:00:00Z`)
 }
 
 function daysBetween(a: Date, b: Date): number {
@@ -100,7 +100,7 @@ function quarterlyDates(today: Date): {
 
 /** Build the full review cadence relative to "now" (UK time). */
 export function getReviewCadence(now = new Date()): ReviewCeremony[] {
-  const today = londonToday(now)
+  const today = londonMidnightUtc(now)
 
   const w = weeklyDates(today)
   const f = fortnightlyDates(today)

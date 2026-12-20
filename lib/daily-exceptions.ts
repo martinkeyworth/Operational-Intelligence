@@ -18,9 +18,7 @@ import { logGovernanceEvent } from "@/lib/raid-enforcement"
 
 export const DAILY_EXCEPTION_FORUM = "daily-exception"
 
-function londonIso(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(now)
-}
+import { londonToday as londonIso } from "@/lib/dates-shared"
 function addDays(iso: string, n: number): string {
   const d = new Date(`${iso}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() + n)

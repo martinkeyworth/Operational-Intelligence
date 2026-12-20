@@ -34,6 +34,7 @@ import {
   weeklyReports,
 } from "@/lib/db/schema"
 import { stage9SchemaReady } from "@/lib/automation-schema"
+import { lastWeekEndingOn, londonToday, weekEndingFor } from "@/lib/dates-shared"
 import { COO_EMAIL } from "@/lib/access-types"
 import { areasLedBy } from "@/lib/lead-routing-shared"
 import { CUSTOMER_LOOP_OWNER_EMAIL } from "@/lib/ownership-shared"
@@ -49,22 +50,7 @@ import type { RuleKind, RuleValues } from "@/lib/rules-watch-shared"
 export const HR_GROUP = "hr"
 export const HR_LEAD_EMAIL = "luke@lessthanzerobarbers.com"
 
-export function londonToday(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(now)
-}
-
-/** The Saturday that ends the week containing `iso` (weeks run Sun–Sat). */
-export function weekEndingOf(iso: string): string {
-  const d = new Date(`${iso}T12:00:00Z`)
-  return addDays(iso, 6 - d.getUTCDay())
-}
-
-/** The most recent completed week (last Saturday on or before today). */
-export function lastWeekEnding(today: string): string {
-  const d = new Date(`${today}T12:00:00Z`)
-  const back = (d.getUTCDay() + 1) % 7
-  return addDays(today, -back)
-}
+export { londonToday, weekEndingFor as weekEndingOf, lastWeekEndingOn as lastWeekEnding }
 
 const iso = (v: Date | string | null | undefined) =>
   v == null ? null : v instanceof Date ? v.toISOString() : String(v)

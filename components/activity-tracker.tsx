@@ -21,18 +21,12 @@ import type { ActivitySummary, SiteOption } from "@/lib/registers-types"
 import { ACTIVITY_TYPES } from "@/lib/registers-types"
 import { StatCard } from "@/components/ui-bits"
 import { fmtDate } from "@/lib/format"
+import { mostRecentWeekEnding } from "@/lib/dates-shared"
 
 function fieldClass() {
   return "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
 }
 
-/** Default to the most recent Sunday (week-ending) date. */
-function defaultWeekEnding() {
-  const d = new Date()
-  const day = d.getDay()
-  d.setDate(d.getDate() - day) // back to Sunday
-  return d.toISOString().slice(0, 10)
-}
 
 function LogActivityDialog({ sites }: { sites: SiteOption[] }) {
   const [open, setOpen] = useState(false)
@@ -95,7 +89,7 @@ function LogActivityDialog({ sites }: { sites: SiteOption[] }) {
                   id="weekEnding"
                   name="weekEnding"
                   type="date"
-                  defaultValue={defaultWeekEnding()}
+                  defaultValue={mostRecentWeekEnding()}
                   required
                 />
               </div>

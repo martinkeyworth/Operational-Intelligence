@@ -82,70 +82,11 @@ export function fmtDate(iso: string): string {
 
 const SUBMISSION_DEADLINE_HOUR = 18 // 6pm
 
-/** Build a yyyy-mm-dd string from a Date's local (London wall-clock) parts. */
-function toISODate(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
+export { todayIso, currentWeekEnding, mostRecentWeekEnding, weekEndingFor, weekDates } from "@/lib/dates-shared"
 
 /** Now, expressed as a Date carrying Europe/London wall-clock components. */
 function londonNow(now: Date): Date {
   return new Date(now.toLocaleString("en-US", { timeZone: "Europe/London" }))
-}
-
-/** Today's date (yyyy-mm-dd) in UK wall-clock time. */
-export function todayIso(now: Date = new Date()): string {
-  return toISODate(londonNow(now))
-}
-
-/** The Saturday (yyyy-mm-dd) ending the current reporting week, in UK time.
- *  Returns the UPCOMING Saturday (today, if today is Saturday). */
-export function currentWeekEnding(now: Date = new Date()): string {
-  const london = londonNow(now)
-  const day = london.getDay() // 0 Sun ... 6 Sat
-  const daysUntilSat = (6 - day + 7) % 7 // 0 when today is Saturday
-  const sat = new Date(london)
-  sat.setDate(london.getDate() + daysUntilSat)
-  return toISODate(sat)
-}
-
-/** The Saturday (yyyy-mm-dd) that MOST RECENTLY passed, in UK time — today if
- *  today is Saturday, otherwise the previous Saturday.
- *
- *  This is the week the Saturday-evening → Monday reporting cadence should keep
- *  working on. `currentWeekEnding()` is wrong for that window: the moment
- *  midnight Sat→Sun passes it jumps to the NEXT (not-yet-started, empty) week,
- *  which would restart collection chases for a week nobody has traded yet. */
-export function mostRecentWeekEnding(now: Date = new Date()): string {
-  const london = londonNow(now)
-  const day = london.getDay() // 0 Sun ... 6 Sat
-  const daysSinceSat = (day + 1) % 7 // 0 when today is Saturday, 1 Sun, 2 Mon ...
-  const sat = new Date(london)
-  sat.setDate(london.getDate() - daysSinceSat)
-  return toISODate(sat)
-}
-
-/** Map any calendar date (yyyy-mm-dd) to the Saturday that ENDS its reporting
- *  week (that Saturday itself, or the next Saturday). Used to roll daily
- *  takings up into the correct week_ending bucket. */
-export function weekEndingFor(dateIso: string): string {
-  const d = new Date(dateIso + "T00:00:00")
-  const day = d.getDay() // 0 Sun ... 6 Sat
-  const daysUntilSat = (6 - day + 7) % 7
-  d.setDate(d.getDate() + daysUntilSat)
-  return toISODate(d)
-}
-
-/** The seven yyyy-mm-dd dates (Sun→Sat) of the week ending on `weekEnding`. */
-export function weekDates(weekEnding: string): string[] {
-  const sat = new Date(weekEnding + "T00:00:00")
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(sat)
-    d.setDate(sat.getDate() - (6 - i))
-    return toISODate(d)
-  })
 }
 
 /** Whether the 18:00 Saturday submission deadline for a week has passed. */

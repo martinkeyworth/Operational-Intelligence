@@ -6,6 +6,7 @@
 // (HR / CEO / ops) sees everything without being assigned anything.
 
 import type { RoutedItem } from "@/lib/routing/routing-shared"
+import { previousWeekEnding } from "@/lib/dates-shared"
 
 export type BarberTakingsInput = {
   barberId: number
@@ -88,7 +89,7 @@ export function shiftIsoDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-export const previousWeekEnding = (weekEnding: string) => shiftIsoDays(weekEnding, -7)
+export { previousWeekEnding }
 
 /**
  * A barber may enter/edit a day if it isn't in the future, falls in the current
