@@ -128,6 +128,19 @@ export function buildNavSections(user: NavUser): NavSection[] {
   const dashboard = Boolean(user.canViewDashboard)
   const siteCheckHref = weeklySiteCheckHref(user)
 
+  sections.push({
+    id: "hubs",
+    title: "Start here",
+    shortTitle: "Start",
+    icon: UserRound,
+    href: "/me",
+    description: "Everything waiting for you, and this week's submissions at a glance.",
+    items: [
+      { href: "/me", label: "Me", icon: UserRound },
+      { href: "/this-week", label: "This week", icon: CalendarCheck },
+    ],
+  })
+
   if (user.isBarber) {
     sections.push({
       id: "today",
