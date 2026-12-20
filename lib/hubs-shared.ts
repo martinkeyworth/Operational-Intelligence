@@ -2,7 +2,7 @@
 // data through the existing loaders (getMyWork, getSubmissionStatus) and pass
 // it here, so access and grouping rules are unit-testable.
 
-import { leadEmailForSubmission } from "@/lib/lead-routing-shared"
+import { isChaseable, leadEmailForSubmission } from "@/lib/lead-routing-shared"
 
 export type HubLink = { key: string; title: string; detail: string; href: string | null }
 
@@ -126,6 +126,7 @@ export type WeekItemLike = {
   detail: string
   submitted: boolean
   awaitingConfirmation: boolean
+  confirmed?: boolean
   siteId: number | null
 }
 
@@ -151,7 +152,14 @@ export function weekState(i: WeekItemLike, pastDeadline: boolean): WeekState {
   return pastDeadline ? "overdue" : "outstanding"
 }
 
-export type WeekGroup<T> = { category: string; total: number; done: number; items: (T & { state: WeekState })[] }
+/** `chased` is the existing chase rule (not submitted and not confirmed); the
+ *  hub only displays it and never changes who is chased. */
+export type WeekGroup<T> = {
+  category: string
+  total: number
+  done: number
+  items: (T & { state: WeekState; chased: boolean })[]
+}
 
 const STATE_ORDER: Record<WeekState, number> = { overdue: 0, outstanding: 1, "awaiting-confirmation": 2, done: 3 }
 
@@ -170,7 +178,7 @@ export function groupThisWeek<T extends WeekItemLike>(items: T[], pastDeadline: 
     const state = weekState(i, pastDeadline)
     g.total += 1
     if (state === "done") g.done += 1
-    g.items.push({ ...i, state })
+    g.items.push({ ...i, state, chased: isChaseable(i) })
   }
   for (const g of groups) g.items.sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state])
   return groups

@@ -71,8 +71,11 @@ export default async function ThisWeekPage() {
                       <span className="text-sm font-medium text-foreground">{i.label}</span>
                       <span className="text-xs text-muted-foreground">{i.detail}</span>
                     </span>
-                    <span className={`w-fit shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${STATE_CLASS[i.state]}`}>
-                      {STATE_LABEL[i.state]}
+                    <span className="flex shrink-0 flex-wrap items-center gap-2">
+                      {i.chased && <span className="text-xs text-muted-foreground">Chasing</span>}
+                      <span className={`w-fit rounded-md px-2 py-0.5 text-xs font-medium ${STATE_CLASS[i.state]}`}>
+                        {STATE_LABEL[i.state]}
+                      </span>
                     </span>
                   </Link>
                 </li>

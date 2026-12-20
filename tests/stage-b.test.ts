@@ -52,6 +52,37 @@ test("current vs most-recent week around Saturday midnight (UK)", () => {
   assert.equal(currentWeekEnding(new Date("2026-04-04T23:30:00Z")), "2026-04-11")
 })
 
+test("month end, year end and leap year", () => {
+  assert.equal(addDaysIso("2028-02-28", 1), "2028-02-29") // leap
+  assert.equal(addDaysIso("2027-02-28", 1), "2027-03-01")
+  assert.equal(weekEndingFor("2028-02-27"), "2028-03-04")
+  assert.equal(weekEndingFor("2026-12-28"), "2027-01-02") // week spans year end
+  assert.equal(previousWeekEnding("2027-01-02"), "2026-12-26")
+  assert.equal(weekEndingFor("2026-04-30"), "2026-05-02")
+})
+
+test("London vs UTC midnight", () => {
+  // 00:30 BST on 1 Jul is still 30 Jun in UTC
+  assert.equal(londonToday(new Date("2026-06-30T23:30:00Z")), "2026-07-01")
+  // GMT: London equals UTC
+  assert.equal(londonToday(new Date("2026-01-01T00:10:00Z")), "2026-01-01")
+  assert.equal(londonToday(new Date("2025-12-31T23:50:00Z")), "2025-12-31")
+})
+
+test("no weekEnding/londonToday helper definitions outside lib/dates-shared.ts", () => {
+  const { execSync } = require("node:child_process") as typeof import("node:child_process")
+  const out = execSync(
+    String.raw`grep -rnE "(function|const) +(londonToday|todayLondon|ukToday|weekEndingFor|weekEndingOf|getWeekEnding|currentWeekEnding|saturdayOf|weekEndingFromDate)\b *[=(<]" lib app components --include=*.ts --include=*.tsx || true`,
+    { encoding: "utf8" },
+  )
+  // Aliases of, or calls to, the shared helpers are allowed; only reimplementations fail.
+  const delegatesToShared = /=\s*(weekEndingFor|londonToday|previousWeekEnding)\b/
+  const offenders = out
+    .split("\n")
+    .filter((l) => l && !l.startsWith("lib/dates-shared.ts") && !delegatesToShared.test(l))
+  assert.deepEqual(offenders, [])
+})
+
 // ---------------------------------------------------------------- hubs
 
 const emptyWork = {
@@ -113,6 +144,10 @@ test("This week: states and grouping put attention items first", () => {
   assert.equal(takings.total, 2)
   assert.equal(takings.done, 1)
   assert.equal(takings.items[0].state, "overdue")
+  assert.equal(takings.items[0].chased, true)
+  assert.equal(takings.items[1].chased, false) // submitted
+  const confirmedSite = groupThisWeek([{ ...items[1], confirmed: true }], true)[0].items[0]
+  assert.equal(confirmedSite.chased, false) // confirmed is never chased
 })
 
 // ---------------------------------------------------------------- nav per role
