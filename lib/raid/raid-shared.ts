@@ -420,7 +420,9 @@ export function reviewCadence(items: RaidItem[], nowMs: number, weekEndIso: stri
 // --- 9. access -----------------------------------------------------------------
 
 const emailOf = (u: { email?: string | null }) => (u.email ?? "").trim().toLowerCase()
-const ownsArea = (u: RuleUser, area: FeedArea) => emailOf(u) === AREA_OWNERS[area].email || (area === "people" && !!u.isHrLead)
+// Area ownership = the named owner only (People = Luke). The is_hr_lead flag is
+// HR-team access and must not make anyone else the People owner.
+const ownsArea = (u: RuleUser, area: FeedArea) => emailOf(u) === AREA_OWNERS[area].email
 
 /**
  * Owners (Martin, Cosmin) see everything: Cosmin for ops and escalations, Martin for

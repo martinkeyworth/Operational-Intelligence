@@ -11,7 +11,6 @@ export function canSeeArea(u: RuleUser, area: FeedArea): boolean {
   if (!u.isCompany) return false
   if (u.isOwner) return true
   if (emailOf(u) === AREA_OWNERS[area].email) return true
-  if (area === "people" && u.isHrLead) return true
   return false
 }
 
