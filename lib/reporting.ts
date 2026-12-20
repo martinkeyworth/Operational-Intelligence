@@ -34,12 +34,8 @@ export function appBaseUrl(): string {
  *  Re-exported from the canonical helper so existing imports keep working. */
 export { currentWeekEnding }
 
-/** Previous Saturday for week-on-week comparison. */
-export function previousWeekEnding(weekEnding: string): string {
-  const d = new Date(weekEnding + "T00:00:00Z")
-  d.setUTCDate(d.getUTCDate() - 7)
-  return d.toISOString().slice(0, 10)
-}
+import { previousWeekEnding } from "@/lib/dates-shared"
+export { previousWeekEnding }
 
 /** Get-or-create the weekly_reports row for a week. */
 export async function getOrCreateReport(weekEnding: string) {

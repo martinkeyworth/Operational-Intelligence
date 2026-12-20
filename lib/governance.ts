@@ -13,9 +13,7 @@ import {
 import { forumEvidence, type ForumEvidence, type MeetingRecord, type StandardsAnswers } from "@/lib/governance-shared"
 import { isOpenStatus } from "@/lib/raid-enforcement-shared"
 
-function londonToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())
-}
+import { londonToday } from "@/lib/dates-shared"
 
 export async function getForumEvidence(): Promise<ForumEvidence[]> {
   const since = new Date(Date.now() - 200 * 86400000).toISOString().slice(0, 10)

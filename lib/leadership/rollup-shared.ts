@@ -4,6 +4,7 @@
 // nothing on the leadership view is typed by hand.
 
 import { BUCKETS, emptyTotals, type BrandBucket, type BucketTotals } from "@/lib/brands/brand-shared"
+import { previousWeekEnding, weekEndingFor } from "@/lib/dates-shared"
 
 export type SectionId = "commercial" | "operations" | "customer" | "people" | "training" | "governance" | "data"
 
@@ -313,18 +314,8 @@ export function movement(key: string, label: string, current: number | null, pre
 /** Commentary is never a figure: it is carried separately with its author. */
 export type Commentary = { kind: "commentary"; author: string; label: string; text: string; at: string | null }
 
-/** Saturday week ending for a date (UTC calendar), matching weekly_takings.week_ending. */
-export function weekEndingOf(iso: string): string {
-  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + ((6 - d.getUTCDay() + 7) % 7))
-  return d.toISOString().slice(0, 10)
-}
-
-export function previousWeek(weekEnding: string): string {
-  const d = new Date(`${weekEnding}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() - 7)
-  return d.toISOString().slice(0, 10)
-}
+const weekEndingOf = weekEndingFor
+export { weekEndingFor as weekEndingOf, previousWeekEnding as previousWeek }
 
 export function parseWeek(v: string | string[] | undefined, todayISO: string): string {
   const s = Array.isArray(v) ? v[0] : v

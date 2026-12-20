@@ -18,9 +18,7 @@ import {
   type EscalationLevel,
 } from "@/lib/raid-enforcement-shared"
 
-function londonTodayIso(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(now)
-}
+import { londonToday as londonTodayIso } from "@/lib/dates-shared"
 
 /** Append a governance change to the Activity log. Never throws. */
 export async function logGovernanceEvent(e: {
