@@ -1,9 +1,11 @@
 import "server-only"
-import { and, eq, gte, lte } from "drizzle-orm"
+import { and, count, eq, gte, lte } from "drizzle-orm"
 import { db } from "@/lib/db"
+import { FAILED_EMAIL_WINDOW_HOURS, failedEmailLine, summariseFailedEmails, type FailedEmailSummary } from "@/lib/email-failures-shared"
 import {
   barbers,
   dailyTakings,
+  emailLog,
   governanceMeetings,
   hrComplianceIssues,
   leaveRequests,
@@ -94,9 +96,24 @@ export async function runDailyExceptionCheck(now = new Date()) {
   ]
   const exceptionCount = sections.reduce((s, x) => s + x.lines.length, 0)
 
-  const minutes = sections
-    .map((s) => `${s.title}: ${s.lines.length}${s.lines.length ? `\n- ${s.lines.join("\n- ")}` : ""}`)
-    .join("\n\n")
+  let failedEmails: FailedEmailSummary = { total: 0, byKind: [] }
+  let failedEmailText: string
+  try {
+    const rows = await db
+      .select({ kind: emailLog.kind, count: count() })
+      .from(emailLog)
+      .where(and(eq(emailLog.status, "failed"), gte(emailLog.createdAt, new Date(now.getTime() - FAILED_EMAIL_WINDOW_HOURS * 3600000))))
+      .groupBy(emailLog.kind)
+    failedEmails = summariseFailedEmails(rows)
+    failedEmailText = failedEmailLine(failedEmails)
+  } catch (err) {
+    failedEmailText = `Failed emails in the last ${FAILED_EMAIL_WINDOW_HOURS} hours: could not be counted (${(err as Error).message})`
+  }
+
+  const minutes = [
+    ...sections.map((s) => `${s.title}: ${s.lines.length}${s.lines.length ? `\n- ${s.lines.join("\n- ")}` : ""}`),
+    failedEmailText,
+  ].join("\n\n")
 
   const [existing] = await db
     .select()
@@ -131,7 +148,8 @@ export async function runDailyExceptionCheck(now = new Date()) {
   }
 
   let emailed = false
-  if (exceptionCount > 0 && !existing) {
+  // Failed emails also trigger the digest, so delivery failures are never silent.
+  if ((exceptionCount > 0 || failedEmails.total > 0) && !existing) {
     const body = sections
       .filter((s) => s.lines.length)
       .map(
@@ -143,7 +161,7 @@ export async function runDailyExceptionCheck(now = new Date()) {
       .join("")
     const html = emailShell(
       `Daily exceptions: ${exceptionCount}`,
-      `${body}<p style="margin-top:16px"><a href="${appUrl(`/governance?tab=cadence`)}">Record what was done</a></p>`,
+      `${body}<h3 style="margin:16px 0 6px;font-size:14px">Email delivery</h3><p style="margin:0">${esc(failedEmailText)}</p><p style="margin-top:16px"><a href="${appUrl(`/governance?tab=cadence`)}">Record what was done</a></p>`,
     )
     const results = await Promise.all(
       OWNER_EMAILS.map((to) =>
