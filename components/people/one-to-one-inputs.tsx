@@ -1,5 +1,6 @@
 import { fmtMinutes } from "@/lib/rota/booksy-rota-shared"
 import type { OneToOneInputs } from "@/lib/one-to-one-inputs"
+import { OneToOneMeasuresTable } from "@/components/people/one-to-one-measures"
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -24,6 +25,8 @@ export function OneToOneInputsSection({ inputs, isSelf }: { inputs: OneToOneInpu
             : "CPD progress, utilisation and Booksy reviews to prepare the 1-2-1. Read-only."}
         </p>
       </div>
+
+      <OneToOneMeasuresTable data={inputs.measures} />
 
       <div className="flex flex-col gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">CPD & training progress</h3>

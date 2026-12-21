@@ -51,8 +51,31 @@ export type UtilisationInput =
   | { kind: "booksy"; source: string; weekCommencing: string; rows: UtilisationInputRow[]; note: string }
   | { kind: "none"; label: string; note: string }
 
-const snapshotKeyFor = (barberId: number) =>
+export const snapshotKeyFor = (barberId: number) =>
   Object.entries(SNAPSHOT_PERSON_BARBER_ID).find(([, id]) => id === barberId)?.[0] ?? null
+
+/** Dated weekly Booksy utilisation snapshots, oldest first. Append each Monday refresh. */
+export const UTILISATION_SNAPSHOTS: readonly { weekCommencing: string; label: string; rows: () => BarberUtilisation[] }[] = [
+  { weekCommencing: BOOKSY_SNAPSHOT_WEEK, label: BOOKSY_SNAPSHOT_LABEL, rows: allBarberUtilisation },
+]
+
+/** One point per snapshot week: the person's sites combined (occupied ÷ available), no recomputation of the rows. */
+export function utilisationSnapshotPointsFor(barberId: number, snapshots = UTILISATION_SNAPSHOTS) {
+  const key = snapshotKeyFor(barberId)
+  if (!key) return []
+  return snapshots.flatMap((s) => {
+    const mine = s.rows().filter((r) => r.ref === key)
+    if (mine.length === 0) return []
+    return [
+      {
+        weekCommencing: s.weekCommencing,
+        label: s.label,
+        availableMinutes: mine.reduce((a, r) => a + r.availableMinutes, 0),
+        occupiedMinutes: mine.reduce((a, r) => a + r.occupiedMinutes, 0),
+      },
+    ]
+  })
+}
 
 /** Same rows as the loop-back page (allBarberUtilisation), filtered to one person. No recomputation. */
 export function utilisationInputFor(barberId: number, source: BarberUtilisation[] = allBarberUtilisation()): UtilisationInput {
