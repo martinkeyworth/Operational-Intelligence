@@ -74,9 +74,17 @@ async function handleCron(req: Request) {
 
   const step = searchParams.get("step")
 
-  // --- CPD / training-plan chase (PREVIEW). Not scheduled in vercel.json;
-  // dry run unless CPD_CHASE_SEND_ENABLED=1 on production.
+  // --- CPD / training-plan chase. Daily at 08:00 UK (approved 21 Dec 2026):
+  // two UTC schedules (07:00 + 08:00) cover BST/GMT and the job only runs when
+  // it is 08:00 in London. Cadence is idempotent from email_log; dry run
+  // unless CPD_CHASE_SEND_ENABLED=1 on production.
   if (step === "cpd-chase") {
+    const londonHour = Number(
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hour12: false }).format(new Date()),
+    )
+    if (searchParams.get("force") !== "1" && londonHour !== 8) {
+      return NextResponse.json({ ok: true, step, skipped: `London hour is ${londonHour}` })
+    }
     const { runCpdChase } = await import("@/lib/cpd-chase")
     return NextResponse.json({ ok: true, step, result: await runCpdChase() })
   }
