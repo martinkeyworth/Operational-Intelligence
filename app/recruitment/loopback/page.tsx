@@ -24,6 +24,7 @@ import {
   BOOKSY_ACCESS_NOTE,
   BOOKSY_REFRESH,
   BOOKSY_SITES,
+  UTILISATION_RULE,
   UTILISATION_THRESHOLDS,
   fmtMinutes,
   hireCallFor,
@@ -52,7 +53,11 @@ const FLAG_LABEL = {
   "low-utilisation": "Low utilisation",
   "cross-site-overlap": "Cross-site overlap",
   "outside-shift": "Outside shift",
-  "time-reservations-excluded": "Time Reservations",
+  "time-reservations-counted": "Time Reservations counted",
+  "over-100": "Over 100% (not capped)",
+  "reservation-outside-shift": "Reservation outside shift",
+  "reservation-gap": "Time Reservation gap",
+  sensitivity: "Sensitivity",
   "next-week-approx": "Approx next week",
   "reconciliation-gap": "Reconciliation gap",
 } as const
@@ -252,7 +257,7 @@ export default async function LoopbackPage() {
 
       <Section
         title="Site utilisation and call to hire"
-        description={`Utilisation = booked hours ÷ available Booksy hours for the site and week. Watch at ${UTILISATION_THRESHOLDS.watchPct}% or more, call to hire at ${UTILISATION_THRESHOLDS.hireCallPct}% or more (${UTILISATION_THRESHOLDS.status}). The call to hire is site-level only.`}
+        description={`${UTILISATION_RULE} Watch at ${UTILISATION_THRESHOLDS.watchPct}% or more, call to hire at ${UTILISATION_THRESHOLDS.hireCallPct}% or more (${UTILISATION_THRESHOLDS.status}). The shop-wide figure drives the call to hire; per-barber figures are background only.`}
       >
         <p role="status" className="rounded-md border border-border bg-muted px-4 py-3 text-sm leading-relaxed text-foreground">
           {`${BOOKSY_SNAPSHOT_LABEL} · source date ${BOOKSY_SNAPSHOT_SOURCE_DATE} (extracted ${BOOKSY_SNAPSHOT_EXTRACTED}) · week totals only, no daily shift times. ${BOOKSY_SNAPSHOT_METHOD}`}
@@ -264,6 +269,8 @@ export default async function LoopbackPage() {
                 <th className="py-2 pr-4 font-medium">Site</th>
                 <th className="py-2 pr-4 font-medium">Week</th>
                 <th className="py-2 pr-4 font-medium">Booked</th>
+                <th className="py-2 pr-4 font-medium">Time Reservations</th>
+                <th className="py-2 pr-4 font-medium">Occupied</th>
                 <th className="py-2 pr-4 font-medium">Available</th>
                 <th className="py-2 pr-4 font-medium">Utilisation</th>
                 <th className="py-2 font-medium">Band</th>
@@ -284,9 +291,16 @@ export default async function LoopbackPage() {
                     <td className="py-2 pr-4">
                       {u.bookedHours === null ? "Missing" : `${approx ? "~" : ""}${fmtMinutes(Math.round(u.bookedHours * 60))}`}
                     </td>
+                    <td className="py-2 pr-4">
+                      {u.reservationHours === null ? "Not extracted" : fmtMinutes(Math.round(u.reservationHours * 60))}
+                    </td>
+                    <td className="py-2 pr-4">
+                      {u.occupiedHours === null ? "Missing" : `${approx ? "~" : ""}${fmtMinutes(Math.round(u.occupiedHours * 60))}`}
+                    </td>
                     <td className="py-2 pr-4">{u.availableHours ? fmtMinutes(Math.round(u.availableHours * 60)) : "Missing"}</td>
                     <td className="py-2 pr-4">
                       {u.utilisationPct === null ? "Missing" : `${approx ? "~" : ""}${u.utilisationPct}%`}
+                      {u.reservationHours === null && u.utilisationPct !== null ? " (booked only)" : ""}
                     </td>
                     <td className="py-2">{BAND_LABEL[u.band]}</td>
                   </tr>
@@ -308,7 +322,7 @@ export default async function LoopbackPage() {
           </ul>
         ) : (
           <p className="text-sm text-muted-foreground">
-            No site call to hire: {`both sites are below ${UTILISATION_THRESHOLDS.watchPct}% this week. Individual barbers above ${BARBER_FLAG_THRESHOLDS.capacityOverPct}% are shown below as per-barber capacity flags, not as a site hire call.`}
+            No site call to hire: {`no site is at ${UTILISATION_THRESHOLDS.hireCallPct}% or more this week. Individual barbers above ${BARBER_FLAG_THRESHOLDS.capacityOverPct}% are shown below as per-barber capacity flags, not as a site hire call.`}
           </p>
         )}
       </Section>
@@ -316,7 +330,7 @@ export default async function LoopbackPage() {
       {(
         <Section
           title={`Per-barber utilisation · ${BOOKSY_SNAPSHOT_LABEL}`}
-          description={`Booked ÷ that barber's own available hours, w/c ${BOOKSY_SNAPSHOT_WEEK}. Time Reservations are never in booked. Per-barber thresholds: capacity flag above ${BARBER_FLAG_THRESHOLDS.capacityOverPct}%, low-utilisation below ${BARBER_FLAG_THRESHOLDS.lowUnderPct}% on ${BARBER_FLAG_THRESHOLDS.lowMinAvailableHours}h+ (${BARBER_FLAG_THRESHOLDS.status}).`}
+          description={`(Booked + Time Reservations) ÷ that barber's own available hours, w/c ${BOOKSY_SNAPSHOT_WEEK}. Counted in full, never capped; over 100% is flagged. Background only — never a hire trigger. Per-barber thresholds: capacity flag above ${BARBER_FLAG_THRESHOLDS.capacityOverPct}%, low-utilisation below ${BARBER_FLAG_THRESHOLDS.lowUnderPct}% on ${BARBER_FLAG_THRESHOLDS.lowMinAvailableHours}h+ (${BARBER_FLAG_THRESHOLDS.status}).`}
         >
           {SNAPSHOT_SITES.map((s) => (
             <div key={s.siteId} className="flex flex-col gap-2">
@@ -333,7 +347,8 @@ export default async function LoopbackPage() {
                       <th className="py-2 pr-4 font-medium">Booked</th>
                       <th className="py-2 pr-4 font-medium">Utilisation</th>
                       <th className="py-2 pr-4 font-medium">Appts</th>
-                      <th className="py-2 pr-4 font-medium">Time Reservation (excluded)</th>
+                      <th className="py-2 pr-4 font-medium">Time Reservations</th>
+                      <th className="py-2 pr-4 font-medium">Occupied</th>
                       <th className="py-2 pr-4 font-medium">Template</th>
                       <th className="py-2 font-medium">Next week</th>
                     </tr>
@@ -351,12 +366,14 @@ export default async function LoopbackPage() {
                           <td className="py-2 pr-4">{fmtMinutes(r.availableMinutes)}</td>
                           <td className="py-2 pr-4">{fmtMinutes(r.bookedMinutes)}</td>
                           <td className="py-2 pr-4">
-                            {r.kind === "non-barber" ? "—" : u?.utilisationPct == null ? "No hours" : `${u.utilisationPct}%`}
+                            {r.kind === "non-barber" ? "Excluded" : u?.utilisationPct == null ? "No hours" : `${u.utilisationPct}%${u.overHundred ? " (over 100%, not capped)" : ""}`}
                           </td>
                           <td className="py-2 pr-4">{r.appointments}</td>
                           <td className="py-2 pr-4">
                             {r.timeReservationMinutes === null ? "Site total only" : r.timeReservationMinutes ? fmtMinutes(r.timeReservationMinutes) : "—"}
+                            {r.kind === "non-barber" && r.timeReservationMinutes ? " (excluded from site)" : ""}
                           </td>
+                          <td className="py-2 pr-4">{u ? fmtMinutes(u.occupiedMinutes) : "—"}</td>
                           <td className="py-2 pr-4">
                             {fmtMinutes(r.templateMinutes)}
                             {r.templateNote ? ` (${r.templateNote})` : ""}
@@ -369,7 +386,10 @@ export default async function LoopbackPage() {
                 </table>
               </div>
               <p className="text-sm text-muted-foreground">
-                Stated site total: {fmtMinutes(s.stated.bookedMinutes)} booked of {fmtMinutes(s.stated.availableMinutes)} = {s.stated.pct}%, {s.stated.appointments} appointments. Time Reservations {fmtMinutes(s.timeReservationTotalMinutes)} excluded. Next week: {s.nextWeek.bookedApprox ? "~" : ""}{fmtMinutes(s.nextWeek.bookedMinutes)} of {fmtMinutes(s.nextWeek.availableMinutes)} = {s.nextWeek.bookedApprox ? "~" : ""}{s.nextWeek.statedPct}%.
+                {(() => {
+                  const site = utilisation.find((x) => x.siteId === s.siteId)!
+                  return `Shop-wide: ${fmtMinutes(s.stated.bookedMinutes)} booked + ${fmtMinutes(s.timeReservationTotalMinutes)} Time Reservations = ${fmtMinutes(Math.round(site.occupiedHours! * 60))} of ${fmtMinutes(Math.round(site.availableHours * 60))} barber hours = ${site.utilisationPct}%, ${s.stated.appointments} appointments. Old booked-only stated figure ${s.stated.pct}% (of ${fmtMinutes(s.stated.availableMinutes)}).`
+                })()}{" "}Next week (booked only, Time Reservations not extracted): {s.nextWeek.bookedApprox ? "~" : ""}{fmtMinutes(s.nextWeek.bookedMinutes)} of {fmtMinutes(s.nextWeek.availableMinutes)} = {s.nextWeek.bookedApprox ? "~" : ""}{s.nextWeek.statedPct}%.
               </p>
             </div>
           ))}
