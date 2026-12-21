@@ -12,7 +12,7 @@ import { isCalendarConfigured } from "@/lib/google-calendar"
 import { canManagePayslips, canSeeApprenticeRota, isAdminUser } from "@/lib/access-rules"
 import { getBarberForUser } from "@/lib/team"
 import { loadDirectory } from "@/lib/people-tab"
-import { visibleDirectory } from "@/lib/people-tab-shared"
+import { employmentLabelFor, visibleDirectory } from "@/lib/people-tab-shared"
 
 export const dynamic = "force-dynamic"
 
@@ -89,6 +89,8 @@ export default async function PeoplePage() {
             status: p.status,
             isApprentice: p.isApprentice,
             isSelf: p.level === "self" || p.id === own?.id,
+            employmentLabel: employmentLabelFor(p),
+            employmentUnevidenced: (p.employment?.kind ?? "unevidenced") === "unevidenced",
           }))}
         />
       </div>

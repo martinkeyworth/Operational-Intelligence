@@ -9,6 +9,8 @@
 // confirm for the other, and HR cannot confirm either side unless they ARE that
 // person / that manager. HR only sees and chases.
 
+import { FIRST_HR_INPUT_BARBER_ID } from "./people/employment-type-shared"
+
 export type EmploymentType = "employed" | "self-employed"
 
 export type PayScope =
@@ -293,11 +295,14 @@ export function buildPayOversight(input: OversightInput): OversightItem[] {
         key: `scope:${person.barberId}`,
         category: "Scope",
         barberId: person.barberId,
-        title: `${person.name}: employment status not evidenced`,
-        detail: person.scope.reason,
+        title: `${person.name}: employment type Assumed — not evidenced`,
+        detail:
+          person.barberId === FIRST_HR_INPUT_BARBER_ID
+            ? `${person.scope.reason}. First record needing HR input (raised by Luke Dilly, 21 Dec 2026). Set it on the person record.`
+            : `${person.scope.reason}. Set it on the person record.`,
         awaiting: HR_OWNER_LABEL,
         owner: HR_OWNER_LABEL,
-        href: `/people/${person.barberId}#pay`,
+        href: `/people/${person.barberId}#employment`,
       })
     for (const w of weeks)
       for (const a of w.awaiting) {
@@ -361,6 +366,8 @@ export function buildPayOversight(input: OversightInput): OversightItem[] {
       owner: t.state === "pending" ? t.name : "Record only",
       href: `/admin/pay-rates`,
     })
+  const firstInput = out.findIndex((i) => i.key === `scope:${FIRST_HR_INPUT_BARBER_ID}`)
+  if (firstInput > 0) out.unshift(...out.splice(firstInput, 1))
   return out
 }
 
