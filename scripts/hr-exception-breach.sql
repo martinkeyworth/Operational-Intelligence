@@ -123,8 +123,10 @@ drop trigger if exists breach_payments_insert_guard on breach_payments;
 create trigger breach_payments_insert_guard before insert on breach_payments
   for each row execute function breach_payments_insert_guard();
 
-insert into schema_migrations (name, applied_by)
-select 'hr-exception-breach', current_user
-where not exists (select 1 from schema_migrations where name = 'hr-exception-breach');
+insert into schema_migrations (id, file, checksum, description, applied_by, notes)
+select 'hr-exception-breach', 'scripts/hr-exception-breach.sql', 'hr-exception-breach/1',
+  'HR confirmation exceptions + breach of contract ledger (append-only)', current_user,
+  'Additive, new tables only. No exceptions recorded, nobody placed in breach.'
+where not exists (select 1 from schema_migrations where id = 'hr-exception-breach');
 
 commit;
