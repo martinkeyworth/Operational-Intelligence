@@ -216,22 +216,25 @@ test("COO narrative is recurring; CPD overdue list is marked missing from the dr
   assert.match(list.source.kind === "missing" ? list.source.note : "", /missing from the dry-run list/)
 })
 
-test("hire call is shop-wide only: Soresby 65.5%, Woodseats 52.8%, no hire call; per-barber never triggers", () => {
+test("hire call is shop-wide only: Soresby 90.6% triggers, Woodseats 61.3% does not; per-barber never triggers", () => {
   assert.deepEqual(
     BOOKSY_SNAPSHOT_21_DEC.sites.map((s) => [s.site, s.pct]),
-    [["Soresby", 65.5], ["Woodseats", 52.8]],
+    [["Soresby", 90.6], ["Woodseats", 61.3]],
   )
   assert.ok(!BOOKSY_SNAPSHOT_21_DEC.sites.some((s) => /Chesterfield/.test(s.site)))
   assert.equal(HIRE_THRESHOLD_PCT, 80)
   assert.equal(HIRE_WATCH_PCT, 75)
-  assert.equal(hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites), false)
+  assert.equal(hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites), true)
+  assert.equal(hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites.filter((s) => s.site === "Woodseats")), false)
   assert.equal(hireTriggered([{ site: "Soresby", pct: 80 }]), true)
   assert.equal(hireTriggered([{ site: "Soresby", pct: 79.9 }]), false)
+  const soresby = HIRE_DECISION_FACTS.find((f) => f.label === "Soresby shop-wide utilisation")!
+  assert.match(String(soresby.value), /103h25m booked \+ 36h05m Time Reservations = 139h30m\) of 153h55m/)
 
-  // Per-barber figures are all over 80% but must never cause a hire call.
-  assert.deepEqual(BOOKSY_SNAPSHOT_21_DEC.barbersOver80.map((b) => b.pct), [93.6, 87.8, 86.9, 85.1])
+  // Per-barber figures are over 80% but must never cause a hire call on their own.
+  assert.deepEqual(BOOKSY_SNAPSHOT_21_DEC.barbersOver80.map((b) => b.pct), [250.0, 108.3, 101.2, 98.5, 97.0, 90.5, 89.2])
   assert.ok(BOOKSY_SNAPSHOT_21_DEC.barbersOver80.every((b) => b.pct >= HIRE_THRESHOLD_PCT))
-  assert.equal(hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites), false)
+  assert.equal(hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites.filter((s) => s.site === "Woodseats")), false)
   // @ts-expect-error per-barber rows have no `site`, so they cannot be passed as a trigger.
   hireTriggered(BOOKSY_SNAPSHOT_21_DEC.barbersOver80)
 
@@ -244,8 +247,9 @@ test("hire call is shop-wide only: Soresby 65.5%, Woodseats 52.8%, no hire call;
 
   const hire = CONVERSIONS.find((c) => c.from.startsWith("Hire call"))!
   assert.deepEqual(hire.owners, [COSMIN, LUKE])
-  assert.equal(hire.triggeredNow, false)
+  assert.equal(hire.triggeredNow, true)
   assert.match(hire.trigger, /shop-wide/)
-  assert.match(hire.note, /No hire call: Soresby 65\.5% and Woodseats 52\.8%/)
+  assert.match(hire.note, /Hire call: Soresby 90\.6%/)
+  assert.match(hire.note, /Woodseats 61\.3% is below the 75% watch/)
   for (const from of ["TaxAssist", "Holiday", "Pipeline"]) assert.ok(CONVERSIONS.some((c) => c.from.startsWith(from)), from)
 })

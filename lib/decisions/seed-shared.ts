@@ -178,16 +178,19 @@ export const HIRE_THRESHOLD_PCT = 80
 export const HIRE_WATCH_PCT = 75
 
 export const BOOKSY_SNAPSHOT_21_DEC = {
-  source: "Booksy snapshot 21 Dec 2026 (w/c 21 Dec)",
+  source: "Booksy snapshot 21 Dec 2026 (w/c 21 Dec); Time Reservations count (Martin 21 Dec ruling)",
   sites: [
-    { site: "Soresby", pct: 65.5, booked: "103h25m", available: "157h55m", appointments: 149 },
-    { site: "Woodseats", pct: 52.8, booked: "44h20m", available: "84h", appointments: 70 },
+    { site: "Soresby", pct: 90.6, booked: "103h25m", reservations: "36h05m", occupied: "139h30m", available: "153h55m", appointments: 149 },
+    { site: "Woodseats", pct: 61.3, booked: "44h20m", reservations: "7h10m", occupied: "51h30m", available: "84h", appointments: 70 },
   ],
   barbersOver80: [
-    { name: "Cosmin", pct: 93.6 },
-    { name: "Wendy", pct: 87.8 },
-    { name: "Mario", pct: 86.9 },
-    { name: "Lewis", pct: 85.1 },
+    { name: "Luke (Soresby, outside-shift reservation)", pct: 250.0 },
+    { name: "Cosmin", pct: 108.3 },
+    { name: "Ravi", pct: 101.2 },
+    { name: "Mario", pct: 98.5 },
+    { name: "Wendy", pct: 97.0 },
+    { name: "Lewis", pct: 90.5 },
+    { name: "Alex", pct: 89.2 },
   ],
 } as const
 
@@ -210,7 +213,7 @@ export const HIRE_DECISION_FACTS: SupportingFact[] = [
     (s) =>
       ({
         label: `${s.site} shop-wide utilisation`,
-        value: `${s.pct}% (${s.booked} of ${s.available}, ${s.appointments} appointments)`,
+        value: `${s.pct}% ((${s.booked} booked + ${s.reservations} Time Reservations = ${s.occupied}) of ${s.available}, ${s.appointments} appointments)`,
         source: { kind: "stated", by: "Martin", note: BOOKSY_SNAPSHOT_21_DEC.source },
       }) satisfies SupportingFact,
   ),
@@ -257,6 +260,6 @@ export const CONVERSIONS: Conversion[] = [
     options: ["Start hiring", "Not yet — review next week"],
     trigger: `A site's shop-wide utilisation reaches ${HIRE_THRESHOLD_PCT}% (watch at ${HIRE_WATCH_PCT}%); per-barber figures never trigger it`,
     triggeredNow: hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites),
-    note: "No hire call: Soresby 65.5% and Woodseats 52.8% shop-wide are below 80% (and below the 75% watch). The four barbers over 80% are capacity flags only, not a hire trigger.",
+    note: "Hire call: Soresby 90.6% shop-wide (booked + Time Reservations) is at or above 80%; it stays above 80% without Luke's outside-shift reservation (84.1%). Woodseats 61.3% is below the 75% watch. Barbers over 80% are capacity flags only, not a hire trigger.",
   },
 ]
