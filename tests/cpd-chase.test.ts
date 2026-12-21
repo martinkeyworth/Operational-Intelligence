@@ -34,14 +34,14 @@ const stages: CpdStage[] = ["actor", "escalation"]
 
 for (const t of types) {
   for (const stage of stages) {
-    test(`${t}/${stage}: To = the person, Cc = Luke + Ravi + Cosmin, never Martin`, () => {
+    test(`${t}/${stage}: To = the person only, no Cc, no Bcc, never Martin`, () => {
       const r = routeCpdChase(stage, { actorEmail: JAKE })
-      assert.deepEqual(r, { to: JAKE, cc: [LUKE, RAVI, COSMIN] })
+      assert.deepEqual(r, { to: JAKE, cc: [], bcc: [] })
       assert.ok(!allCpdRecipients(r).includes(MARTIN))
     })
     test(`${t}/${stage}: manager is not a recipient (Mario/Rossco only as the person)`, () => {
       const r = routeCpdChase(stage, { actorEmail: ROSSCO })
-      assert.deepEqual(allCpdRecipients(r).sort(), [COSMIN, LUKE, RAVI, ROSSCO].sort())
+      assert.deepEqual(allCpdRecipients(r), [ROSSCO])
       assert.ok(!allCpdRecipients(r).includes(MARIO))
     })
   }
@@ -51,13 +51,14 @@ test("same recipients at every stage", () => {
   assert.deepEqual(routeCpdChase("actor", { actorEmail: JAKE }), routeCpdChase("escalation", { actorEmail: JAKE }))
 })
 
-test("a Cc lead who is the person is not copied twice", () => {
-  assert.deepEqual(routeCpdChase("actor", { actorEmail: RAVI }), { to: RAVI, cc: [LUKE, COSMIN] })
-  assert.deepEqual(routeCpdChase("actor", { actorEmail: "Cosmin@LessThanZeroBarbers.com" }), { to: COSMIN, cc: [LUKE, RAVI] })
+test("a leader who is the person is chased alone, no Cc", () => {
+  assert.deepEqual(routeCpdChase("actor", { actorEmail: RAVI }), { to: RAVI, cc: [], bcc: [] })
+  assert.deepEqual(routeCpdChase("actor", { actorEmail: "Cosmin@LessThanZeroBarbers.com" }), { to: COSMIN, cc: [], bcc: [] })
 })
 
-test("person with no email: Luke takes To, Ravi + Cosmin Cc", () => {
-  assert.deepEqual(routeCpdChase("escalation", { actorEmail: null }), { to: LUKE, cc: [RAVI, COSMIN] })
+test("person with no email: To Luke only, no Cc, no Bcc", () => {
+  assert.deepEqual(routeCpdChase("escalation", { actorEmail: null }), { to: LUKE, cc: [], bcc: [] })
+  assert.deepEqual(routeCpdChase("actor", { actorEmail: null }), { to: LUKE, cc: [], bcc: [] })
 })
 
 test("Martin is never To or Cc, even as the person", () => {
