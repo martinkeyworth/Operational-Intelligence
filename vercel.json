@@ -14,6 +14,8 @@
     { "path": "/api/cron/team?step=holiday-lookahead", "schedule": "0 18 * * 6" },
     { "path": "/api/cron/team?step=hr-daily", "schedule": "0 8 * * *" },
     { "path": "/api/cron/team?step=hr-daily", "schedule": "0 9 * * *" },
+    { "path": "/api/cron/team?step=cpd-chase", "schedule": "0 7 * * *" },
+    { "path": "/api/cron/team?step=cpd-chase", "schedule": "0 8 * * *" },
     { "path": "/api/cron/team?step=automation-daily", "schedule": "30 8 * * *" },
     { "path": "/api/cron/team?step=feeds-poll", "schedule": "15 * * * *" },
     { "path": "/api/cron/team?step=my-actions-ageing&apply=1", "schedule": "0 7 * * *" },
