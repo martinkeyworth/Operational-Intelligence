@@ -24,9 +24,9 @@ export const BOOKSY_SITES = [
 ] as const
 
 export const BOOKSY_REFRESH = {
-  scheduled: "Every Monday 08:00 Europe/London, before the weekly report and the 09:30 crawls",
+  scheduled: "Every Monday 09:00 Europe/London, before the 09:30 crawls",
   onDemand: "Site manager or HR presses Refresh from Booksy for one site and week",
-  status: "Proposed — Martin to confirm",
+  status: "Confirmed by Martin 21 Dec 2026",
 } as const
 
 export const BOOKSY_ACCESS_NOTE =
@@ -176,8 +176,8 @@ export function dayName(iso: string): (typeof DAY_NAMES)[number] {
 
 // --- Utilisation --------------------------------------------------------------
 
-/** Thresholds are proposals for Martin to confirm. Compared exactly (no rounding). */
-export const UTILISATION_THRESHOLDS = { watchPct: 75, hireCallPct: 80, status: "Proposed — Martin to confirm" } as const
+/** Compared exactly (no rounding). */
+export const UTILISATION_THRESHOLDS = { watchPct: 75, hireCallPct: 80, status: "Confirmed by Martin 21 Dec 2026" } as const
 
 export type UtilisationBand = "missing" | "below-watch" | "watch" | "hire-call"
 
@@ -258,12 +258,12 @@ const pctOneDp = (num: number, den: number) => Math.round((num / den) * 1000) / 
 // Per-barber flags never create a site hire call. The hire call stays site-level
 // (hireCallFor, 80% of the site's available hours).
 
-/** Proposed per-barber thresholds — Martin to confirm. Compared exactly on minutes. */
+/** Compared exactly on minutes. */
 export const BARBER_FLAG_THRESHOLDS = {
   capacityOverPct: 80,
   lowUnderPct: 10,
   lowMinAvailableHours: 20,
-  status: "Proposed — Martin to confirm",
+  status: "Confirmed by Martin 21 Dec 2026",
 } as const
 
 export type BarberWeekRow = {
