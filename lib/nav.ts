@@ -292,6 +292,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
         { href: "/reports/workforce", label: "Workforce Plan", icon: UserPlus, group: luke },
         { href: "/recruitment", label: "Recruitment Funnel", icon: UserSearch, group: luke },
         { href: "/recruitment/pipeline", label: "Barber contact pipeline", icon: UserSearch, group: luke },
+        { href: "/recruitment/loopback", label: "Pipeline reporting (preview)", icon: UserSearch, group: luke },
         { href: "/jobs", label: "Jobs Board", icon: Megaphone, group: luke },
         { href: "/openings", label: "Open Roles", icon: Megaphone, group: luke },
         { href: "/functions/Training", label: "Training", icon: GraduationCap, group: ravi },
