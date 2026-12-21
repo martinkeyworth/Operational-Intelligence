@@ -78,3 +78,41 @@ test("CPD progress: no plan → missing", () => {
   assert.equal(out.planStatus, "missing")
   assert.equal(out.lastReviewedOn, null)
 })
+
+import { NO_BOOKSY_REVIEWS_LABEL, reviewInputFor } from "../lib/one-to-one-inputs-shared"
+import { BOOKSY_REVIEW_SNAPSHOT, type BooksyReviewSnapshotRow } from "../lib/rota/booksy-reviews-snapshot-shared"
+
+const row = (over: Partial<BooksyReviewSnapshotRow>): BooksyReviewSnapshotRow => ({
+  ref: "mario", siteId: 1, rating: 4.9, totalReviews: 120, periodLabel: "All-time totals as shown in Booksy Biz",
+  periodReviewCount: null, starSplit: null, themes: [], readOn: "2026-12-21", source: "Booksy Biz", ...over,
+})
+
+test("reviews: apprentice Jake has no Booksy profile", () => {
+  const r = reviewInputFor(17)
+  assert.equal(r.kind, "none")
+  assert.equal(r.kind === "none" && r.label, NO_BOOKSY_REVIEWS_LABEL)
+  assert.equal(NO_BOOKSY_REVIEWS_LABEL, "No Booksy reviews — apprentice/manual")
+})
+
+test("reviews: no figures are invented — live snapshot is empty, profiled barber shows not-supplied", () => {
+  assert.equal(BOOKSY_REVIEW_SNAPSHOT.length, 0)
+  const r = reviewInputFor(2)
+  assert.equal(r.kind, "not-supplied")
+  assert.deepEqual(r.kind === "not-supplied" && r.sites, ["Soresby"])
+})
+
+test("reviews: totals only stay totals only (no period/trend made up)", () => {
+  const r = reviewInputFor(2, [row({})])
+  assert.equal(r.kind, "booksy")
+  if (r.kind !== "booksy") return
+  assert.equal(r.rows[0].periodReviewCount, null)
+  assert.equal(r.rows[0].starSplit, null)
+  assert.equal(r.rows[0].totalReviews, 120)
+})
+
+test("reviews: matched to the person's own profile site only", () => {
+  const r = reviewInputFor(2, [row({ siteId: 3 }), row({ ref: "ravi", siteId: 1 })])
+  assert.equal(r.kind, "not-supplied") // Mario has no Woodseats profile; Ravi's row never leaks
+  const ok = reviewInputFor(2, [row({ periodReviewCount: 6, starSplit: { fourToFive: 5, threeOrLower: 1 } })])
+  assert.equal(ok.kind === "booksy" && ok.rows[0].starSplit?.fourToFive, 5)
+})

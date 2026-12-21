@@ -5,12 +5,14 @@ import { learningPlanItems, learningPlans } from "@/lib/db/schema"
 import { loadCpdChaseHistory } from "@/lib/cpd-chase"
 import {
   cpdProgressInput,
+  reviewInputFor,
   utilisationInputFor,
   type CpdProgressInput,
+  type ReviewInput,
   type UtilisationInput,
 } from "@/lib/one-to-one-inputs-shared"
 
-export type OneToOneInputs = { cpd: CpdProgressInput; utilisation: UtilisationInput }
+export type OneToOneInputs = { cpd: CpdProgressInput; utilisation: UtilisationInput; reviews: ReviewInput }
 
 /** Read-only: existing learning plan + CPD chase history and the Booksy loop-back snapshot. */
 export async function loadOneToOneInputs(barberId: number, now = new Date()): Promise<OneToOneInputs> {
@@ -43,5 +45,6 @@ export async function loadOneToOneInputs(barberId: number, now = new Date()): Pr
       today: now.toISOString().slice(0, 10),
     }),
     utilisation: utilisationInputFor(barberId),
+    reviews: reviewInputFor(barberId),
   }
 }

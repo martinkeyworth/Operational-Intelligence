@@ -5,6 +5,11 @@ import {
   SNAPSHOT_SITES,
   allBarberUtilisation,
 } from "@/lib/rota/booksy-snapshot-21dec-shared"
+import {
+  BOOKSY_REVIEW_SNAPSHOT,
+  type BooksyReviewSnapshotRow,
+  type BooksyStarSplit,
+} from "@/lib/rota/booksy-reviews-snapshot-shared"
 import type { CpdFindingType } from "@/lib/cpd-chase-shared"
 
 /**
@@ -75,6 +80,65 @@ export function utilisationInputFor(barberId: number, source: BarberUtilisation[
         nextWeekPct: next ?? null,
       }
     }),
+  }
+}
+
+export const NO_BOOKSY_REVIEWS_LABEL = "No Booksy reviews — apprentice/manual"
+export const REVIEWS_NOT_SUPPLIED_LABEL =
+  "Booksy profile found, but review figures have not been read from Booksy Biz yet. Booksy has no API, so they are entered by hand."
+export const REVIEWS_NOTE = "Read-only. Reviews are not replied to from this app."
+
+export type ReviewInputRow = {
+  siteId: number
+  siteName: string
+  rating: number | null
+  totalReviews: number | null
+  periodLabel: string
+  periodReviewCount: number | null
+  starSplit: BooksyStarSplit | null
+  themes: string[]
+  readOn: string
+  source: string
+}
+
+export type ReviewInput =
+  | { kind: "booksy"; rows: ReviewInputRow[]; note: string }
+  | { kind: "not-supplied"; label: string; sites: string[]; note: string }
+  | { kind: "none"; label: string; note: string }
+
+const siteNameFor = (siteId: number) => SNAPSHOT_SITES.find((s) => s.siteId === siteId)?.siteName ?? `Site ${siteId}`
+
+/**
+ * A person has a Booksy profile at a site when they appear as a staff member in
+ * the Booksy snapshot for that site (explicit key map, never name-matched).
+ */
+export function reviewInputFor(
+  barberId: number,
+  reviews: readonly BooksyReviewSnapshotRow[] = BOOKSY_REVIEW_SNAPSHOT,
+  profiles: BarberUtilisation[] = allBarberUtilisation(),
+): ReviewInput {
+  const key = snapshotKeyFor(barberId)
+  const profileSites = key ? [...new Set(profiles.filter((p) => p.ref === key).map((p) => p.siteId))] : []
+  if (profileSites.length === 0) return { kind: "none", label: NO_BOOKSY_REVIEWS_LABEL, note: REVIEWS_NOTE }
+  const mine = reviews.filter((r) => r.ref === key && profileSites.includes(r.siteId))
+  if (mine.length === 0) {
+    return { kind: "not-supplied", label: REVIEWS_NOT_SUPPLIED_LABEL, sites: profileSites.map(siteNameFor), note: REVIEWS_NOTE }
+  }
+  return {
+    kind: "booksy",
+    note: REVIEWS_NOTE,
+    rows: mine.map((r) => ({
+      siteId: r.siteId,
+      siteName: siteNameFor(r.siteId),
+      rating: r.rating,
+      totalReviews: r.totalReviews,
+      periodLabel: r.periodLabel,
+      periodReviewCount: r.periodReviewCount,
+      starSplit: r.starSplit,
+      themes: r.themes,
+      readOn: r.readOn,
+      source: r.source,
+    })),
   }
 }
 

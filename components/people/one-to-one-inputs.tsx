@@ -11,7 +11,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 export function OneToOneInputsSection({ inputs, isSelf }: { inputs: OneToOneInputs; isSelf: boolean }) {
-  const { cpd, utilisation } = inputs
+  const { cpd, utilisation, reviews } = inputs
   return (
     <section id="one-to-one-inputs" aria-labelledby="oti-h" className="scroll-mt-24 flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -20,8 +20,8 @@ export function OneToOneInputsSection({ inputs, isSelf }: { inputs: OneToOneInpu
         </h2>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {isSelf
-            ? "Your CPD progress and utilisation, as your manager sees them when preparing your 1-2-1."
-            : "CPD progress and utilisation to prepare the 1-2-1. Read-only."}
+            ? "Your CPD progress, utilisation and Booksy reviews, as your manager sees them when preparing your 1-2-1."
+            : "CPD progress, utilisation and Booksy reviews to prepare the 1-2-1. Read-only."}
         </p>
       </div>
 
@@ -88,6 +88,41 @@ export function OneToOneInputsSection({ inputs, isSelf }: { inputs: OneToOneInpu
           </div>
         )}
         <p className="text-xs leading-relaxed text-muted-foreground">{utilisation.note}</p>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Booksy reviews</h3>
+        {reviews.kind === "none" ? (
+          <p className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">{reviews.label}</p>
+        ) : reviews.kind === "not-supplied" ? (
+          <p className="rounded-lg border border-border bg-card px-4 py-3 text-sm leading-relaxed text-foreground">
+            {reviews.label} <span className="text-muted-foreground">Profile: {reviews.sites.join(", ")}.</span>
+          </p>
+        ) : (
+          reviews.rows.map((r) => (
+            <div key={r.siteId} className="flex flex-col gap-2">
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {r.siteName} · {r.periodLabel} · read {r.readOn} from {r.source}
+              </p>
+              <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
+                <Stat label="Rating" value={r.rating === null ? "Not shown" : r.rating.toFixed(1)} />
+                <Stat label="Total reviews" value={r.totalReviews === null ? "Not shown" : String(r.totalReviews)} />
+                <Stat
+                  label="Reviews in period"
+                  value={r.periodReviewCount === null ? "Totals only — no period figure" : String(r.periodReviewCount)}
+                />
+                <Stat
+                  label="4–5 star vs lower"
+                  value={r.starSplit ? `${r.starSplit.fourToFive} vs ${r.starSplit.threeOrLower}` : "Not broken down"}
+                />
+              </dl>
+              {r.themes.length > 0 ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">Recent themes: {r.themes.join("; ")}</p>
+              ) : null}
+            </div>
+          ))
+        )}
+        <p className="text-xs leading-relaxed text-muted-foreground">{reviews.note}</p>
       </div>
     </section>
   )
