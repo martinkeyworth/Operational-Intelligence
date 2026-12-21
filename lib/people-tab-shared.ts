@@ -71,3 +71,52 @@ export function peopleRedirectFor(path: string, query: Record<string, string | u
   if (path === "/team/rota") return `/people/rota${suffix}`
   return null
 }
+
+export type RotaCellKind = "working" | "off" | "holiday" | "sick" | "not-scheduled"
+
+type RotaCellDay = {
+  shift: { start: string; end: string } | null
+  shiftMins: number
+  source: "pattern" | "change" | "none"
+  leave: "holiday" | "sickness" | null
+}
+
+/** One day in the rota grid. A day with no saved pattern or change is "Not scheduled", never hidden. */
+export function rotaCell(day: RotaCellDay): { kind: RotaCellKind; text: string } {
+  if (day.leave === "holiday") return { kind: "holiday", text: "Holiday" }
+  if (day.leave === "sickness") return { kind: "sick", text: "Sick" }
+  if (day.shift && day.shiftMins > 0) return { kind: "working", text: `${day.shift.start}–${day.shift.end}` }
+  if (day.source === "none") return { kind: "not-scheduled", text: "Not scheduled" }
+  return { kind: "off", text: "Day off" }
+}
+
+/** Active people grouped by site (sites and names alphabetical). Inactive records are not on a rota. */
+export function groupRotaBySite<T extends { active: boolean; siteName: string; name: string }>(
+  people: readonly T[],
+): { site: string; people: T[] }[] {
+  const bySite = new Map<string, T[]>()
+  for (const p of people) {
+    if (!p.active) continue
+    bySite.set(p.siteName, [...(bySite.get(p.siteName) ?? []), p])
+  }
+  return Array.from(bySite.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([site, list]) => ({ site, people: [...list].sort((a, b) => a.name.localeCompare(b.name)) }))
+}
+
+/**
+ * Which /people/rota view to render.
+ *  - ?barber= asks for one person's rota editor.
+ *  - Anyone who can see other active people gets the week grid by site.
+ *  - An apprentice who only sees themselves keeps their own rota page.
+ */
+export function rotaPageMode(opts: {
+  hasBarberParam: boolean
+  visibleOthers: number
+  ownIsApprentice: boolean
+}): "grid" | "individual" | "none" {
+  if (opts.hasBarberParam) return "individual"
+  if (opts.visibleOthers > 0) return "grid"
+  if (opts.ownIsApprentice) return "individual"
+  return "none"
+}
