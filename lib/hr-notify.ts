@@ -5,6 +5,7 @@ import { user } from "@/lib/db/schema"
 import { OWNER_EMAILS } from "@/lib/access-types"
 import { emailShell, sendEmail } from "@/lib/email"
 import { isOutboundHold } from "@/lib/outbound-hold"
+import { hrChaseRecipients } from "@/lib/ceo-chase-policy-shared"
 
 export function appUrl(path = ""): string {
   const base =
@@ -34,6 +35,18 @@ export async function getHrEmails(): Promise<string[]> {
   const set = new Set(OWNER_EMAILS.map((e) => e.toLowerCase()))
   for (const l of leads) if (!l.suspendedAt) set.add(l.email.toLowerCase())
   return [...set]
+}
+
+/** HR chase recipients: as getHrEmails() but never the CEO (Cosmin + Luke today). */
+export async function getHrChaseEmails(): Promise<string[]> {
+  const leads = await db
+    .select({ email: user.email, suspendedAt: user.suspendedAt })
+    .from(user)
+    .where(eq(user.isHrLead, true))
+  return hrChaseRecipients(
+    OWNER_EMAILS,
+    leads.filter((l) => !l.suspendedAt).map((l) => l.email),
+  )
 }
 
 export function actionButton(href: string, label: string): string {
