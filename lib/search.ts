@@ -125,7 +125,7 @@ export async function searchForUser(user: AccessUser, raw: string): Promise<Sear
       .where(and(eq(barbers.active, true), ilike(barbers.name, like)))
       .limit(LIMIT)
     for (const p of people) {
-      results.push({ type: "Person", title: p.name, subtitle: `${p.role}${p.site ? ` · ${p.site}` : ""}`, href: `/admin/team/${p.id}` })
+      results.push({ type: "Person", title: p.name, subtitle: `${p.role}${p.site ? ` · ${p.site}` : ""}`, href: `/people/${p.id}` })
     }
   }
 

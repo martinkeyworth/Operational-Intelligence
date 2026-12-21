@@ -56,11 +56,11 @@ export default async function TeamHomePage({
   // land here unless previewing — send dashboard users to the team roster,
   // everyone else to no-access.
   if (!barber && !isPreview) {
-    redirect(user.canViewDashboard ? "/admin/team" : "/no-access")
+    redirect(user.canViewDashboard ? "/people" : "/no-access")
   }
 
   const self = await getBarberSelfView(isPreview ? previewId : barber!.id)
-  if (!self) redirect(user.canViewDashboard ? "/admin/team" : "/no-access")
+  if (!self) redirect(user.canViewDashboard ? "/people" : "/no-access")
 
   const submitted = self.submission.submitted
   // The barber's own development area (1-2-1 self-prep, plan, PBC history).
@@ -133,7 +133,7 @@ export default async function TeamHomePage({
               {"'s Team Area exactly as they see it."}
             </p>
             <Link
-              href={`/admin/team/${self.barber.id}`}
+              href={`/people/${self.barber.id}`}
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
               Manage HR profile
@@ -174,7 +174,7 @@ export default async function TeamHomePage({
 
         {rotaPending !== null && (
           <Link
-            href={isPreview ? `/team/rota?barber=${self.barber.id}` : "/team/rota"}
+            href={isPreview ? `/people/rota?barber=${self.barber.id}` : "/people/rota"}
             className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
           >
             <span className="flex flex-col gap-0.5">

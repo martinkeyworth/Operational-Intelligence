@@ -481,6 +481,7 @@ export async function decideLeaveScoped(formData: FormData) {
 
   revalidatePath("/approvals")
   revalidatePath("/admin/team")
+  revalidatePath("/people", "layout")
   revalidatePath("/team")
   return { ok: true }
 }
@@ -576,6 +577,7 @@ export async function cancelLeave(formData: FormData) {
   revalidatePath("/team")
   revalidatePath("/approvals")
   revalidatePath("/admin/team")
+  revalidatePath("/people", "layout")
   return { ok: true, wasApproved }
 }
 
@@ -679,6 +681,7 @@ export async function changeHoliday(formData: FormData) {
     revalidatePath("/team")
     revalidatePath("/approvals")
     revalidatePath("/admin/team")
+    revalidatePath("/people", "layout")
     return { ok: true, rebooked: false }
   }
 
@@ -740,6 +743,7 @@ export async function changeHoliday(formData: FormData) {
   revalidatePath("/team")
   revalidatePath("/approvals")
   revalidatePath("/admin/team")
+  revalidatePath("/people", "layout")
   return { ok: true, rebooked: true, autoApproved: isCeoOwnBooking }
 }
 

@@ -107,7 +107,7 @@ describe("server wiring stays least-privilege", () => {
   test("Team Area still redirects users with no staff record and hides tasks in leadership preview", () => {
     const page = readFileSync(new URL("../app/team/page.tsx", import.meta.url), "utf8")
     assert.match(page, /const user = await requireUser\(\)/)
-    assert.match(page, /redirect\(user\.canViewDashboard \? "\/admin\/team" : "\/no-access"\)/)
+    assert.match(page, /redirect\(user\.canViewDashboard \? "\/people" : "\/no-access"\)/)
     assert.match(page, /\{!isPreview && <HrTasksCard tasks=\{hrTasks\} \/>\}/)
     assert.match(page, /<MyPayCard pay=\{myPay\} readOnly=\{isPreview\} \/>/)
   })
