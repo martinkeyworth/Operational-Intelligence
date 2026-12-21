@@ -338,6 +338,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
     programmeItems.push(
       ...(user.canViewDashboard ? [{ href: "/leadership/weekly", label: "Weekly leadership view", icon: LayoutGrid, group: "Data feeds" }] : []),
       ...(user.canViewDashboard ? [{ href: "/muse", label: "Muse analysis (preview)", icon: LayoutGrid, group: "Data feeds" }] : []),
+      ...(user.canViewDashboard ? [{ href: "/decisions", label: "Decision queue (preview)", icon: ClipboardCheck, group: "Data feeds" }] : []),
       { href: "/feeds", label: "Feed KPIs", icon: LayoutGrid, group: "Data feeds" },
       { href: "/feeds/sources", label: "Feed sources", icon: Inbox, group: "Data feeds" },
       ...(canSeeFeedHealth(feedViewer) ? [{ href: "/feeds/queue", label: "Queue health", icon: ShieldAlert, group: "Data feeds" }] : []),
