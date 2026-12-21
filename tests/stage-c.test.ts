@@ -189,7 +189,7 @@ test("cron routes are wrapped, schedules unchanged, ledger never creates tables"
     assert.match(src, /return withCronLedger\(req, "\/api\/cron\/(weekly|team)", handleCron\)/)
   }
   const crons = JSON.parse(read("vercel.json")).crons
-  assert.equal(crons.length, 18)
+  assert.equal(crons.length, 20) // 18 + cpd-chase 07:00/08:00 UTC (approved 21 Dec 2026)
   const ledger = read("lib/cron-ledger.ts")
   assert.ok(!/create\s+table/i.test(ledger))
   assert.match(ledger, /if \(vercelEnv !== "production"\) return null/)
