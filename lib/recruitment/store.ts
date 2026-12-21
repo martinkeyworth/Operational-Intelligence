@@ -3,8 +3,10 @@ import { cache } from "react"
 import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import {
+  isCandidateType,
   mapLegacyStage,
   type ApprovalRecord,
+  type CandidateType,
   type EmploymentType,
   type HireDetails,
   type PipelineStage,
@@ -60,6 +62,8 @@ export type PipelineCandidate = {
   mappingNote: string | null
   contactedOn: string | null
   personnelBarberId: number | null
+  /** null = not set (all 7 legacy rows); mailbox routing refuses until set. */
+  candidateType: CandidateType | null
 }
 
 /** Reads legacy rows read-only and maps them; uses new columns only once migrated. */
@@ -67,7 +71,8 @@ export async function loadPipeline(): Promise<{ candidates: PipelineCandidate[];
   const migrated = await pipelineSchemaReady()
   const res = migrated
     ? await db.execute(sql`select id, name, stage, status, owner_user_id, notes, contacted_on,
-        handle, channel, location, source_crawl_date, work_liked, shop, pipeline_stage, personnel_barber_id
+        handle, channel, location, source_crawl_date, work_liked, shop, pipeline_stage, personnel_barber_id,
+        candidate_type
         from recruitment_candidates order by id`)
     : await db.execute(sql`select id, name, stage, status, owner_user_id, notes, contacted_on
         from recruitment_candidates order by id`)
@@ -94,6 +99,7 @@ export async function loadPipeline(): Promise<{ candidates: PipelineCandidate[];
       mappingNote: mapped.note,
       contactedOn: day(r.contacted_on),
       personnelBarberId: r.personnel_barber_id == null ? null : Number(r.personnel_barber_id),
+      candidateType: isCandidateType(r.candidate_type) ? r.candidate_type : null,
     }
   })
   return { candidates, migrated }
@@ -101,7 +107,7 @@ export async function loadPipeline(): Promise<{ candidates: PipelineCandidate[];
 
 export async function loadApprovals(candidateId: number): Promise<ApprovalRecord[]> {
   if (!(await pipelineSchemaReady())) return []
-  const res = await db.execute(sql`select id, candidate_id, channel, handle, message_text, approval_hash,
+  const res = await db.execute(sql`select id, candidate_id, channel, handle, from_mailbox, message_text, approval_hash,
       approved_by_email, approved_at, revoked_at, sent_at
       from recruitment_outreach_approvals where candidate_id = ${candidateId} order by id desc`)
   return rowsOf(res).map((r) => ({
@@ -109,6 +115,7 @@ export async function loadApprovals(candidateId: number): Promise<ApprovalRecord
     candidateId: Number(r.candidate_id),
     channel: String(r.channel),
     handle: String(r.handle),
+    fromMailbox: String(r.from_mailbox),
     text: String(r.message_text),
     hash: String(r.approval_hash),
     approvedByEmail: String(r.approved_by_email),

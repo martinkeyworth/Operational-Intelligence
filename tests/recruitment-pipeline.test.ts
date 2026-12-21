@@ -14,12 +14,14 @@ import {
   planCrawlLoad,
   planOnboarding,
   renderOutreach,
+  routeOutreach,
   type ApprovalRecord,
   type HireDetails,
 } from "../lib/recruitment/pipeline-shared"
 
 const P = { name: "Sam", workLiked: "your skin fades", shop: "Sam's Shop", channel: "Instagram" }
-const R = { candidateId: 9, channel: "Instagram", handle: "@sam.cuts" }
+const T = "barber-chair" as const
+const R = { candidateId: 9, channel: "Instagram", handle: "@sam.cuts", fromMailbox: "hr@lessthanzerobarbers.com" }
 
 function approval(text: string, over: Partial<ApprovalRecord> = {}): ApprovalRecord {
   return {
@@ -27,6 +29,7 @@ function approval(text: string, over: Partial<ApprovalRecord> = {}): ApprovalRec
     candidateId: 9,
     channel: R.channel,
     handle: R.handle,
+    fromMailbox: R.fromMailbox,
     text,
     hash: approvalHash(R, text),
     approvedByEmail: "martin@lessthanzerobarbers.com",
@@ -38,7 +41,7 @@ function approval(text: string, over: Partial<ApprovalRecord> = {}): ApprovalRec
 }
 
 test("template contains every chair term verbatim and nothing else numeric", () => {
-  const r = renderOutreach(P)
+  const r = renderOutreach(P, T)
   assert.ok(r.ok)
   if (!r.ok) return
   for (const t of CHAIR_TERMS) assert.ok(r.text.includes(t), t)
@@ -51,9 +54,9 @@ test("template contains every chair term verbatim and nothing else numeric", () 
 })
 
 test("template omits the shop clause when no shop and refuses missing fields", () => {
-  const r = renderOutreach({ ...P, shop: null })
+  const r = renderOutreach({ ...P, shop: null }, T)
   assert.ok(r.ok && !r.text.includes(" at "))
-  const bad = renderOutreach({ name: "Sam", shop: null })
+  const bad = renderOutreach({ name: "Sam", shop: null }, T)
   assert.deepEqual(bad.ok ? [] : bad.missing, ["workLiked", "channel"])
 })
 
@@ -100,15 +103,15 @@ test("only Martin is an approver", () => {
 })
 
 test("send gate: exact approved recipient + text passes once", () => {
-  const r = renderOutreach(P)
+  const r = renderOutreach(P, T)
   assert.ok(r.ok)
   if (!r.ok) return
-  assert.deepEqual(canMarkSent({ approval: approval(r.text), recipient: R, text: r.text, stage: "Connected" }), { ok: true, approvalId: 1 })
+  assert.deepEqual(canMarkSent({ approval: approval(r.text), recipient: R, text: r.text, stage: "Connected", candidateType: T }), { ok: true, approvalId: 1 })
 })
 
 test("send gate: refuses with no approval, non-Martin, revoked, already sent", () => {
   const text = "hello"
-  const base = { recipient: R, text, stage: "Connected" as const }
+  const base = { recipient: R, text, stage: "Connected" as const, candidateType: T }
   assert.equal(canMarkSent({ ...base, approval: null }).ok, false)
   assert.equal(canMarkSent({ ...base, approval: approval(text, { approvedByEmail: "cosmin@lessthanzerobarbers.com" }) }).ok, false)
   assert.equal(canMarkSent({ ...base, approval: approval(text, { revokedAt: "x" }) }).ok, false)
@@ -117,19 +120,58 @@ test("send gate: refuses with no approval, non-Martin, revoked, already sent", (
 
 test("send gate: any change to text, handle or channel needs re-approval", () => {
   const a = approval("hello")
-  assert.equal(canMarkSent({ approval: a, recipient: R, text: "hello ", stage: "Connected" }).ok, false)
-  assert.equal(canMarkSent({ approval: a, recipient: { ...R, handle: "@other" }, text: "hello", stage: "Connected" }).ok, false)
-  assert.equal(canMarkSent({ approval: a, recipient: { ...R, channel: "TikTok" }, text: "hello", stage: "Connected" }).ok, false)
-  assert.equal(canMarkSent({ approval: a, recipient: { ...R, candidateId: 10 }, text: "hello", stage: "Connected" }).ok, false)
+  assert.equal(canMarkSent({ approval: a, recipient: R, text: "hello ", stage: "Connected", candidateType: T }).ok, false)
+  assert.equal(canMarkSent({ approval: a, recipient: { ...R, handle: "@other" }, text: "hello", stage: "Connected", candidateType: T }).ok, false)
+  assert.equal(canMarkSent({ approval: a, recipient: { ...R, channel: "TikTok" }, text: "hello", stage: "Connected", candidateType: T }).ok, false)
+  assert.equal(canMarkSent({ approval: a, recipient: { ...R, candidateId: 10 }, text: "hello", stage: "Connected", candidateType: T }).ok, false)
 })
 
 test("send gate: tampered stored approval is rejected", () => {
   const a = approval("hello", { text: "goodbye" })
-  assert.equal(canMarkSent({ approval: a, recipient: R, text: "hello", stage: "Connected" }).ok, false)
+  assert.equal(canMarkSent({ approval: a, recipient: R, text: "hello", stage: "Connected", candidateType: T }).ok, false)
 })
 
 test("send gate: Not interested candidate cannot be messaged even with approval", () => {
-  assert.equal(canMarkSent({ approval: approval("hello"), recipient: R, text: "hello", stage: "Not interested" }).ok, false)
+  assert.equal(canMarkSent({ approval: approval("hello"), recipient: R, text: "hello", stage: "Not interested", candidateType: T }).ok, false)
+})
+
+test("routing: barbers and apprentices go from HR mailbox, replies to Luke + Cosmin", () => {
+  for (const t of ["barber-chair", "apprentice-placement"] as const) {
+    const r = routeOutreach(t)
+    assert.equal(r?.fromAddress, "hr@lessthanzerobarbers.com")
+    assert.equal(r?.replyTo, "hr@lessthanzerobarbers.com")
+    assert.deepEqual(r?.replyOwners.map((o) => o.name.split(" ")[0]).sort(), ["Cosmin", "Luke"])
+  }
+})
+
+test("routing: training prospects and employers go from training mailbox, replies to Ravi", () => {
+  for (const t of ["training-prospect", "employer-academy"] as const) {
+    const r = routeOutreach(t)
+    assert.equal(r?.fromAddress, "training@lessthanzerobarbers.com")
+    assert.deepEqual(r?.replyOwners.map((o) => o.name.split(" ")[0]), ["Ravi"])
+  }
+})
+
+test("routing: no candidate type means no mailbox, no template and no send", () => {
+  assert.equal(routeOutreach(null), null)
+  assert.equal(renderOutreach(P, null).ok, false)
+  assert.equal(canMarkSent({ approval: approval("hello"), recipient: R, text: "hello", stage: "Connected", candidateType: null }).ok, false)
+})
+
+test("routing: wrong From mailbox for the type is refused, and mailbox is in the approval hash", () => {
+  const trainingR = { ...R, fromMailbox: "training@lessthanzerobarbers.com" }
+  assert.equal(canMarkSent({ approval: approval("hello"), recipient: trainingR, text: "hello", stage: "Connected", candidateType: T }).ok, false)
+  assert.notEqual(approvalHash(R, "hello"), approvalHash(trainingR, "hello"))
+  assert.equal(
+    canMarkSent({ approval: approval("hello"), recipient: trainingR, text: "hello", stage: "Connected", candidateType: "training-prospect" }).ok,
+    false,
+  )
+})
+
+test("routing: no Martin mailbox is ever a From address", () => {
+  for (const t of ["barber-chair", "apprentice-placement", "training-prospect", "employer-academy"] as const) {
+    assert.ok(!routeOutreach(t)?.fromAddress.startsWith("martin@"))
+  }
 })
 
 const empty: HireDetails = {

@@ -13,7 +13,25 @@ alter table recruitment_candidates
   add column if not exists shop text,
   add column if not exists pipeline_stage text,
   add column if not exists stage_changed_at timestamptz,
-  add column if not exists personnel_barber_id integer;
+  add column if not exists personnel_barber_id integer,
+  add column if not exists candidate_type text;
+
+-- Candidate type drives the functional From/Reply-To mailbox (Martin, 21 Dec).
+-- Legacy rows stay NULL (type not set) — never guessed. Mailbox + reply owner
+-- are generated from the type so they cannot drift from the routing policy.
+alter table recruitment_candidates drop constraint if exists recruitment_candidate_type_check;
+alter table recruitment_candidates add constraint recruitment_candidate_type_check
+  check (candidate_type is null or candidate_type in
+    ('barber-chair','apprentice-placement','training-prospect','employer-academy'));
+alter table recruitment_candidates
+  add column if not exists sender_mailbox text generated always as (case
+    when candidate_type in ('barber-chair','apprentice-placement') then 'hr@lessthanzerobarbers.com'
+    when candidate_type in ('training-prospect','employer-academy') then 'training@lessthanzerobarbers.com'
+    end) stored,
+  add column if not exists reply_owner text generated always as (case
+    when candidate_type in ('barber-chair','apprentice-placement') then 'HR (Luke Dilly, Cosmin Șustăr)'
+    when candidate_type in ('training-prospect','employer-academy') then 'Training (Ravi Bhachoo)'
+    end) stored;
 
 -- Map legacy stage/status onto the new pipeline (mirrors mapLegacyStage).
 update recruitment_candidates set pipeline_stage = case
@@ -39,6 +57,7 @@ create table if not exists recruitment_outreach_approvals (
   candidate_id integer not null references recruitment_candidates(id),
   channel text not null,
   handle text not null,
+  from_mailbox text not null check (from_mailbox in ('hr@lessthanzerobarbers.com','training@lessthanzerobarbers.com')),
   message_text text not null,
   template_version text not null,
   approval_hash text not null,
@@ -59,7 +78,7 @@ create or replace function recruitment_outreach_guard() returns trigger as $$
 begin
   if tg_op = 'DELETE' then raise exception 'recruitment_outreach_approvals is append-only'; end if;
   if new.approval_hash <> old.approval_hash or new.message_text <> old.message_text
-     or new.handle <> old.handle or new.channel <> old.channel
+     or new.handle <> old.handle or new.channel <> old.channel or new.from_mailbox <> old.from_mailbox
      or new.approved_by_email <> old.approved_by_email or new.candidate_id <> old.candidate_id then
     raise exception 'approved recipient/text cannot be edited — create a new approval';
   end if;

@@ -13,6 +13,7 @@ import {
   canTransition,
   classifyReply,
   isApprover,
+  isCandidateType,
   isPipelineStage,
   planOnboarding,
   renderOutreach,
@@ -56,6 +57,23 @@ export async function moveStage(_: PipelineActionState, fd: FormData): Promise<P
   return { ok: true, message: `${c.name} moved to ${to}.` }
 }
 
+/** Candidate type picks the From mailbox. HR only; blank clears it. Never inferred. */
+export async function setCandidateType(fd: FormData): Promise<void> {
+  const user = await requireDashboard()
+  if (!user.isOwner && !user.isHrLead) return
+  if (await pipelineWriteBlock()) return
+  const id = intField(fd, "candidateId")
+  const c = id ? await candidateById(id) : null
+  const raw = String(fd.get("candidateType") ?? "")
+  if (!c || (raw && !isCandidateType(raw))) return
+  const type = raw || null
+  if (type === c.candidateType) return
+  await db.execute(sql`update recruitment_candidates set candidate_type = ${type}, updated_at = now() where id = ${c.id}`)
+  await audit({ barberId: null, entity: "recruitment_candidate", entityId: c.id, action: "type-changed",
+    summary: `${c.name}: type ${c.candidateType ?? "not set"} -> ${type ?? "not set"}`, actor: { id: user.id, name: user.name } })
+  revalidatePath(PATH)
+}
+
 export async function recordReply(_: PipelineActionState, fd: FormData): Promise<PipelineActionState> {
   const user = await requireDashboard()
   const block = await pipelineWriteBlock()
@@ -83,15 +101,15 @@ export async function approveOutreach(_: PipelineActionState, fd: FormData): Pro
   const c = id ? await candidateById(id) : null
   if (!c) return fail("Unknown candidate.")
   if (!c.handle || !c.channel) return fail("Add the candidate's handle and channel before approving.")
-  const r = renderOutreach({ name: c.name, workLiked: c.workLiked ?? "", shop: c.shop, channel: c.channel })
-  if (!r.ok) return fail(`Missing personalisation: ${r.missing.join(", ")}.`)
-  const recipient = { candidateId: c.id, channel: c.channel, handle: c.handle }
+  const r = renderOutreach({ name: c.name, workLiked: c.workLiked ?? "", shop: c.shop, channel: c.channel }, c.candidateType)
+  if (!r.ok) return fail(r.reason)
+  const recipient = { candidateId: c.id, channel: c.channel, handle: c.handle, fromMailbox: r.route.fromAddress }
   const hash = approvalHash(recipient, r.text)
   await db.execute(sql`insert into recruitment_outreach_approvals
-    (candidate_id, channel, handle, message_text, template_version, approval_hash, approved_by_user_id, approved_by_email)
-    values (${c.id}, ${c.channel}, ${c.handle}, ${r.text}, ${TEMPLATE_VERSION}, ${hash}, ${user.id}, ${user.email.toLowerCase()})`)
+    (candidate_id, channel, handle, from_mailbox, message_text, template_version, approval_hash, approved_by_user_id, approved_by_email)
+    values (${c.id}, ${c.channel}, ${c.handle}, ${r.route.fromAddress}, ${r.text}, ${TEMPLATE_VERSION}, ${hash}, ${user.id}, ${user.email.toLowerCase()})`)
   await audit({ barberId: null, entity: "recruitment_outreach", entityId: c.id, action: "approved",
-    summary: `Martin approved outreach to ${c.name} via ${c.channel}`, detail: { hash },
+    summary: `Martin approved outreach to ${c.name} via ${c.channel} from ${r.route.fromAddress}`, detail: { hash, fromMailbox: r.route.fromAddress },
     actor: { id: user.id, name: user.name } })
   revalidatePath(PATH)
   return { ok: true, message: `Approved the exact message to ${c.name}.` }
@@ -105,10 +123,16 @@ export async function markOutreachSent(_: PipelineActionState, fd: FormData): Pr
   const id = intField(fd, "candidateId")
   const c = id ? await candidateById(id) : null
   if (!c || !c.handle || !c.channel) return fail("Unknown candidate or missing contact details.")
-  const r = renderOutreach({ name: c.name, workLiked: c.workLiked ?? "", shop: c.shop, channel: c.channel })
-  if (!r.ok) return fail(`Missing personalisation: ${r.missing.join(", ")}.`)
+  const r = renderOutreach({ name: c.name, workLiked: c.workLiked ?? "", shop: c.shop, channel: c.channel }, c.candidateType)
+  if (!r.ok) return fail(r.reason)
   const latest = (await loadApprovals(c.id)).find((a) => !a.revokedAt && !a.sentAt) ?? null
-  const check = canMarkSent({ approval: latest, recipient: { candidateId: c.id, channel: c.channel, handle: c.handle }, text: r.text, stage: c.stage })
+  const check = canMarkSent({
+    approval: latest,
+    recipient: { candidateId: c.id, channel: c.channel, handle: c.handle, fromMailbox: r.route.fromAddress },
+    text: r.text,
+    stage: c.stage,
+    candidateType: c.candidateType,
+  })
   if (!check.ok) return fail(check.reason)
   await db.execute(sql`update recruitment_outreach_approvals set sent_at = now(), sent_by_user_id = ${user.id}
     where id = ${check.approvalId} and sent_at is null and revoked_at is null`)
