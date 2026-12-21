@@ -72,7 +72,13 @@ export type CrawlBatchResult =
       duplicates: { seenId: string; reason: string }[]
     }
 
-export type SeenIndex = { submissionIds: Set<string>; seenIds: Set<string>; sourceUrls: Set<string> }
+export type SeenIndex = {
+  submissionIds: Set<string>
+  seenIds: Set<string>
+  sourceUrls: Set<string>
+  /** Lower-cased handles already in the pipeline (optional so older callers still compile). */
+  handles?: Set<string>
+}
 
 /** Parse a signed batch (call verifyCrawlSignature first). Dedupes by seen.json ID and normalised source URL. */
 export function parseCrawlBatch(rawBody: string, seen: SeenIndex): CrawlBatchResult {
@@ -95,6 +101,7 @@ export function parseCrawlBatch(rawBody: string, seen: SeenIndex): CrawlBatchRes
 
   const seenIds = new Set(seen.seenIds)
   const urls = new Set(seen.sourceUrls)
+  const handles = new Set(seen.handles ?? [])
   const accepted: CrawlIntakeRow[] = []
   const duplicates: { seenId: string; reason: string }[] = []
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null)
@@ -112,8 +119,14 @@ export function parseCrawlBatch(rawBody: string, seen: SeenIndex): CrawlBatchRes
       duplicates.push({ seenId, reason: "source URL already recorded" })
       continue
     }
+    const handleKey = str(raw.handle)?.toLowerCase() ?? null
+    if (handleKey && handles.has(handleKey)) {
+      duplicates.push({ seenId, reason: "handle already in the pipeline" })
+      continue
+    }
     seenIds.add(seenId)
     urls.add(url)
+    if (handleKey) handles.add(handleKey)
     const type = isCandidateType(raw.candidateType) ? raw.candidateType : null
     const row: CrawlIntakeRow = {
       seenId,

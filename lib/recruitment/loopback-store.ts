@@ -11,6 +11,12 @@ import { londonDateOf } from "./loopback-shared"
 type Rows = Record<string, unknown>[]
 const rowsOf = (res: unknown): Rows => (res as { rows?: Rows }).rows ?? (res as Rows)
 const iso = (v: unknown) => (v ? (v instanceof Date ? v.toISOString() : String(v)) : null)
+/** created_at is `timestamp without time zone` written in UTC; a bare string has no zone, so mark it UTC. */
+const utcIso = (v: unknown): string => {
+  if (v instanceof Date) return v.toISOString()
+  const s = String(v ?? "").replace(" ", "T")
+  return /[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}Z`
+}
 
 export const crawlSchemaReady = cache(async (): Promise<boolean> => {
   try {
@@ -49,8 +55,7 @@ export async function loadLivePipelineRows(): Promise<LivePipelineRow[]> {
     name: String(r.name),
     candidateType: r.candidate_type == null ? null : String(r.candidate_type),
     pipelineStage: String(r.pipeline_stage),
-    // created_at is a timestamp without time zone written as UTC.
-    createdAt: (iso(r.created_at) ?? "").replace(/(\.\d+)?$/, (m) => m) + (String(iso(r.created_at)).endsWith("Z") ? "" : "Z"),
+    createdAt: utcIso(r.created_at),
     stageChangedAt: iso(r.stage_changed_at),
     crawlKind: r.crawl_kind == null ? null : String(r.crawl_kind),
     crawlRunAt: iso(r.crawl_run_at),
