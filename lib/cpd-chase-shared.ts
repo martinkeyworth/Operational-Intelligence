@@ -72,6 +72,8 @@ export function detectCpdFindings(input: { people: CpdPerson[]; plans: CpdPlan[]
 
   for (const p of input.people) {
     if (!p.active || (p.leavingDate && p.leavingDate <= today)) continue
+    // The CEO's own plan is never chased, to him or about him.
+    if ((p.email ?? "").toLowerCase() === CPD_CEO_EMAIL) continue
     const base = { barberId: p.barberId, name: p.name, actorEmail: p.email, managerEmail: p.managerEmail }
     const plan = planByBarber.get(p.barberId)
     const items = plan ? itemsByPlan.get(plan.planId) ?? [] : []

@@ -70,6 +70,16 @@ test("detection: missing plan, review overdue, action overdue, evidence missing"
   assert.deepEqual(got, ["1:plan-missing", "2:plan-review-overdue", "3:action-overdue", "3:evidence-missing"])
 })
 
+test("the CEO's own plan is never a CPD finding (no chase to or about Martin)", () => {
+  const f = detectCpdFindings({
+    now,
+    people: [person(14, { email: "Martin@lessthanzerobarbers.com" }), person(5)],
+    plans: [],
+    items: [],
+  })
+  assert.deepEqual(f.map((x) => x.barberId), [5])
+})
+
 test("review overdue is not raised in the first 7 days of the month (proposed grace)", () => {
   const f = detectCpdFindings({
     now: new Date("2026-12-05T09:00:00Z"),
