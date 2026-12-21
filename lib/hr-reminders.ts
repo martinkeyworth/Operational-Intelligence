@@ -16,7 +16,7 @@ import { declarationDueDate } from "@/lib/declarations-shared"
 import { ESCALATE_AFTER_DAYS, REVIEW_REQUIRED_NOTE, issueLabel } from "@/lib/compliance-shared"
 import { getCompliancePeople, runComplianceChecks, type CheckRunResult } from "@/lib/compliance"
 import { declarationWeeks, getApprenticeTasks } from "@/lib/hr-tasks"
-import { actionButton, appUrl, escapeHtml, getHrEmails, sendToEach } from "@/lib/hr-notify"
+import { actionButton, appUrl, escapeHtml, getHrChaseEmails, sendToEach } from "@/lib/hr-notify"
 import { audit, SYSTEM_ACTOR } from "@/lib/hr-audit"
 
 async function emailsById(ids: (string | null)[]): Promise<Map<string, { email: string; name: string }>> {
@@ -65,7 +65,7 @@ export async function notifyCashDisputed(paymentId: number): Promise<void> {
   const [p] = await db.select().from(apprenticeWagePayments).where(eq(apprenticeWagePayments.id, paymentId))
   if (!p) return
   const [b] = await db.select({ name: barbers.name }).from(barbers).where(eq(barbers.id, p.barberId))
-  await sendToEach(await getHrEmails(), {
+  await sendToEach(await getHrChaseEmails(), {
     subject: `Cash payment disputed — ${b?.name ?? "apprentice"}`,
     title: "Cash payment disputed",
     bodyHtml: `<p>${escapeHtml(b?.name ?? "An apprentice")} says the cash payment below is wrong.</p>
@@ -83,7 +83,7 @@ ${actionButton(appUrl(`/admin/compliance/${p.barberId}`), "Review in HR Complian
 /** HR is told when someone changes their own personal details. */
 export async function notifyDetailsChanged(barberId: number, fields: string[]): Promise<void> {
   const [b] = await db.select({ name: barbers.name }).from(barbers).where(eq(barbers.id, barberId))
-  await sendToEach(await getHrEmails(), {
+  await sendToEach(await getHrChaseEmails(), {
     subject: `${b?.name ?? "A team member"} updated their personal details`,
     title: "Personal details changed",
     bodyHtml: `<p>${escapeHtml(b?.name ?? "A team member")} changed: <strong>${fields.map(escapeHtml).join(", ")}</strong>.</p>
@@ -97,7 +97,7 @@ ${actionButton(appUrl(`/admin/compliance/${barberId}`), "View their record")}`,
 export async function notifyDeclarationFlags(barberId: number, weekEnding: string, lines: string[]): Promise<void> {
   if (!lines.length) return
   const [b] = await db.select({ name: barbers.name }).from(barbers).where(eq(barbers.id, barberId))
-  await sendToEach(await getHrEmails(), {
+  await sendToEach(await getHrChaseEmails(), {
     subject: `Declaration needs review — ${b?.name ?? "apprentice"}, w/e ${fmtDay(weekEnding)}`,
     title: "Weekly declaration needs review",
     bodyHtml: `<p>The weekly declarations for ${escapeHtml(b?.name ?? "an apprentice")} (week ending ${fmtDay(weekEnding)}) need a look:</p>
@@ -207,7 +207,7 @@ ${actionButton(appUrl("/team/declarations"), "Open declarations")}`,
     })
   }
   if (hoursForHr.length) {
-    managerEmails += await sendToEach(await getHrEmails(), {
+    managerEmails += await sendToEach(await getHrChaseEmails(), {
       subject: `Apprentice hours: ${hoursForHr.length} week${hoursForHr.length === 1 ? "" : "s"} to confirm`,
       title: "Apprentice hours to confirm",
       bodyHtml: `<p>These weekly hours sheets haven&apos;t been confirmed yet:</p>${list(hoursForHr.slice(0, 40))}
@@ -246,7 +246,7 @@ ${actionButton(appUrl("/team/hours"), "Open apprentice hours")}`,
         (i) =>
           `<strong>${escapeHtml(names.get(i.barberId) ?? `#${i.barberId}`)}</strong> — ${escapeHtml(i.title)} <span style="color:#6b7280;">(${escapeHtml(issueLabel(i.kind))}, ${i.severity}${i.createdAt > newSince ? ", new" : ""}${toEscalate.some((e) => e.id === i.id) ? ", ESCALATED" : ""})</span>`,
       )
-    hrDigest = await sendToEach(await getHrEmails(), {
+    hrDigest = await sendToEach(await getHrChaseEmails(), {
       subject: `HR compliance: ${open.length} open issue${open.length === 1 ? "" : "s"}${toEscalate.length ? `, ${toEscalate.length} escalated` : ""}`,
       title: "HR compliance — daily summary",
       bodyHtml: `<p>${checks.raised} new today, ${checks.cleared} cleared automatically, ${open.length} still open.</p>

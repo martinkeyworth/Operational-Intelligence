@@ -1848,6 +1848,7 @@ async function notifyStageAutoAdvanced(
       html,
       kind: "cadence_auto_advance",
       weekEnding,
+      ceoOwned: email === skippedEmail.toLowerCase() && email === CEO_EMAIL,
     })
   }
 }

@@ -3,6 +3,7 @@ import { Resend } from "resend"
 import { db } from "@/lib/db"
 import { emailLog } from "@/lib/db/schema"
 import { randomUUID } from "node:crypto"
+import { applyCeoChasePolicy, ceoChaseBlocked } from "@/lib/ceo-chase-policy-shared"
 import {
   EMAIL_MIN_SPACING_MS,
   createSlotScheduler,
@@ -169,6 +170,9 @@ export type SendArgs = {
   // Optional file attachments (e.g. a .ics calendar invite). `content` is the
   // raw file content as a string; Resend accepts a Buffer/string here.
   attachments?: { filename: string; content: string; contentType?: string }[]
+  // Marks this specific send as the CEO's own item, so the CEO no-chase policy
+  // (lib/ceo-chase-policy-shared.ts) does not drop him.
+  ceoOwned?: boolean
 }
 
 /** Send a single email via Resend and log the outcome. Never throws —
@@ -184,8 +188,12 @@ export async function sendEmail({
   kind,
   weekEnding = null,
   attachments,
-}: SendArgs): Promise<{ ok: boolean; error?: string }> {
-  const ccList = cc ? (Array.isArray(cc) ? cc : [cc]).filter(Boolean) : []
+  ceoOwned = false,
+}: SendArgs): Promise<{ ok: boolean; error?: string; skipped?: "ceo-no-chase" }> {
+  if (ceoChaseBlocked(kind, to, { ceoOwned })) {
+    return { ok: false, skipped: "ceo-no-chase" }
+  }
+  const ccList = applyCeoChasePolicy(kind, cc ? (Array.isArray(cc) ? cc : [cc]).filter(Boolean) : [], { ceoOwned })
   const replyToList = replyTo ? (Array.isArray(replyTo) ? replyTo : [replyTo]).filter(Boolean) : []
   // Per-send From override. A verified-domain address is used as-is; an
   // unverified one (e.g. a manager on gmail) keeps the person's NAME but sends
