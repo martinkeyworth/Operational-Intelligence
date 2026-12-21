@@ -19,7 +19,7 @@ import { APPROVER, TERMINAL_STAGES, type PipelineStage, PIPELINE_STAGES } from "
 import type { LoopbackCandidate } from "@/lib/recruitment/loopback-shared"
 
 export const BOOKSY_SITES = [
-  { siteId: 1, siteName: "Soresby / Chesterfield" },
+  { siteId: 1, siteName: "Soresby" },
   { siteId: 3, siteName: "Woodseats" },
 ] as const
 
@@ -179,6 +179,11 @@ export function dayName(iso: string): (typeof DAY_NAMES)[number] {
 /** Compared exactly (no rounding). */
 export const UTILISATION_THRESHOLDS = { watchPct: 75, hireCallPct: 80, status: "Confirmed by Martin 21 Dec 2026" } as const
 
+/** Martin's ruling 21 Dec 2026: Time Reservations count. Never capped at available. */
+export const UTILISATION_RULE =
+  "Utilisation = (client booked hours + Time Reservation hours) ÷ available hours (Martin's ruling 21 Dec 2026). Time Reservations count in full and are never capped; over 100% is flagged, not trimmed. Site totals exclude Reception and LTZ Academy."
+export const UTILISATION_RULE_SHORT = "(booked + Time Reservations) ÷ available"
+
 export type UtilisationBand = "missing" | "below-watch" | "watch" | "hire-call"
 
 export type SiteUtilisation = {
@@ -187,8 +192,13 @@ export type SiteUtilisation = {
   weekCommencing: string
   /** Booksy-sourced (barber) rota hours. Apprentice manual hours are excluded because they are not bookable on Booksy. */
   availableHours: number
+  /** Client appointment hours only. */
   bookedHours: number | null
-  /** Rounded to 1 dp for display only; the band uses the exact ratio. */
+  /** Time Reservation hours; null when not extracted (the figure is then booked-only and labelled so). */
+  reservationHours: number | null
+  /** bookedHours + reservationHours (reservations treated as 0 only when not extracted). */
+  occupiedHours: number | null
+  /** occupied ÷ available, rounded to 1 dp for display only; the band uses the exact ratio. */
   utilisationPct: number | null
   band: UtilisationBand
   rotaRefs: string[]
@@ -196,9 +206,10 @@ export type SiteUtilisation = {
 
 const toMinutes = (h: number) => Math.round(h * 60)
 
-export function bandFor(bookedHours: number | null, availableHours: number): UtilisationBand {
-  if (bookedHours === null || availableHours <= 0) return "missing"
-  const booked = toMinutes(bookedHours) * 100
+/** occupiedHours = booked + Time Reservations. */
+export function bandFor(occupiedHours: number | null, availableHours: number): UtilisationBand {
+  if (occupiedHours === null || availableHours <= 0) return "missing"
+  const booked = toMinutes(occupiedHours) * 100
   const available = toMinutes(availableHours)
   if (booked >= UTILISATION_THRESHOLDS.hireCallPct * available) return "hire-call"
   if (booked >= UTILISATION_THRESHOLDS.watchPct * available) return "watch"
@@ -211,45 +222,57 @@ export function siteUtilisation(input: {
   weekCommencing: string
   days: RotaDay[]
   bookedHours: number | null
+  reservationHours?: number | null
 }): SiteUtilisation {
   const weekEnd = addDaysIso(input.weekCommencing, 6)
   const inWeek = input.days.filter((d) => d.siteId === input.siteId && d.source === "booksy" && d.date >= input.weekCommencing && d.date <= weekEnd)
-  const availableHours = inWeek.reduce((s, d) => s + d.hours, 0)
-  const band = bandFor(input.bookedHours, availableHours)
-  return {
+  const availableMinutes = toMinutes(inWeek.reduce((s, d) => s + d.hours, 0))
+  return siteUtilisationFromTotals({
     siteId: input.siteId,
     siteName: input.siteName,
     weekCommencing: input.weekCommencing,
-    availableHours,
-    bookedHours: input.bookedHours,
-    utilisationPct: band === "missing" ? null : Math.round((input.bookedHours! / availableHours) * 1000) / 10,
-    band,
-    rotaRefs: inWeek.map((d) => d.sourceRef),
-  }
+    availableMinutes,
+    bookedMinutes: input.bookedHours === null ? null : toMinutes(input.bookedHours),
+    reservationMinutes: input.reservationHours == null ? (input.reservationHours === null ? null : 0) : toMinutes(input.reservationHours),
+    refs: inWeek.map((d) => d.sourceRef),
+  })
 }
 
-/** Site utilisation from a week-total snapshot (no daily shifts). Uses the site totals as stated by the source. */
+/** Site utilisation from week totals: (booked + Time Reservations) ÷ available. Nothing is capped. */
 export function siteUtilisationFromTotals(input: {
   siteId: number
   siteName: string
   weekCommencing: string
   availableMinutes: number
   bookedMinutes: number | null
+  /** null = Time Reservations not extracted for this week. */
+  reservationMinutes: number | null
   refs: string[]
 }): SiteUtilisation {
   const availableHours = input.availableMinutes / 60
-  const bookedHours = input.bookedMinutes === null ? null : input.bookedMinutes / 60
-  const band = bandFor(bookedHours, availableHours)
+  const occupiedMinutes = input.bookedMinutes === null ? null : input.bookedMinutes + (input.reservationMinutes ?? 0)
+  const occupiedHours = occupiedMinutes === null ? null : occupiedMinutes / 60
+  const band = bandFor(occupiedHours, availableHours)
   return {
     siteId: input.siteId,
     siteName: input.siteName,
     weekCommencing: input.weekCommencing,
     availableHours,
-    bookedHours,
-    utilisationPct: band === "missing" ? null : pctOneDp(input.bookedMinutes!, input.availableMinutes),
+    bookedHours: input.bookedMinutes === null ? null : input.bookedMinutes / 60,
+    reservationHours: input.reservationMinutes === null ? null : input.reservationMinutes / 60,
+    occupiedHours,
+    utilisationPct: band === "missing" ? null : pctOneDp(occupiedMinutes!, input.availableMinutes),
     band,
     rotaRefs: input.refs,
   }
+}
+
+/** "103h25m booked + 36h05m Time Reservations = 139h30m of 153h55m". */
+export function splitLabel(u: Pick<SiteUtilisation, "bookedHours" | "reservationHours" | "occupiedHours" | "availableHours">): string {
+  if (u.bookedHours === null || u.occupiedHours === null) return "missing"
+  const m = (h: number) => fmtMinutes(Math.round(h * 60))
+  const tr = u.reservationHours === null ? "Time Reservations not extracted" : `${m(u.reservationHours)} Time Reservations`
+  return `${m(u.bookedHours)} booked + ${tr} = ${m(u.occupiedHours)} of ${m(u.availableHours)} available`
 }
 
 const pctOneDp = (num: number, den: number) => Math.round((num / den) * 1000) / 10
@@ -273,6 +296,8 @@ export type BarberWeekRow = {
   availableMinutes: number
   bookedMinutes: number
   appointments: number
+  /** Time Reservation holds; counted in full (Martin 21 Dec 2026). */
+  reservationMinutes: number
 }
 
 export type BarberUtilisation = {
@@ -282,15 +307,27 @@ export type BarberUtilisation = {
   availableMinutes: number
   bookedMinutes: number
   appointments: number
-  /** null when no available hours (never shown as 0% or 100%). */
+  reservationMinutes: number
+  /** booked + Time Reservations, uncapped. */
+  occupiedMinutes: number
+  /** occupied ÷ own available; null when no available hours (never shown as 0% or 100%). */
   utilisationPct: number | null
+  /** Occupied exceeds available — flagged, never capped. */
+  overHundred: boolean
 }
 
 export function barberUtilisation(row: BarberWeekRow): BarberUtilisation {
+  const occupiedMinutes = row.bookedMinutes + row.reservationMinutes
   return {
     ...row,
-    utilisationPct: row.availableMinutes > 0 ? pctOneDp(row.bookedMinutes, row.availableMinutes) : null,
+    occupiedMinutes,
+    utilisationPct: row.availableMinutes > 0 ? pctOneDp(occupiedMinutes, row.availableMinutes) : null,
+    overHundred: row.availableMinutes > 0 ? occupiedMinutes > row.availableMinutes : occupiedMinutes > 0,
   }
+}
+
+export function barberSplitLabel(r: BarberUtilisation): string {
+  return `${fmtMinutes(r.bookedMinutes)} booked + ${fmtMinutes(r.reservationMinutes)} Time Reservations = ${fmtMinutes(r.occupiedMinutes)} of ${fmtMinutes(r.availableMinutes)}`
 }
 
 export type BarberFlag =
@@ -300,15 +337,15 @@ export type BarberFlag =
 /** Strictly above 80% of that barber's own available hours. */
 export function capacityFlags(rows: BarberUtilisation[]): BarberFlag[] {
   return rows
-    .filter((r) => r.availableMinutes > 0 && r.bookedMinutes * 100 > BARBER_FLAG_THRESHOLDS.capacityOverPct * r.availableMinutes)
-    .sort((a, b) => b.bookedMinutes / b.availableMinutes - a.bookedMinutes / a.availableMinutes)
+    .filter((r) => r.availableMinutes > 0 && r.occupiedMinutes * 100 > BARBER_FLAG_THRESHOLDS.capacityOverPct * r.availableMinutes)
+    .sort((a, b) => b.occupiedMinutes / b.availableMinutes - a.occupiedMinutes / a.availableMinutes)
     .map((r) => ({
       kind: "capacity-over-80" as const,
       ref: r.ref,
       name: r.name,
       siteId: r.siteId,
       utilisationPct: r.utilisationPct!,
-      detail: `${r.name} ${r.utilisationPct}% of own available hours (${fmtMinutes(r.bookedMinutes)} of ${fmtMinutes(r.availableMinutes)}) — per-barber capacity flag, not a site hire call`,
+      detail: `${r.name} ${r.utilisationPct}% of own available hours (${barberSplitLabel(r)}) — per-barber capacity flag, not a site hire call`,
     }))
 }
 
@@ -318,7 +355,7 @@ export function lowUtilisationFlags(rows: BarberUtilisation[], nextWeekPct: Reco
     .filter(
       (r) =>
         r.availableMinutes >= BARBER_FLAG_THRESHOLDS.lowMinAvailableHours * 60 &&
-        r.bookedMinutes * 100 < BARBER_FLAG_THRESHOLDS.lowUnderPct * r.availableMinutes,
+        r.occupiedMinutes * 100 < BARBER_FLAG_THRESHOLDS.lowUnderPct * r.availableMinutes,
     )
     .map((r) => {
       const next = nextWeekPct[r.ref]
@@ -328,7 +365,7 @@ export function lowUtilisationFlags(rows: BarberUtilisation[], nextWeekPct: Reco
         name: r.name,
         siteId: r.siteId,
         utilisationPct: r.utilisationPct!,
-        detail: `${r.name} ${r.utilisationPct}% on ${fmtMinutes(r.availableMinutes)} available${next === undefined ? "" : `; next week ${next}%`} — low-utilisation outlier`,
+        detail: `${r.name} ${r.utilisationPct}% (${barberSplitLabel(r)})${next === undefined ? "" : `; next week ${next}% booked only`} — low-utilisation outlier`,
       }
     })
 }
@@ -394,7 +431,7 @@ export function hireCallFor(u: SiteUtilisation, candidates: LoopbackCandidate[])
     siteId: u.siteId,
     siteName: u.siteName,
     weekCommencing: u.weekCommencing,
-    title: `Call to hire: ${u.siteName} at ${u.utilisationPct}% booked — work the ${pipeline.openCandidates} open barber candidate(s)`,
+    title: `Call to hire: ${u.siteName} at ${u.utilisationPct}% shop-wide utilisation (${splitLabel(u)}) — work the ${pipeline.openCandidates} open barber candidate(s)`,
     owners: [...owners],
     dueOn: addDaysIso(u.weekCommencing, 2),
     dueRule: HIRE_CALL_DUE_RULE,
