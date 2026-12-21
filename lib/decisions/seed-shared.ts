@@ -173,13 +173,14 @@ export type Conversion = {
   note: string
 }
 
+/** Shop-wide (site) utilisation is the only recruitment indicator. */
 export const HIRE_THRESHOLD_PCT = 80
+export const HIRE_WATCH_PCT = 75
 
-/** PR #46 loop-back preview snapshot (not on main, not in the fact pack yet). */
 export const BOOKSY_SNAPSHOT_21_DEC = {
-  source: "Booksy snapshot 21 Dec 2026 (PR #46 preview, w/c 21 Dec)",
+  source: "Booksy snapshot 21 Dec 2026 (w/c 21 Dec)",
   sites: [
-    { site: "Chesterfield (Soresby)", pct: 65.5, booked: "103h25m", available: "157h55m", appointments: 149 },
+    { site: "Soresby", pct: 65.5, booked: "103h25m", available: "157h55m", appointments: 149 },
     { site: "Woodseats", pct: 52.8, booked: "44h20m", available: "84h", appointments: 70 },
   ],
   barbersOver80: [
@@ -190,19 +191,31 @@ export const BOOKSY_SNAPSHOT_21_DEC = {
   ],
 } as const
 
-export const hireTriggered = (sitePcts: readonly number[]) => sitePcts.some((p) => p >= HIRE_THRESHOLD_PCT)
+export type SiteUtilisation = { readonly site: string; readonly pct: number }
+
+/**
+ * Hire call: true only when a SITE (shop-wide) figure reaches the threshold.
+ * Takes site rows, not bare numbers, so per-barber figures (which have `name`,
+ * not `site`) cannot be passed in. A barber over 80% is a capacity flag only.
+ */
+export const hireTriggered = (sites: readonly SiteUtilisation[]) => sites.some((s) => s.pct >= HIRE_THRESHOLD_PCT)
 
 export const HIRE_DECISION_FACTS: SupportingFact[] = [
+  {
+    label: "Hire-call trigger",
+    value: `Shop-wide (site) utilisation only: hire call at ${HIRE_THRESHOLD_PCT}% site, watch at ${HIRE_WATCH_PCT}% site. Per-barber utilisation never triggers a hire call.`,
+    source: { kind: "stated", by: "Martin", note: "21 Dec 2026 clarification" },
+  },
   ...BOOKSY_SNAPSHOT_21_DEC.sites.map(
     (s) =>
       ({
-        label: `${s.site} utilisation`,
+        label: `${s.site} shop-wide utilisation`,
         value: `${s.pct}% (${s.booked} of ${s.available}, ${s.appointments} appointments)`,
         source: { kind: "stated", by: "Martin", note: BOOKSY_SNAPSHOT_21_DEC.source },
       }) satisfies SupportingFact,
   ),
   {
-    label: "Per-barber over 80% (capacity flags, not a site trigger)",
+    label: "Per-barber over 80% (background only — capacity flags, never a hire trigger)",
     value: BOOKSY_SNAPSHOT_21_DEC.barbersOver80.map((b) => `${b.name} ${b.pct}%`).join(", "),
     source: { kind: "stated", by: "Martin", note: BOOKSY_SNAPSHOT_21_DEC.source },
   },
@@ -238,12 +251,12 @@ export const CONVERSIONS: Conversion[] = [
     note: "Seeded above (PR #45).",
   },
   {
-    from: "Hire call at 80% utilisation (PR #46)",
+    from: "Hire call at 80% shop-wide utilisation",
     becomes: "Decision: hire / don't hire yet, for Cosmin + Luke",
     owners: [COSMIN, LUKE],
     options: ["Start hiring", "Not yet — review next week"],
-    trigger: `A site reaches ${HIRE_THRESHOLD_PCT}% utilisation`,
-    triggeredNow: hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites.map((s) => s.pct)),
-    note: "Not triggered this week: Chesterfield 65.5% and Woodseats 52.8% are below 80%. No hire is needed now; the four barbers over 80% are capacity flags only.",
+    trigger: `A site's shop-wide utilisation reaches ${HIRE_THRESHOLD_PCT}% (watch at ${HIRE_WATCH_PCT}%); per-barber figures never trigger it`,
+    triggeredNow: hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites),
+    note: "No hire call: Soresby 65.5% and Woodseats 52.8% shop-wide are below 80% (and below the 75% watch). The four barbers over 80% are capacity flags only, not a hire trigger.",
   },
 ]

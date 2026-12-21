@@ -26,6 +26,9 @@ import {
 import {
   BOOKSY_SNAPSHOT_21_DEC,
   CONVERSIONS,
+  HIRE_DECISION_FACTS,
+  HIRE_THRESHOLD_PCT,
+  HIRE_WATCH_PCT,
   JAKE_TOTAL_ALTERNATIVES,
   SEED_DECISIONS,
   hireTriggered,
@@ -213,14 +216,36 @@ test("COO narrative is recurring; CPD overdue list is marked missing from the dr
   assert.match(list.source.kind === "missing" ? list.source.note : "", /missing from the dry-run list/)
 })
 
-test("hire call at 80%: real snapshot, no site trigger this week, per-barber flags only", () => {
-  assert.deepEqual(BOOKSY_SNAPSHOT_21_DEC.sites.map((s) => s.pct), [65.5, 52.8])
-  assert.equal(hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites.map((s) => s.pct)), false)
-  assert.equal(hireTriggered([80]), true)
+test("hire call is shop-wide only: Soresby 65.5%, Woodseats 52.8%, no hire call; per-barber never triggers", () => {
+  assert.deepEqual(
+    BOOKSY_SNAPSHOT_21_DEC.sites.map((s) => [s.site, s.pct]),
+    [["Soresby", 65.5], ["Woodseats", 52.8]],
+  )
+  assert.ok(!BOOKSY_SNAPSHOT_21_DEC.sites.some((s) => /Chesterfield/.test(s.site)))
+  assert.equal(HIRE_THRESHOLD_PCT, 80)
+  assert.equal(HIRE_WATCH_PCT, 75)
+  assert.equal(hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites), false)
+  assert.equal(hireTriggered([{ site: "Soresby", pct: 80 }]), true)
+  assert.equal(hireTriggered([{ site: "Soresby", pct: 79.9 }]), false)
+
+  // Per-barber figures are all over 80% but must never cause a hire call.
   assert.deepEqual(BOOKSY_SNAPSHOT_21_DEC.barbersOver80.map((b) => b.pct), [93.6, 87.8, 86.9, 85.1])
+  assert.ok(BOOKSY_SNAPSHOT_21_DEC.barbersOver80.every((b) => b.pct >= HIRE_THRESHOLD_PCT))
+  assert.equal(hireTriggered(BOOKSY_SNAPSHOT_21_DEC.sites), false)
+  // @ts-expect-error per-barber rows have no `site`, so they cannot be passed as a trigger.
+  hireTriggered(BOOKSY_SNAPSHOT_21_DEC.barbersOver80)
+
+  const trigger = HIRE_DECISION_FACTS.find((f) => f.label === "Hire-call trigger")!
+  assert.match(String(trigger.value), /Shop-wide \(site\) utilisation only/)
+  assert.match(String(trigger.value), /80% site/)
+  assert.match(String(trigger.value), /75% site/)
+  const barberFact = HIRE_DECISION_FACTS.find((f) => f.label.startsWith("Per-barber"))!
+  assert.match(barberFact.label, /never a hire trigger/)
+
   const hire = CONVERSIONS.find((c) => c.from.startsWith("Hire call"))!
   assert.deepEqual(hire.owners, [COSMIN, LUKE])
   assert.equal(hire.triggeredNow, false)
-  assert.match(hire.note, /No hire is needed now/)
+  assert.match(hire.trigger, /shop-wide/)
+  assert.match(hire.note, /No hire call: Soresby 65\.5% and Woodseats 52\.8%/)
   for (const from of ["TaxAssist", "Holiday", "Pipeline"]) assert.ok(CONVERSIONS.some((c) => c.from.startsWith(from)), from)
 })
