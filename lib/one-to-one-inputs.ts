@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { learningPlanItems, learningPlans } from "@/lib/db/schema"
 import { loadCpdChaseHistory } from "@/lib/cpd-chase"
+import { loadOneToOneMeasures, type OneToOneMeasures } from "@/lib/one-to-one-measures"
 import {
   cpdProgressInput,
   reviewInputFor,
@@ -12,13 +13,14 @@ import {
   type UtilisationInput,
 } from "@/lib/one-to-one-inputs-shared"
 
-export type OneToOneInputs = { cpd: CpdProgressInput; utilisation: UtilisationInput; reviews: ReviewInput }
+export type OneToOneInputs = { cpd: CpdProgressInput; utilisation: UtilisationInput; reviews: ReviewInput; measures: OneToOneMeasures }
 
-/** Read-only: existing learning plan + CPD chase history and the Booksy loop-back snapshot. */
+/** Read-only: existing learning plan + CPD chase history, the Booksy snapshots and the weekly measures. */
 export async function loadOneToOneInputs(barberId: number, now = new Date()): Promise<OneToOneInputs> {
-  const [plans, history] = await Promise.all([
+  const [plans, history, measures] = await Promise.all([
     db.select().from(learningPlans).where(eq(learningPlans.barberId, barberId)),
     loadCpdChaseHistory(now).catch(() => []),
+    loadOneToOneMeasures(barberId, now),
   ])
   const plan = plans[0] ?? null
   const items = plan
@@ -46,5 +48,6 @@ export async function loadOneToOneInputs(barberId: number, now = new Date()): Pr
     }),
     utilisation: utilisationInputFor(barberId),
     reviews: reviewInputFor(barberId),
+    measures,
   }
 }

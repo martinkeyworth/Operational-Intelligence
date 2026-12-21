@@ -84,7 +84,7 @@ import { BOOKSY_REVIEW_SNAPSHOT, type BooksyReviewSnapshotRow } from "../lib/rot
 
 const row = (over: Partial<BooksyReviewSnapshotRow>): BooksyReviewSnapshotRow => ({
   ref: "mario", siteId: 1, rating: 4.9, totalReviews: 120, periodLabel: "All-time totals as shown in Booksy Biz",
-  periodReviewCount: null, starSplit: null, themes: [], readOn: "2026-12-21", source: "Booksy Biz", ...over,
+  periodReviewCount: null, periodRating: null, starSplit: null, themes: [], readOn: "2026-12-21", source: "Booksy Biz", ...over,
 })
 
 test("reviews: apprentice Jake has no Booksy profile", () => {
@@ -94,11 +94,13 @@ test("reviews: apprentice Jake has no Booksy profile", () => {
   assert.equal(NO_BOOKSY_REVIEWS_LABEL, "No Booksy reviews — apprentice/manual")
 })
 
-test("reviews: no figures are invented — live snapshot is empty, profiled barber shows not-supplied", () => {
-  assert.equal(BOOKSY_REVIEW_SNAPSHOT.length, 0)
+test("reviews: live snapshot holds the 9 supplied current-staff rows; profiled barber reads them", () => {
+  assert.equal(BOOKSY_REVIEW_SNAPSHOT.length, 9)
   const r = reviewInputFor(2)
-  assert.equal(r.kind, "not-supplied")
-  assert.deepEqual(r.kind === "not-supplied" && r.sites, ["Soresby"])
+  assert.equal(r.kind, "booksy")
+  const empty = reviewInputFor(2, [])
+  assert.equal(empty.kind, "not-supplied")
+  assert.deepEqual(empty.kind === "not-supplied" && empty.sites, ["Soresby"])
 })
 
 test("reviews: totals only stay totals only (no period/trend made up)", () => {
