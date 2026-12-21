@@ -33,5 +33,14 @@ create table if not exists decision_notifications (
   sent_at timestamptz not null default now()
 );
 
-insert into schema_migrations (name, applied_by) values ('decision-layer', current_user) on conflict do nothing;
+insert into schema_migrations (id, file, checksum, applied_by, description, notes)
+values (
+  'decision-layer',
+  'scripts/decision-layer.sql',
+  'decision-layer/1',
+  current_user,
+  'Decision layer: append-only decision_events audit log + decision_notifications ledger',
+  'Additive, new tables only. Seeds: pipeline-approval decided by Luke+Cosmin 21 Dec 2026.'
+)
+on conflict (id) do nothing;
 commit;
