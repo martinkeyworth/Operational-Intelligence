@@ -18,6 +18,7 @@ import { isLive } from "@/lib/raid/raid-shared"
 import { FUNCTION_AREAS } from "@/lib/function-areas"
 import { buildFactPack, type BridgeSpec, type FactArea, type FactFreshness, type FactInput, type FactPack } from "@/lib/muse/fact-pack-shared"
 import type { RaidFocusInput, OpenItem } from "@/lib/muse/loop-shared"
+import { loadLoopbackFactInputs } from "@/lib/recruitment/loopback-facts"
 
 export type SourceStatus = { source: string; ok: boolean }
 
@@ -259,6 +260,9 @@ export async function loadMuseInputs(nowMs = Date.now()): Promise<MuseInputs> {
       totalKey: "group.revenue.total",
     },
   ]
+
+  const loopback = await settle("pipeline + utilisation", loadLoopbackFactInputs(todayISO), sources)
+  if (loopback) inputs.push(...loopback)
 
   const pack = buildFactPack(inputs, { weekEnding: week, generatedAt: new Date(nowMs).toISOString(), bridges })
 
