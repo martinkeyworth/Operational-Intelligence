@@ -75,3 +75,39 @@ test("suspended / missing HR leads and CEO never appear in HR chase list", () =>
   assert.deepEqual(sorted(hrChaseRecipients(OWNERS, [])), [COSMIN])
   assert.deepEqual(sorted(hrChaseRecipients([MARTIN], [MARTIN])), [])
 })
+
+const RAVI = "ravi@lessthanzerobarbers.com"
+import { trainingChaseEscalationRecipients } from "../lib/ceo-chase-policy-shared"
+
+test("training / learning-plan / 1-2-1 escalation = Ravi + Luke, never Martin", () => {
+  const r = trainingChaseEscalationRecipients()
+  assert.deepEqual(sorted(r), sorted([RAVI, LUKE]))
+  assert.equal(r.includes(MARTIN), false)
+  for (const kind of ["team-1-2-1-overdue-escalation", "team-1-2-1-overdue-admin"]) {
+    assert.equal(ceoChaseBlocked(kind, MARTIN), true, kind)
+    assert.deepEqual(applyCeoChasePolicy(kind, [MARTIN, ...r]), r, kind)
+  }
+})
+
+test("training actor chased first: barber + manager (Mario when he manages) kept, Martin removed when not the person", () => {
+  const BARBER = "barber@example.com"
+  // team-1-2-1-overdue goes to manager + barber only; Mario as manager is kept.
+  assert.deepEqual(applyCeoChasePolicy("team-1-2-1-overdue", [MARIO]), [MARIO])
+  assert.deepEqual(applyCeoChasePolicy("team-1-2-1-overdue", [BARBER]), [BARBER])
+  // Weekly Training figures reminder (kind 'reminder') routes to Ravi; Martin stripped.
+  assert.deepEqual(applyCeoChasePolicy("reminder", [RAVI, MARTIN]), [RAVI])
+  // Training KPI escalation (cadence_escalation) → COO, never CEO.
+  assert.deepEqual(applyCeoChasePolicy("cadence_escalation", [COSMIN, MARTIN]), [COSMIN])
+})
+
+test("every training-related kind is classified and none sends Martin a chase", () => {
+  const training = ["reminder", "cadence_escalation", "team-1-2-1-overdue-escalation", "team-1-2-1-overdue-admin",
+    "team-1-2-1-reminder", "team-1-2-1-overdue", "team-1-2-1-invite", "team-1-2-1-move", "team-1-2-1-complete",
+    "team-1-2-1-complete-link", "team-360-invite", "team-360-reminder", "team-360-nominate-nudge", "hr_apprentice_tasks"]
+  for (const kind of training) {
+    const p = KIND_POLICY[kind]
+    assert.ok(p, `${kind} classified`)
+    assert.notEqual(p.decision, "ceo-owned", kind)
+    assert.notEqual(p.decision, "informational", kind)
+  }
+})

@@ -43,7 +43,8 @@ export const KIND_POLICY: Record<string, KindPolicy> = {
   auto_escalation: { decision: "no-ceo", owner: "COO Cosmin", reason: "Auto-escalated actions owned by others." },
   daily_exceptions: { decision: "no-ceo", owner: "COO Cosmin", reason: "Daily exceptions digest functions as a chase for others' items." },
   raid_ai_analysis: { decision: "no-ceo", owner: "Action owners, cc Cosmin", reason: "Per-owner action chase; CEO cc removed." },
-  "team-1-2-1-overdue-escalation": { decision: "no-ceo", owner: "HR: Cosmin + Luke", reason: "Overdue 1-2-1 escalation about another manager's 1-2-1." },
+  "team-1-2-1-overdue-escalation": { decision: "no-ceo", owner: "Training: Ravi + People: Luke", reason: "Overdue 1-2-1 / learning-plan review escalation; barber + manager (incl. Mario when he manages) are chased first by team-1-2-1-overdue." },
+  "team-1-2-1-overdue-admin": { decision: "no-ceo", owner: "Training: Ravi + People: Luke", reason: "Legacy overdue 1-2-1 admin escalation (in email_log Jul 2026, no longer sent by code)." },
   reminder: { decision: "no-ceo", owner: "Section owners", reason: "Generic 'update your section' reminder; Martin has no weekly section (Strategy routes to Cosmin).", borderline: true },
   // Own items — direct owner only.
   red_action_reminder: { decision: "own-item", owner: "Action owner", reason: "Sent only to the owner of the red action." },
@@ -55,6 +56,10 @@ export const KIND_POLICY: Record<string, KindPolicy> = {
   "team-360-nominate-nudge": { decision: "own-item", owner: "Barber", reason: "Only the person nominating." },
   hr_manager_tasks: { decision: "own-item", owner: "Manager", reason: "Only the manager's own team tasks." },
   hr_apprentice_tasks: { decision: "own-item", owner: "Apprentice", reason: "Only the apprentice." },
+  "team-1-2-1-invite": { decision: "own-item", owner: "Manager + barber", reason: "Calendar invite to the two people in the 1-2-1." },
+  "team-1-2-1-move": { decision: "own-item", owner: "Manager + barber", reason: "Moved 1-2-1 to the two people in it." },
+  "team-1-2-1-complete": { decision: "own-item", owner: "Manager + barber", reason: "Completed 1-2-1 record to the two people in it." },
+  "team-360-invite": { decision: "own-item", owner: "Nominated reviewer", reason: "Only the reviewer asked for feedback." },
   "payslip-confirm-reminder": { decision: "own-item", owner: "Individual / manager in force", reason: "Only the person who must confirm." },
   "automation-exceptions-digest": { decision: "own-item", owner: "Item owner (unknown owner → Cosmin)", reason: "Grouped by item owner; Martin only receives his own items.", borderline: true },
   // CEO-owned.
@@ -88,6 +93,18 @@ export function ceoChaseBlocked(kind: string, email: string, opts: { ceoOwned?: 
 /** Recipients for a kind with the CEO removed where the policy says so. */
 export function applyCeoChasePolicy(kind: string, recipients: string[], opts: { ceoOwned?: boolean } = {}): string[] {
   return recipients.filter((r) => r && !ceoChaseBlocked(kind, r, opts))
+}
+
+export const TRAINING_LEAD_EMAIL = "ravi@lessthanzerobarbers.com"
+export const PEOPLE_LEAD_EMAIL = "luke@lessthanzerobarbers.com"
+
+/**
+ * Escalation for training / learning-plan / 1-2-1 follow-up after the barber
+ * (actor) and their manager have been chased: Ravi (training/CPD) + Luke
+ * (people/HR). Never the CEO, even if he is passed in.
+ */
+export function trainingChaseEscalationRecipients(): string[] {
+  return [TRAINING_LEAD_EMAIL, PEOPLE_LEAD_EMAIL]
 }
 
 /** HR chase recipients: owners + active HR leads, minus the CEO. */

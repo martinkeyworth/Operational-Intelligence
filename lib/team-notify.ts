@@ -1,4 +1,5 @@
 import { OWNER_EMAILS } from "@/lib/access-types"
+import { trainingChaseEscalationRecipients } from "@/lib/ceo-chase-policy-shared"
 import { sendEmail } from "@/lib/email"
 import { buildIcs } from "@/lib/ics"
 import { resolvedFrom } from "@/lib/email"
@@ -766,7 +767,7 @@ export async function sendOneToOneOverdue(args: {
   return sendDeduped([
     { emails: [people.managerEmail], subject: `Overdue 1-2-1: ${people.barberName}`, html: managerHtml, kind: "team-1-2-1-overdue", ...sender },
     { emails: [people.barberEmail], subject: `Your 1-2-1 is overdue (${periodLabel})`, html: barberHtml, kind: "team-1-2-1-overdue", ...sender },
-    { emails: leadershipRecipients(), subject: `Escalation: overdue 1-2-1 — ${people.barberName}`, html: leadershipHtml, kind: "team-1-2-1-overdue-escalation", ...sender },
+    { emails: trainingChaseEscalationRecipients(), subject: `Escalation: overdue 1-2-1 — ${people.barberName}`, html: leadershipHtml, kind: "team-1-2-1-overdue-escalation", ...sender },
   ])
 }
 
