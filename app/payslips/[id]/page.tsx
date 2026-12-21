@@ -13,6 +13,9 @@ import { confirmWriteBlock, payslipSchemaReady, payslipWriteBlock } from "@/lib/
 import { getConfirmStatus, getManagerConfirmView } from "@/lib/payslip-confirm"
 import { periodLabel } from "@/lib/payslip-confirm-shared"
 import { PayslipConfirmationPanel } from "@/components/payslip-confirmation-panel"
+import { PayslipExceptionForm } from "@/components/hr/payslip-exception-form"
+import { hrWriteBlock } from "@/lib/hr-exception-breach"
+import { canRecordException } from "@/lib/confirmation-exception-shared"
 import { fmtDay, fmtMoney } from "@/lib/pay-shared"
 import { ArrowLeft, FileDown } from "lucide-react"
 
@@ -175,6 +178,13 @@ export default async function PayslipDetailPage({ params }: { params: Promise<{ 
           isHr={isHr}
           locked={confirmLocked}
         />
+
+        {canRecordException(user) &&
+          confirmStatus &&
+          confirmStatus.individual.state !== "confirmed" &&
+          confirmStatus.individual.state !== "exception" && (
+            <PayslipExceptionForm payslipId={p.id} writeBlock={await hrWriteBlock()} />
+          )}
 
         {isHr && (
           <>

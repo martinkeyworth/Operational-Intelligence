@@ -6,6 +6,7 @@ const TONE: Record<BadgeTone, string> = {
   pending: "border-amber-300 bg-amber-50 text-amber-950",
   unable: "border-red-300 bg-red-50 text-red-900",
   muted: "border-border bg-muted text-muted-foreground",
+  exception: "border-dashed border-slate-400 bg-slate-50 text-slate-800",
 }
 
 export function PayslipConfirmBadges({ status }: { status: PayslipConfirmStatus | undefined }) {

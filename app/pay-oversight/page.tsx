@@ -5,6 +5,8 @@ import { AppShell } from "@/components/app-shell"
 import { AccessNotice } from "@/components/access-notice"
 import { PageHeader } from "@/components/ui-bits"
 import { loadPayOversight, type PersonPayTimeline } from "@/lib/pay-oversight"
+import { loadBreaches } from "@/lib/hr-exception-breach"
+import { canPlaceBreach, fmtPence } from "@/lib/breach-shared"
 import {
   countByOwner,
   countHalfConfirmed,
@@ -39,7 +41,11 @@ export default async function PayOversightPage({ searchParams }: { searchParams:
     )
 
   const halfOnly = (await searchParams).filter === "half"
-  const { items, timelines } = await loadPayOversight()
+  const [{ items, timelines }, breaches] = await Promise.all([
+    loadPayOversight(),
+    loadBreaches().catch(() => new Map()),
+  ])
+  const canBreach = canPlaceBreach(user)
   const open = items.filter((i) => i.owner !== "Record only")
   const halfCount = countHalfConfirmed(timelines)
   const shown = halfOnly ? items.filter((i) => i.category === "Half-confirmed") : items
@@ -96,6 +102,35 @@ export default async function PayOversightPage({ searchParams }: { searchParams:
         {groups.map((g) => (
           <Group key={g.c} category={g.c} items={g.list} />
         ))}
+        <section aria-labelledby="breaches" className="rounded-lg border border-border bg-card">
+          <header className="flex flex-col gap-1 border-b border-border px-4 py-3">
+            <h2 id="breaches" className="text-base font-semibold text-foreground">Breach of contract</h2>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Pay or RTB confirmed as due but not paid over. Charge = 10% of amount owing. Clears only at a £0 balance. Notices are stored, never emailed automatically.
+            </p>
+          </header>
+          <ul className="flex flex-col divide-y divide-border">
+            {timelines.map((t) => {
+              const b = breaches.get(t.person.barberId)
+              const open = b ? b.ledger.breaches.filter((x: { cleared: boolean }) => !x.cleared).length : 0
+              return (
+                <li key={t.person.barberId} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="flex flex-col">
+                    <span className="text-sm font-medium text-foreground">{t.person.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {b && b.breaches.length
+                        ? `${open} open of ${b.breaches.length} · outstanding ${fmtPence(b.ledger.outstandingPence)}${b.ledger.creditPence ? ` · credit ${fmtPence(b.ledger.creditPence)}` : ""}`
+                        : "No breaches"}
+                    </span>
+                  </span>
+                  <Link href={`/people/${t.person.barberId}#breach`} className="text-sm font-medium text-foreground underline-offset-4 hover:underline">
+                    {canBreach ? "Place in breach / view" : "View"}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       </div>
     </AppShell>
   )
