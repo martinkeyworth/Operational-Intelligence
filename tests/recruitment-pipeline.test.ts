@@ -12,6 +12,8 @@ import {
   mapLegacyStage,
   missingHireFields,
   planCrawlLoad,
+  CRAWL_21_DEC_SHOPS,
+  CRAWL_21_DEC_TRAINEES,
   planOnboarding,
   renderOutreach,
   routeOutreach,
@@ -218,8 +220,33 @@ test("crawl load plan for the 21 Dec candidates: insert at Connected, flag missi
     assert.equal(row.action, "insert")
     assert.equal(row.stage, "Connected")
     assert.equal(row.sendable, false)
-    assert.deepEqual(row.missing, ["handle", "channel", "location", "specific work liked"])
+    assert.deepEqual(row.missing, ["handle", "channel", "location", "specific work liked", "candidate type"])
+    assert.equal(row.route, null)
   }
+})
+
+test("21 Dec trainees: 5 barber-chair candidates routed From hr@ with Luke + Cosmin, nothing invented", () => {
+  assert.equal(CRAWL_21_DEC_TRAINEES.length, 5)
+  const plan = planCrawlLoad([...CRAWL_21_DEC_SHOPS, ...CRAWL_21_DEC_TRAINEES], [{ name: "Finn Wattam", handle: null }])
+  assert.equal(plan.length, 8)
+  const trainees = plan.slice(3)
+  assert.deepEqual(trainees.map((r) => r.name), ["Brogan", "Mat", "Adam Sharples", "Marc Marples", "Jacob Heald"])
+  for (const r of trainees) {
+    assert.equal(r.action, "insert")
+    assert.equal(r.stage, "Connected")
+    assert.equal(r.candidateType, "barber-chair")
+    assert.equal(r.route?.fromAddress, "hr@lessthanzerobarbers.com")
+    assert.deepEqual(r.route?.replyOwners.map((o) => o.name.split(" ")[0]), ["Luke", "Cosmin"])
+    assert.equal(r.sendable, false)
+    assert.ok(r.missing.includes("channel") && r.missing.includes("specific work liked"))
+    assert.ok(!r.missing.includes("candidate type"))
+  }
+  for (const c of CRAWL_21_DEC_TRAINEES) {
+    assert.equal(c.sourceCrawlDate, "2026-12-21")
+    assert.equal(c.channel, null)
+    assert.equal(c.workLiked, null)
+  }
+  assert.deepEqual(trainees.filter((r) => r.missing.includes("handle")).map((r) => r.name), ["Adam Sharples", "Jacob Heald"])
 })
 
 test("crawl load skips duplicates by name or handle", () => {

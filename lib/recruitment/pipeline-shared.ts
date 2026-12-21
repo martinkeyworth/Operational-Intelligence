@@ -448,15 +448,39 @@ export type CrawlCandidate = {
   sourceCrawlDate: string
   workLiked: string | null
   shop: string | null
+  candidateType?: CandidateType | null
+  notes?: string | null
 }
 
 export type LoadPlanRow = {
   name: string
   action: "insert" | "skip-duplicate"
   stage: PipelineStage
+  candidateType: CandidateType | null
+  route: OutreachRoute | null
   missing: string[]
   sendable: boolean
 }
+
+const crawl21Dec = (c: Omit<CrawlCandidate, "sourceCrawlDate">): CrawlCandidate => ({ ...c, sourceCrawlDate: "2026-12-21" })
+
+/** 21 Dec shop crawl. No type, handle, channel or work liked was supplied, so none is set. */
+export const CRAWL_21_DEC_SHOPS: CrawlCandidate[] = ["Rowan Stancer", "Sam's Mobile", "Trimz by Kenzo"].map((name) =>
+  crawl21Dec({ name, handle: null, channel: null, location: null, workLiked: null, shop: null }),
+)
+
+/**
+ * 21 Dec training-prospects crawl trainees, typed by Martin as barber chair/job
+ * candidates (HR mailbox). Only the details Martin supplied are set; channel and
+ * specific work liked were not given and are flagged, never assumed.
+ */
+export const CRAWL_21_DEC_TRAINEES: CrawlCandidate[] = [
+  crawl21Dec({ name: "Brogan", handle: "@cutsbybrogan", channel: null, location: "Sheffield", workLiked: null, shop: "BAM'S", candidateType: "barber-chair", notes: null }),
+  crawl21Dec({ name: "Mat", handle: "@cutsby_mat", channel: null, location: "Sheffield", workLiked: null, shop: "Mad Franks", candidateType: "barber-chair", notes: null }),
+  crawl21Dec({ name: "Adam Sharples", handle: null, channel: null, location: "Kelham Island", workLiked: null, shop: null, candidateType: "barber-chair", notes: "Kelham Island trainee" }),
+  crawl21Dec({ name: "Marc Marples", handle: "@marcmarples_antidote", channel: null, location: "Sheffield", workLiked: null, shop: "Antidote", candidateType: "barber-chair", notes: null }),
+  crawl21Dec({ name: "Jacob Heald", handle: null, channel: null, location: "Beighton", workLiked: null, shop: null, candidateType: "barber-chair", notes: "Newly qualified" }),
+]
 
 /**
  * Plan loading crawl results into the pipeline. Duplicates (same normalised
@@ -477,12 +501,16 @@ export function planCrawlLoad(
     if (!c.channel) missing.push("channel")
     if (!c.location) missing.push("location")
     if (!c.workLiked) missing.push("specific work liked")
+    const candidateType = isCandidateType(c.candidateType) ? c.candidateType : null
+    if (!candidateType) missing.push("candidate type")
     names.add(norm(c.name))
     if (c.handle) handles.add(norm(c.handle))
     return {
       name: c.name,
       action: dup ? "skip-duplicate" : "insert",
       stage: "Connected",
+      candidateType,
+      route: routeOutreach(candidateType),
       missing,
       sendable: false,
     }

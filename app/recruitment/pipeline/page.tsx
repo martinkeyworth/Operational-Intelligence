@@ -11,6 +11,8 @@ import {
   CANDIDATE_TYPES,
   CANDIDATE_TYPE_LABEL,
   CHAIR_TERMS,
+  CRAWL_21_DEC_SHOPS,
+  CRAWL_21_DEC_TRAINEES,
   FOLLOW_UP_OWNERS,
   HIRE_FIELD_LABEL,
   MAILBOXES,
@@ -28,10 +30,6 @@ import { HireOnboardingForm, PipelineCandidateActions } from "@/components/recru
 import { setCandidateType } from "./actions"
 
 export const metadata = { title: "Barber contact pipeline" }
-
-const CRAWL_21_DEC = ["Rowan Stancer", "Sam's Mobile", "Trimz by Kenzo"].map((name) => ({
-  name, handle: null, channel: null, location: null, sourceCrawlDate: "2026-12-21", workLiked: null, shop: null,
-}))
 
 const EMPTY_HIRE: HireDetails = {
   jobRole: null, siteId: null, managerUserId: null, email: null, emergencyContactName: null,
@@ -55,7 +53,7 @@ export default async function PipelinePage() {
     result: renderOutreach({ name: "[name]", workLiked: "[specific work liked]", shop: "[shop]", channel: "[channel]" }, t),
   }))
   const canSetType = viewer.isOwner || viewer.isHrLead
-  const crawlPlan = planCrawlLoad(CRAWL_21_DEC, candidates)
+  const crawlPlan = planCrawlLoad([...CRAWL_21_DEC_SHOPS, ...CRAWL_21_DEC_TRAINEES], candidates)
   const managers = owners.map((o) => ({ id: o.id, name: o.name }))
 
   return (
@@ -207,11 +205,15 @@ export default async function PipelinePage() {
         </section>
 
         <section aria-labelledby="crawl" className="flex flex-col gap-3">
-          <h2 id="crawl" className="text-lg font-semibold">21 Dec crawl — load plan (not loaded)</h2>
+          <h2 id="crawl" className="text-lg font-semibold">21 Dec crawls — load plan (not loaded, not contacted)</h2>
           <ul className="flex flex-col gap-2 text-sm">
             {crawlPlan.map((r) => (
               <li key={r.name} className="rounded-md border border-border px-3 py-2">
-                <span className="font-medium">{r.name}</span> — {r.action === "insert" ? `would be added at ${r.stage}` : "duplicate, would be skipped"}; missing {r.missing.join(", ")}, candidate type (so no From mailbox yet); not messageable until Martin approves.
+                <span className="font-medium">{r.name}</span> — {r.action === "insert" ? `would be added at ${r.stage}` : "duplicate, would be skipped"};{" "}
+                {r.route
+                  ? `${CANDIDATE_TYPE_LABEL[r.candidateType!]}, From ${r.route.fromAddress}, replies to ${r.route.replyOwners.map((o) => o.name).join(" and ")}`
+                  : "no From mailbox until a candidate type is set"}
+                {r.missing.length > 0 && `; missing ${r.missing.join(", ")}`}; not messageable until Martin approves.
               </li>
             ))}
           </ul>
