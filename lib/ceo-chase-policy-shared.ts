@@ -107,6 +107,16 @@ export function trainingChaseEscalationRecipients(): string[] {
   return [TRAINING_LEAD_EMAIL, PEOPLE_LEAD_EMAIL]
 }
 
+export const COO_CHASE_EMAIL = "cosmin@lessthanzerobarbers.com"
+
+/**
+ * Overdue 1-2-1 escalation (kind team-1-2-1-overdue-escalation): Ravi + Luke +
+ * Cosmin (Martin's instruction, 21 Dec 2026). Never the CEO.
+ */
+export function oneToOneOverdueEscalationRecipients(): string[] {
+  return [TRAINING_LEAD_EMAIL, PEOPLE_LEAD_EMAIL, COO_CHASE_EMAIL]
+}
+
 /** HR chase recipients: owners + active HR leads, minus the CEO. */
 export function hrChaseRecipients(ownerEmails: string[], activeHrLeadEmails: string[]): string[] {
   const set = new Set<string>()
