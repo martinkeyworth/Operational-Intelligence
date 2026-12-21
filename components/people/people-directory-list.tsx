@@ -17,6 +17,8 @@ export type DirectoryRow = {
   status: PersonStatus
   isApprentice: boolean
   isSelf: boolean
+  employmentLabel: string
+  employmentUnevidenced: boolean
 }
 
 export function PeopleDirectoryList({ people }: { people: DirectoryRow[] }) {
@@ -103,6 +105,9 @@ export function PeopleDirectoryList({ people }: { people: DirectoryRow[] }) {
                     {p.role}
                     {p.isApprentice ? " · Apprentice" : ""} · {p.siteName}
                     {p.managerName ? ` · Manager ${p.managerName}` : " · No manager set"}
+                  </span>
+                  <span className={`truncate text-xs ${p.employmentUnevidenced ? "font-medium text-destructive" : "text-muted-foreground"}`}>
+                    Employment: {p.employmentLabel}
                   </span>
                 </div>
                 {p.status !== "Active" && (

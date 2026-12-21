@@ -233,7 +233,7 @@ export function buildSnapshot(inputs: RunInputs, adjustments: Adjustment[] = [])
           : "Employment status not recorded for this week."
       exclusions.push({ barberId: p.barberId, name: p.name, reason })
       if (p.active && !status.includes("self-employed"))
-        ex(p, "employment-unknown", "material", `${p.name} is active but has no employment status (employed or self-employed) recorded for this week. HR to record it in People history.`)
+        ex(p, "employment-unknown", "material", `${p.name}: employment type Assumed — not evidenced for this week, so not treated as employed and left off the draft. HR to set Employed / Self-employed on the person record (People → ${p.name} → Employment type).`)
       continue
     }
     if (!p.active)

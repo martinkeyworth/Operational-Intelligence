@@ -25,6 +25,14 @@ import {
 } from "@/lib/access-rules"
 import { loadDirectory } from "@/lib/people-tab"
 import { personLevel, personStatus } from "@/lib/people-tab-shared"
+import { EmploymentTypeCard } from "@/components/people/employment-type-card"
+import { employmentWriteBlock } from "@/lib/people/employment-type"
+import {
+  FIRST_HR_INPUT_BARBER_ID,
+  FIRST_HR_INPUT_NOTE,
+  UNEVIDENCED_LABEL,
+  canEditEmploymentType,
+} from "@/lib/people/employment-type-shared"
 
 export const dynamic = "force-dynamic"
 
@@ -96,6 +104,8 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
       : Promise.resolve(null),
   ])
   const timeline = timelines[0] ?? null
+  const employment = person.employment
+  const canEditEmployment = canEditEmploymentType(user)
   const canPlan = canRatePbc(user, person.managerUserId)
 
   const history: RecordLink[] = []
@@ -194,6 +204,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
               ["Site", person.siteName],
               ["Manager", person.managerName ?? "Not set"],
               ["Status", personStatus(person)],
+              ["Employment type", employment?.label ?? UNEVIDENCED_LABEL],
             ].map(([k, v]) => (
               <div key={k} className="flex flex-col gap-1 bg-card px-4 py-3">
                 <dt className="text-xs text-muted-foreground">{k}</dt>
@@ -202,6 +213,21 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
             ))}
           </dl>
         </section>
+
+        {employment && (
+          <EmploymentTypeCard
+            barberId={barberId}
+            status={employment}
+            canEdit={canEditEmployment}
+            writeLock={canEditEmployment ? employmentWriteBlock() : null}
+            flagNote={
+              barberId === FIRST_HR_INPUT_BARBER_ID && employment.kind === "unevidenced" && (isHr || isSelf)
+                ? FIRST_HR_INPUT_NOTE
+                : null
+            }
+            today={today}
+          />
+        )}
 
         <LinkList id="history" title="Employment history & documents" links={history} />
 
