@@ -29,11 +29,12 @@ create table if not exists recruitment_crawl_batches (
   received_at timestamptz not null default now()
 );
 
-insert into schema_migrations (id, file, checksum, description, notes)
+insert into schema_migrations (id, file, checksum, applied_by, description, notes)
 values (
   'reporting-loopback',
   'scripts/reporting-loopback.sql',
   'reporting-loopback/1',
+  current_user,
   'Crawl intake: candidate crawl/source columns with dedupe indexes, crawl batch ledger',
   'Additive. Existing 15 candidates unchanged.'
 )
