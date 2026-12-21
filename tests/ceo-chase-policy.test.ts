@@ -89,6 +89,15 @@ test("training / learning-plan / 1-2-1 escalation = Ravi + Luke, never Martin", 
   }
 })
 
+import { oneToOneOverdueEscalationRecipients } from "../lib/ceo-chase-policy-shared"
+
+test("team-1-2-1-overdue-escalation = Ravi + Luke + Cosmin, never Martin", () => {
+  const r = oneToOneOverdueEscalationRecipients()
+  assert.deepEqual(sorted(r), sorted([RAVI, LUKE, COSMIN]))
+  assert.equal(r.includes(MARTIN), false)
+  assert.deepEqual(sorted(applyCeoChasePolicy("team-1-2-1-overdue-escalation", [MARTIN, ...r])), sorted([RAVI, LUKE, COSMIN]))
+})
+
 test("training actor chased first: barber + manager (Mario when he manages) kept, Martin removed when not the person", () => {
   const BARBER = "barber@example.com"
   // team-1-2-1-overdue goes to manager + barber only; Mario as manager is kept.
