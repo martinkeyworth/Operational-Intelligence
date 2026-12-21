@@ -27,6 +27,8 @@ import {
   isRotaLeader,
 } from "@/lib/access-rules"
 import { loadDirectory } from "@/lib/people-tab"
+import { getCompliancePeople } from "@/lib/compliance"
+import { hrReportLinkFor } from "@/lib/hr-report-shared"
 import { personLevel, personStatus } from "@/lib/people-tab-shared"
 import { EmploymentTypeCard } from "@/components/people/employment-type-card"
 import { employmentWriteBlock } from "@/lib/people/employment-type"
@@ -131,11 +133,8 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
       label: "Employment history",
       detail: "Role, site, manager and status changes with their dates and evidence.",
     })
-    history.push({
-      href: `/hr-report/${barberId}`,
-      label: "HR report",
-      detail: "Printable record of pay, hours, declarations and compliance.",
-    })
+    const reportable = new Set((await getCompliancePeople()).map((c) => c.barberId))
+    history.push(hrReportLinkFor(barberId, reportable))
   }
 
   const work: RecordLink[] = []

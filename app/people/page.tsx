@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { CalendarCheck, CalendarClock, CalendarX } from "lucide-react"
+import { CalendarCheck, CalendarClock, CalendarX, FileText } from "lucide-react"
+import { HR_REPORT_INDEX } from "@/lib/hr-report-shared"
 import { requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader } from "@/components/ui-bits"
@@ -9,7 +10,7 @@ import { PeopleDirectoryList } from "@/components/people/people-directory-list"
 import { PeoplePayIndicators } from "@/components/pay/people-pay-indicators"
 import { RunSchedulerButton } from "@/components/run-scheduler-button"
 import { isCalendarConfigured } from "@/lib/google-calendar"
-import { canManagePayslips, canSeeApprenticeRota, isAdminUser } from "@/lib/access-rules"
+import { canManagePayslips, canSeeApprenticeRota, canUsePayAdmin, isAdminUser } from "@/lib/access-rules"
 import { getBarberForUser } from "@/lib/team"
 import { loadDirectory } from "@/lib/people-tab"
 import { employmentLabelFor, visibleDirectory } from "@/lib/people-tab-shared"
@@ -50,6 +51,14 @@ export default async function PeoplePage() {
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-secondary sm:w-auto sm:self-start"
           >
             <CalendarClock className="size-4" aria-hidden="true" /> Rota by site
+          </Link>
+        )}
+        {canUsePayAdmin(user) && (
+          <Link
+            href={HR_REPORT_INDEX}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-secondary sm:w-auto sm:self-start"
+          >
+            <FileText className="size-4" aria-hidden="true" /> HR Report
           </Link>
         )}
 
