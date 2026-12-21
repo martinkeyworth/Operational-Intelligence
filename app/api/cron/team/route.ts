@@ -74,6 +74,13 @@ async function handleCron(req: Request) {
 
   const step = searchParams.get("step")
 
+  // --- CPD / training-plan chase (PREVIEW). Not scheduled in vercel.json;
+  // dry run unless CPD_CHASE_SEND_ENABLED=1 on production.
+  if (step === "cpd-chase") {
+    const { runCpdChase } = await import("@/lib/cpd-chase")
+    return NextResponse.json({ ok: true, step, result: await runCpdChase() })
+  }
+
   // --- Stage 9 automation: GOV.UK rules watch + owner exception digests.
   // Blocked in preview and until the Stage 9 migration exists.
   if (step === "automation-daily") {
