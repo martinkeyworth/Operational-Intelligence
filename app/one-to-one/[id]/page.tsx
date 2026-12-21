@@ -2,6 +2,8 @@ import { redirect } from "next/navigation"
 import { requireUser } from "@/lib/access"
 import { getOneToOneReviewForManager } from "@/lib/team"
 import { OneToOneReview } from "@/components/one-to-one-review"
+import { loadOneToOneInputs } from "@/lib/one-to-one-inputs"
+import { OneToOneInputsSection } from "@/components/people/one-to-one-inputs"
 
 export const dynamic = "force-dynamic"
 
@@ -24,10 +26,12 @@ export default async function OneToOnePage({
   const isTeamAdmin = Boolean(user.isCompany && user.canViewDashboard)
   const review = await getOneToOneReviewForManager(barberId, { id: user.id, isTeamAdmin })
   if (!review) redirect("/no-access")
+  const inputs = await loadOneToOneInputs(barberId).catch(() => null)
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-8">
+    <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-8">
       <OneToOneReview review={review} />
+      {inputs && <OneToOneInputsSection inputs={inputs} isSelf={false} />}
     </main>
   )
 }
