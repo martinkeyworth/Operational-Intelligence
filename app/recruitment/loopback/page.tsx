@@ -9,14 +9,14 @@ import {
   boardSummary,
   deriveActions,
   stalledExceptions,
+  weekCommencing,
   weeklyLoopback,
 } from "@/lib/recruitment/loopback-shared"
+import { liveLoopbackInput } from "@/lib/recruitment/loopback-live-shared"
+import { loadLivePipelineRows } from "@/lib/recruitment/loopback-store"
 import {
-  PREVIEW_SEED_LABEL,
-  PREVIEW_SEED_WEEK,
   SEED_MISSING_FIELDS,
   SEED_RECONCILIATION,
-  previewSeed,
 } from "@/lib/recruitment/loopback-seed-shared"
 import { CANDIDATE_TYPE_LABEL, PIPELINE_STAGES, isApprover } from "@/lib/recruitment/pipeline-shared"
 import {
@@ -64,7 +64,7 @@ const BAND_LABEL = {
   "hire-call": "Call to hire",
 } as const
 
-export const metadata = { title: "Pipeline reporting loop-back (preview)" }
+export const metadata = { title: "Pipeline reporting loop-back" }
 export const dynamic = "force-dynamic"
 
 const typeLabel = (t: string) => (t === "type-not-set" ? "Type not set" : CANDIDATE_TYPE_LABEL[t as keyof typeof CANDIDATE_TYPE_LABEL])
@@ -72,42 +72,27 @@ const typeLabel = (t: string) => (t === "type-not-set" ? "Type not set" : CANDID
 export default async function LoopbackPage() {
   const user = await requireUser()
   const allowed = user.canViewDashboard
-  const isProduction = process.env.VERCEL_ENV === "production"
-  const seed = isProduction ? { candidates: [], events: [] } : previewSeed()
+  const seed = liveLoopbackInput(await loadLivePipelineRows())
   const today = new Date().toISOString().slice(0, 10)
   const actions = deriveActions(seed.candidates, seed.events)
-  const report = weeklyLoopback({ ...seed, actions, weekCommencing: PREVIEW_SEED_WEEK, today })
-  const missingSite = (siteId: number, siteName: string, week: string): SiteUtilisation => ({
-    siteId,
-    siteName,
-    weekCommencing: week,
-    availableHours: 0,
-    bookedHours: null,
-    utilisationPct: null,
-    band: "missing",
-    rotaRefs: [],
-  })
-  const utilisation = isProduction
-    ? BOOKSY_SITES.map((s) => missingSite(s.siteId, s.siteName, BOOKSY_SNAPSHOT_WEEK))
-    : SNAPSHOT_SITES.map(snapshotSiteUtilisation)
-  const nextWeek = isProduction ? [] : SNAPSHOT_SITES.map(snapshotNextWeekUtilisation)
-  const barbers = isProduction ? [] : allBarberUtilisation()
-  const flags = isProduction ? [] : snapshotFlags()
-  const recon = isProduction ? [] : SNAPSHOT_SITES.map(reconcile)
+  const report = weeklyLoopback({ ...seed, actions, weekCommencing: weekCommencing(today), today })
+  const utilisation = SNAPSHOT_SITES.map(snapshotSiteUtilisation)
+  const nextWeek = SNAPSHOT_SITES.map(snapshotNextWeekUtilisation)
+  const barbers = allBarberUtilisation()
+  const flags = snapshotFlags()
+  const recon = SNAPSHOT_SITES.map(reconcile)
   const siteName = (id: number) => BOOKSY_SITES.find((s) => s.siteId === id)?.siteName ?? `Site ${id}`
   const hireCalls = utilisation.map((u) => hireCallFor(u, seed.candidates)).filter((a) => a !== null)
-  const src = isProduction
-    ? { real: false, reason: "not live until approved; preview uses the Booksy snapshot 21 Dec 2026" }
-    : { real: true, reason: "", source: BOOKSY_SNAPSHOT_LABEL, sourceDate: BOOKSY_SNAPSHOT_SOURCE_DATE }
+  const src = { real: true, reason: "", source: BOOKSY_SNAPSHOT_LABEL, sourceDate: BOOKSY_SNAPSHOT_SOURCE_DATE } as const
   const approxNotes = Object.fromEntries(
     SNAPSHOT_SITES.filter((s) => s.nextWeek.bookedApprox).map((s) => [s.siteId, `approx: ${s.nextWeek.approxNote}`]),
   )
   const pack = buildFactPack(
     [
       ...pipelineFactInputs(report, {
-        available: !isProduction,
-        previewSeed: !isProduction,
-        reason: "pipeline loop-back not live until approved",
+        available: true,
+        previewSeed: false,
+        reason: "",
       }),
       ...utilisationFactInputs(utilisation, src),
       ...utilisationFactInputs(nextWeek, src, { keySuffix: ".next-week", notes: approxNotes }),
@@ -136,9 +121,7 @@ export default async function LoopbackPage() {
       subtitle="Crawl and pipeline figures per functional area, counted from pipeline records. Movement is shown next to overdue owner actions."
     >
       <p role="status" className="rounded-md border border-border bg-muted px-4 py-3 text-sm leading-relaxed text-foreground">
-        {isProduction
-          ? "Not live. This view is waiting for approval of the pipeline (Luke + Cosmin) and then the loop-back (Martin). Every figure shows as missing."
-          : `${PREVIEW_SEED_LABEL}: the already-reported 21 Dec 2026 crawl list only (8 people). Not production data, not loaded, nobody contacted.`}
+        {`Live pipeline records (${seed.candidates.length} candidates). Utilisation from ${BOOKSY_SNAPSHOT_LABEL} until live Booksy sync is connected. Nothing is sent from this page.`}
       </p>
 
       <Section title="Board summary" description="Counts only. Martin sees this summary; actions go to the area owners.">
@@ -159,21 +142,21 @@ export default async function LoopbackPage() {
                 <tr key={r.area} className="border-t border-border">
                   <td className="py-2 pr-4">{r.area}</td>
                   <td className="py-2 pr-4">{r.owner}</td>
-                  <td className="py-2 pr-4">{isProduction ? "Missing" : r.newCandidates}</td>
-                  <td className="py-2 pr-4">{isProduction ? "Missing" : r.movedOn}</td>
-                  <td className="py-2 pr-4">{isProduction ? "Missing" : r.hiresLoaded}</td>
-                  <td className="py-2">{isProduction ? "Missing" : r.overdueActions}</td>
+                  <td className="py-2 pr-4">{r.newCandidates}</td>
+                  <td className="py-2 pr-4">{r.movedOn}</td>
+                  <td className="py-2 pr-4">{r.hiresLoaded}</td>
+                  <td className="py-2">{r.overdueActions}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="text-sm text-muted-foreground">
-          Group total {isProduction ? "missing" : board.groupNew} new · {isProduction ? "missing" : board.typeNotSet} with type not set (not assigned to an area). Barber-chair candidates appear under both Capacity and People but once in the group total.
+          Group total {board.groupNew} new · {board.typeNotSet} with type not set (not assigned to an area). Barber-chair candidates appear under both Capacity and People but once in the group total.
         </p>
       </Section>
 
-      {!boardOnly && !isProduction && (
+      {!boardOnly && (
         <>
           <Section title="By area and type" description="Each count lists the candidate or stage-event IDs it was counted from.">
             <div className="flex flex-col gap-4">
@@ -252,7 +235,7 @@ export default async function LoopbackPage() {
               ))}
             </ul>
             <p className="text-sm text-muted-foreground">
-              Actions now: {actions.length}. Past due (cadence exceptions): {stalled.length}. Every seed candidate is at Connected, which creates no action.
+              Actions now: {actions.length}. Past due (cadence exceptions): {stalled.length}. Candidates at Connected create no action.
             </p>
           </Section>
 
@@ -272,9 +255,7 @@ export default async function LoopbackPage() {
         description={`Utilisation = booked hours ÷ available Booksy hours for the site and week. Watch at ${UTILISATION_THRESHOLDS.watchPct}% or more, call to hire at ${UTILISATION_THRESHOLDS.hireCallPct}% or more (${UTILISATION_THRESHOLDS.status}). The call to hire is site-level only.`}
       >
         <p role="status" className="rounded-md border border-border bg-muted px-4 py-3 text-sm leading-relaxed text-foreground">
-          {isProduction
-            ? "Not live. Booksy is not connected in production, so utilisation is missing."
-            : `${BOOKSY_SNAPSHOT_LABEL} · source date ${BOOKSY_SNAPSHOT_SOURCE_DATE} (extracted ${BOOKSY_SNAPSHOT_EXTRACTED}) · week totals only, no daily shift times. ${BOOKSY_SNAPSHOT_METHOD}`}
+          {`${BOOKSY_SNAPSHOT_LABEL} · source date ${BOOKSY_SNAPSHOT_SOURCE_DATE} (extracted ${BOOKSY_SNAPSHOT_EXTRACTED}) · week totals only, no daily shift times. ${BOOKSY_SNAPSHOT_METHOD}`}
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -321,18 +302,18 @@ export default async function LoopbackPage() {
                 <span className="font-medium text-foreground">{a.title}</span>
                 <br />
                 Owners {a.owners.map((o) => o.name).join(" + ")} · due {a.dueOn} ({a.dueRule}) · pipeline: {a.pipeline.openCandidates} open ({a.pipeline.barberChair} barber chair, {a.pipeline.typeNotSet} type not set) — {stageSummary(a.pipeline)}
-                {a.pipeline.previewSeed ? " · PREVIEW SEED" : ""}
+                
               </li>
             ))}
           </ul>
         ) : (
           <p className="text-sm text-muted-foreground">
-            No site call to hire: {isProduction ? "utilisation is missing." : `both sites are below ${UTILISATION_THRESHOLDS.watchPct}% this week. Individual barbers above ${BARBER_FLAG_THRESHOLDS.capacityOverPct}% are shown below as per-barber capacity flags, not as a site hire call.`}
+            No site call to hire: {`both sites are below ${UTILISATION_THRESHOLDS.watchPct}% this week. Individual barbers above ${BARBER_FLAG_THRESHOLDS.capacityOverPct}% are shown below as per-barber capacity flags, not as a site hire call.`}
           </p>
         )}
       </Section>
 
-      {!isProduction && (
+      {(
         <Section
           title={`Per-barber utilisation · ${BOOKSY_SNAPSHOT_LABEL}`}
           description={`Booked ÷ that barber's own available hours, w/c ${BOOKSY_SNAPSHOT_WEEK}. Time Reservations are never in booked. Per-barber thresholds: capacity flag above ${BARBER_FLAG_THRESHOLDS.capacityOverPct}%, low-utilisation below ${BARBER_FLAG_THRESHOLDS.lowUnderPct}% on ${BARBER_FLAG_THRESHOLDS.lowMinAvailableHours}h+ (${BARBER_FLAG_THRESHOLDS.status}).`}
@@ -395,7 +376,7 @@ export default async function LoopbackPage() {
         </Section>
       )}
 
-      {!isProduction && (
+      {(
         <Section title="Capacity and data flags" description="Per-barber flags and snapshot caveats. None of these creates a site hire call.">
           <ul className="flex flex-col gap-2 text-sm leading-relaxed">
             {flags.map((f, i) => (
@@ -414,7 +395,7 @@ export default async function LoopbackPage() {
         </Section>
       )}
 
-      {!boardOnly && !isProduction && (
+      {!boardOnly && (
         <Section title="Team rota from Booksy (design)" description={BOOKSY_ACCESS_NOTE}>
           <ul className="flex flex-col gap-1 text-sm leading-relaxed">
             <li>Source fields: site, staff member, Booksy profile, day of week, available start and end, available hours, last synced at, source snapshot ID.</li>
