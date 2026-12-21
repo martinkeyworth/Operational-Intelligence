@@ -7,11 +7,11 @@ import { db } from "@/lib/db"
 import { apprenticePayslips, barbers } from "@/lib/db/schema"
 import { audit } from "@/lib/hr-audit"
 import { londonToday } from "@/lib/dates-shared"
-import { canPlaceBreach, fmtPence, lateCharge, validateBreachPayment, validatePlaceBreach } from "@/lib/breach-shared"
+import { BREACH_EXCLUDED_REASON, canPlaceBreach, fmtPence, lateCharge, validateBreachPayment, validatePlaceBreach } from "@/lib/breach-shared"
 import { canRecordException, exceptionEligibility, validateExceptionReason, EXCEPTION_LABEL } from "@/lib/confirmation-exception-shared"
 import { confirmDueDate } from "@/lib/payslip-confirm-shared"
 import { getConfirmStatus } from "@/lib/payslip-confirm"
-import { hrWriteBlock, loadBreaches, markNoticeSent, placeBreach, recordBreachPayment, recordPayslipException } from "@/lib/hr-exception-breach"
+import { breachExcludedBarberIds, hrWriteBlock, loadBreaches, markNoticeSent, placeBreach, recordBreachPayment, recordPayslipException } from "@/lib/hr-exception-breach"
 
 export type HrActionState = { ok: boolean; error?: string; message?: string }
 
@@ -27,6 +27,7 @@ export async function placeInBreachAction(_prev: HrActionState, formData: FormDa
   if (!canPlaceBreach(user)) return fail("Only HR leads can place someone in breach.")
   const barberId = Number(formData.get("barberId"))
   if (!Number.isInteger(barberId) || barberId <= 0) return fail("Choose the person.")
+  if ((await breachExcludedBarberIds()).has(barberId)) return fail(BREACH_EXCLUDED_REASON)
   if (formData.get("confirm") !== "on") return fail("Tick to confirm you are placing this person in breach of contract.")
   const name = await personName(barberId)
   if (!name) return fail("Person not found.")

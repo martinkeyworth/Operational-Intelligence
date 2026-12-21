@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import {
   allocateBreaches,
   breachNoticeText,
+  isBreachExcludedEmail,
   lateCharge,
   noticeRef,
   type BreachPaymentRecord,
@@ -38,6 +39,14 @@ export async function hrWriteBlock(): Promise<string | null> {
   if (process.env.VERCEL_ENV === "preview") return "Preview deployments are read-only for HR exceptions and breaches."
   if (!(await hrExceptionBreachSchemaReady())) return "The HR exception / breach tables have not been created yet."
   return null
+}
+
+/** Barber ids that can never be placed in breach (the CEO's linked record). */
+export async function breachExcludedBarberIds(): Promise<Set<number>> {
+  const res = await db.execute(sql`
+    select b.id, u.email from barbers b join "user" u on u.id = b.user_id
+  `)
+  return new Set(rowsOf(res).filter((r) => isBreachExcludedEmail(r.email as string | null)).map((r) => Number(r.id)))
 }
 
 // ---- Confirmation exceptions -------------------------------------------------

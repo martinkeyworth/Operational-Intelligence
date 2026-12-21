@@ -29,7 +29,7 @@ import {
 import { loadDirectory } from "@/lib/people-tab"
 import { hrReportLinkFor } from "@/lib/hr-report-shared"
 import { getReportableIds } from "@/lib/hr-report"
-import { breachPanelProps, hrWriteBlock, loadBreaches } from "@/lib/hr-exception-breach"
+import { breachExcludedBarberIds, breachPanelProps, hrWriteBlock, loadBreaches } from "@/lib/hr-exception-breach"
 import { BreachPanel } from "@/components/hr/breach-panel"
 import { canPlaceBreach } from "@/lib/breach-shared"
 import { personLevel, personStatus } from "@/lib/people-tab-shared"
@@ -124,7 +124,8 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
         }))
       : null
   const employment = person.employment
-  const breachData = isHr ? await loadBreaches([barberId]).catch(() => null) : null
+  const breachExcluded = isHr ? (await breachExcludedBarberIds()).has(barberId) : true
+  const breachData = isHr && !breachExcluded ? await loadBreaches([barberId]).catch(() => null) : null
   const breachBlock = isHr && canPlaceBreach(user) ? await hrWriteBlock() : null
   const canEditEmployment = canEditEmploymentType(user)
   const canPlan = canRatePbc(user, person.managerUserId)

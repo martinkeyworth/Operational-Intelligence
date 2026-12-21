@@ -2,6 +2,8 @@
 // Pure rules: who may place a breach, the 10% late payment charge, the notice
 // text, and how payments are allocated. All money is integer pence.
 
+import { isCeoEmail } from "@/lib/access-types"
+
 export const LATE_CHARGE_PERCENT = 10
 export const LATE_CHARGE_COPY = "10% of amount owing"
 export const BREACH_REASON_MIN = 10
@@ -18,6 +20,18 @@ type HrLike = { isOwner?: boolean | null; isHrLead?: boolean | null }
 /** HR leads / Cosmin (owners + HR lead). */
 export function canPlaceBreach(user: HrLike): boolean {
   return Boolean(user.isOwner || user.isHrLead)
+}
+
+export const BREACH_EXCLUDED_REASON = "The CEO is excluded from breach of contract and its chasing."
+
+/** The CEO (Martin) can never be placed in breach or chased for one. */
+export function isBreachExcludedEmail(email: string | null | undefined): boolean {
+  return Boolean(email && isCeoEmail(email))
+}
+
+/** People who may appear in breach lists / be placed in breach. */
+export function breachEligible<T extends { barberId: number }>(people: readonly T[], excludedBarberIds: ReadonlySet<number>): T[] {
+  return people.filter((p) => !excludedBarberIds.has(p.barberId))
 }
 
 /** 10% of the ORIGINAL amount owing, rounded to the nearest penny (half up). */

@@ -167,3 +167,33 @@ test("HR report links to per-person report for a non-apprentice with payslips", 
   assert.equal(hrReportLinkFor(LELAND, reportable).href, `${HR_REPORT_INDEX}/${LELAND}`)
   assert.equal(hrReportLinkFor(99, reportable).href, HR_REPORT_INDEX)
 })
+
+// ---- CEO exclusion -----------------------------------------------------------
+
+test("Martin (CEO) is excluded from breach placement, lists and chasing", async () => {
+  const { isBreachExcludedEmail, breachEligible, BREACH_EXCLUDED_REASON } = await import("../lib/breach-shared")
+  assert.equal(isBreachExcludedEmail("martin@lessthanzerobarbers.com"), true)
+  assert.equal(isBreachExcludedEmail("Martin@LessThanZeroBarbers.com"), true)
+  assert.equal(isBreachExcludedEmail("cosmin@lessthanzerobarbers.com"), false)
+  assert.equal(isBreachExcludedEmail(null), false)
+  const MARTIN = 14
+  const people = [
+    { barberId: 10, name: "Logan" },
+    { barberId: MARTIN, name: "Martin Wallis-Keyworth" },
+    { barberId: 11, name: "Leland Procter" },
+  ]
+  const shown = breachEligible(people, new Set([MARTIN]))
+  assert.deepEqual(shown.map((p) => p.barberId), [10, 11])
+  assert.ok(!shown.some((p) => p.name.startsWith("Martin")))
+  assert.match(BREACH_EXCLUDED_REASON, /CEO/)
+})
+
+test("breach surfaces apply the CEO exclusion and never send email", async () => {
+  const { readFileSync } = await import("node:fs")
+  const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8")
+  assert.match(src("app/pay-oversight/page.tsx"), /breachEligible\(/)
+  assert.match(src("app/people/[id]/page.tsx"), /breachExcludedBarberIds\(\)/)
+  assert.match(src("app/hr/breach-actions.ts"), /breachExcludedBarberIds\(\)\)\.has\(barberId\)\) return fail\(BREACH_EXCLUDED_REASON\)/)
+  for (const f of ["lib/breach-shared.ts", "lib/hr-exception-breach.ts", "app/hr/breach-actions.ts", "components/hr/breach-panel.tsx"])
+    assert.doesNotMatch(src(f), /sendEmail|resend/i, `${f} must not send email`)
+})
