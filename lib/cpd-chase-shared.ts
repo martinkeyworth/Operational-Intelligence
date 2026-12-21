@@ -99,26 +99,88 @@ export function detectCpdFindings(input: { people: CpdPerson[]; plans: CpdPlan[]
   return out
 }
 
+/** Cc on every CPD chase email, at every stage (Martin's rule, 21 Dec 2026). */
+export const CPD_CHASE_CC: readonly string[] = [PEOPLE_LEAD_EMAIL, TRAINING_LEAD_EMAIL, CPD_COSMIN_EMAIL]
+
+export interface CpdChaseRecipients { to: string; cc: string[] }
+
 /**
- * Recipients for one chase stage. Actor first (the barber/apprentice). The
- * escalation goes to Ravi (training) + Luke (people/HR) + the person's manager
- * (so Mario or Cosmin only when they manage that person). Never Martin; the
- * actor is never their own escalation recipient.
+ * One rule for first chase, weekly re-chase and escalation alike:
+ * To = the person whose plan is missing/stale; Cc = Luke + Ravi + Cosmin.
+ * Martin is never To or Cc. A Cc lead who is the person themselves is not
+ * copied twice. A person with no login email can't be To, so Luke (HR) takes
+ * To and Ravi + Cosmin stay on Cc; the email names the person either way.
  */
-export function routeCpdChase(stage: CpdStage, f: Pick<CpdFinding, "actorEmail" | "managerEmail">): string[] {
+export function routeCpdChase(_stage: CpdStage, f: Pick<CpdFinding, "actorEmail">): CpdChaseRecipients | null {
   const actor = lower(f.actorEmail)
-  const set = new Set<string>()
-  if (stage === "actor") {
-    if (actor) set.add(actor)
-  } else {
-    set.add(TRAINING_LEAD_EMAIL)
-    set.add(PEOPLE_LEAD_EMAIL)
-    const mgr = lower(f.managerEmail)
-    if (mgr) set.add(mgr)
-    set.delete(actor)
+  const cc = CPD_CHASE_CC.filter((e) => e !== actor && e !== CPD_CEO_EMAIL)
+  if (actor && actor !== CPD_CEO_EMAIL) return { to: actor, cc }
+  const [to, ...rest] = cc
+  return to ? { to, cc: rest } : null
+}
+
+/** Every address on a chase email, for audit/assertions. */
+export const allCpdRecipients = (r: CpdChaseRecipients | null) => (r ? [r.to, ...r.cc] : [])
+
+/** Delivery actions only from chases sent from the 22 Dec 2026 08:00 UK run on (today's 11 first chases excluded). */
+export const CPD_DELIVERY_ACTIONS_FROM = "2026-12-22T00:00:00Z"
+
+export const CPD_WHAT_NEEDED: Record<CpdFindingType, string> = {
+  "plan-missing": "Set up a development plan (target role and actions)",
+  "plan-review-overdue": "Complete this month's development plan review",
+  "action-overdue": "Deliver the overdue plan action",
+  "evidence-missing": "Record evidence for the completed plan action",
+}
+
+export interface CpdDeliveryOwner { userId: string; email: string; name: string }
+export interface CpdDeliveryAction {
+  key: string
+  ref: string
+  barberId: number
+  personName: string
+  title: string
+  detail: string
+  ownerUserIds: string[]
+  ownerLabel: string
+  /** Next chase date: last chase + the weekly cadence. */
+  dueDate: string
+  createdAt: string
+}
+
+/**
+ * Whenever a CPD chase has fired for a finding (on/after CPD_DELIVERY_ACTIONS_FROM),
+ * Ravi (training) and Luke (HR) both own an action to deliver that person's CPD
+ * requirement. Derived from the live finding + chase history, so it refreshes on
+ * every load and disappears once the finding is resolved. Never owned by Martin.
+ */
+export function buildCpdDeliveryActions(
+  rows: { finding: CpdFinding; firstChaseAt: Date | null; lastChaseAt: Date | null }[],
+  owners: { training: CpdDeliveryOwner | null; hr: CpdDeliveryOwner | null },
+): CpdDeliveryAction[] {
+  const from = new Date(CPD_DELIVERY_ACTIONS_FROM).getTime()
+  const people = [owners.training, owners.hr].filter(
+    (p): p is CpdDeliveryOwner => !!p && lower(p.email) !== CPD_CEO_EMAIL,
+  )
+  if (!people.length) return []
+  const out: CpdDeliveryAction[] = []
+  for (const { finding: f, firstChaseAt, lastChaseAt } of rows) {
+    if (!lastChaseAt || lastChaseAt.getTime() < from) continue
+    const since = ymd(firstChaseAt ?? lastChaseAt)
+    const due = ymd(new Date(lastChaseAt.getTime() + CPD_CADENCE.actorRechaseDays * 86_400_000))
+    out.push({
+      key: `cpd-delivery:${f.ref}`,
+      ref: f.ref,
+      barberId: f.barberId,
+      personName: f.name,
+      title: `Deliver CPD for ${f.name}: ${CPD_WHAT_NEEDED[f.type]}`,
+      detail: `${f.detail}. Chased since ${since}; next chase ${due}.`,
+      ownerUserIds: people.map((p) => p.userId),
+      ownerLabel: people.map((p) => p.name).join(" / "),
+      dueDate: due,
+      createdAt: ymd(lastChaseAt),
+    })
   }
-  set.delete(CPD_CEO_EMAIL)
-  return [...set]
+  return out
 }
 
 export interface CpdChaseHistory { firstActorChaseAt: Date | null; lastActorChaseAt: Date | null; lastEscalationAt: Date | null }
