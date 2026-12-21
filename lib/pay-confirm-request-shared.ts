@@ -90,3 +90,68 @@ export async function runPayConfirmRequest(deps: RequestDeps): Promise<RequestRe
   if (!res.ok) return { ok: false, error: res.error ?? "Send failed.", emailLogId }
   return { ok: true, emailLogId, recipient: plan.to, maskedRecipient: maskEmail(plan.to), weeks: plan.weeks }
 }
+
+/*
+ * Requests sent outside the app (e.g. from the HR@ mailbox) are logged in the
+ * append-only hr_audit_log, never in email_log, so email_log stays a true
+ * record of what the app itself sent.
+ */
+export const EXTERNAL_REQUEST_ENTITY = "pay-confirmation-request"
+export const EXTERNAL_REQUEST_ACTION = "logged-external"
+export const EXTERNAL_NOTE_MIN = 5
+export const EXTERNAL_NOTE_MAX = 500
+
+export type RequestHistoryEntry =
+  | { source: "app"; id: number; at: string; status: string }
+  | { source: "external"; id: number; at: string; note: string; loggedBy: string }
+
+export const REQUEST_SOURCE_LABEL: Record<RequestHistoryEntry["source"], string> = {
+  app: "Sent by the app",
+  external: "Sent outside the app — logged manually",
+}
+
+/** App-sent and externally logged entries together, most recent first. */
+export function mergeRequestHistory(
+  app: readonly Extract<RequestHistoryEntry, { source: "app" }>[],
+  external: readonly Extract<RequestHistoryEntry, { source: "external" }>[],
+): RequestHistoryEntry[] {
+  return [...app, ...external].sort((a, b) => {
+    const d = Date.parse(b.at) - Date.parse(a.at)
+    if (d !== 0) return d
+    if (a.source !== b.source) return a.source === "external" ? -1 : 1
+    return b.id - a.id
+  })
+}
+
+export function validateExternalNote(raw: unknown): { ok: true; note: string } | { ok: false; error: string } {
+  const note = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : ""
+  if (!note) return { ok: false, error: "A note is required: say how and when it was sent." }
+  if (note.length < EXTERNAL_NOTE_MIN) return { ok: false, error: "Note is too short: give the channel and detail." }
+  if (note.length > EXTERNAL_NOTE_MAX) return { ok: false, error: `Note must be ${EXTERNAL_NOTE_MAX} characters or fewer.` }
+  return { ok: true, note }
+}
+
+export type ExternalLogResult =
+  | { ok: true; auditId: number; at: string; note: string; loggedBy: string }
+  | { ok: false; error: string }
+
+export type ExternalLogDeps = {
+  isOwner: boolean
+  actor: { id: string; name: string }
+  note: unknown
+  personExists: () => Promise<boolean>
+  record: (entry: { note: string; actor: { id: string; name: string } }) => Promise<{ id: number; at: string }>
+}
+
+/**
+ * Records that a request was sent outside the app. Sends nothing and never
+ * touches pay confirmations or pay data: its only write is `record`.
+ */
+export async function runLogExternalRequest(deps: ExternalLogDeps): Promise<ExternalLogResult> {
+  if (!deps.isOwner) return { ok: false, error: "Only owners can log pay-confirmation requests." }
+  const v = validateExternalNote(deps.note)
+  if (!v.ok) return v
+  if (!(await deps.personExists())) return { ok: false, error: "Person not found." }
+  const row = await deps.record({ note: v.note, actor: deps.actor })
+  return { ok: true, auditId: row.id, at: row.at, note: v.note, loggedBy: deps.actor.name }
+}
