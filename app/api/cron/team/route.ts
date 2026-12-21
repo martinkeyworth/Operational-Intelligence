@@ -89,6 +89,19 @@ async function handleCron(req: Request) {
     return NextResponse.json({ ok: true, step, result: await runCpdChase() })
   }
 
+  // --- Decision notifications. Daily at 08:00 UK (07:00 + 08:00 UTC, London-hour
+  // gate). Owners + Cosmin on escalation, never Martin. Production only.
+  if (step === "decisions-notify") {
+    const londonHour = Number(
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hour12: false }).format(new Date()),
+    )
+    if (searchParams.get("force") !== "1" && londonHour !== 8) {
+      return NextResponse.json({ ok: true, step, skipped: `London hour is ${londonHour}` })
+    }
+    const { runDecisionNotifications } = await import("@/lib/decisions/notify")
+    return NextResponse.json({ ok: true, step, result: await runDecisionNotifications() })
+  }
+
   // --- Stage 9 automation: GOV.UK rules watch + owner exception digests.
   // Blocked in preview and until the Stage 9 migration exists.
   if (step === "automation-daily") {
