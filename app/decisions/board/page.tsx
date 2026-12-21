@@ -6,7 +6,7 @@ import { boardSummary, leaderName, stalled } from "@/lib/decisions/decision-shar
 import { canSeeDecisions, loadDecisionViews, resolveNow } from "@/lib/decisions/server"
 import { storeMode } from "@/lib/decisions/store"
 
-export const metadata = { title: "Board decision log (preview)" }
+export const metadata = { title: "Board decision log" }
 export const dynamic = "force-dynamic"
 
 export default async function BoardDecisionsPage({ searchParams }: { searchParams: Promise<{ asOf?: string }> }) {

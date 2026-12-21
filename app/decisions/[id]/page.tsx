@@ -194,11 +194,10 @@ export default async function DecisionPage({
           </Section>
 
           {plan && (
-            <Section title="Notification (design only)">
+            <Section title="Notification">
               <p className="text-sm leading-relaxed text-foreground">
-                {plan.reason}. Would notify: {plan.recipients.map(leaderName).join(", ")}. Martin is never notified; he sees the board log.
+                {plan.reason}. Notifies: {plan.recipients.map(leaderName).join(", ")} (daily 08:00 UK, once per stage per day). Martin is never notified; he sees the board log.
               </p>
-              <p className="text-sm font-medium text-muted-foreground">Not sent — {plan.disabledBecause}</p>
             </Section>
           )}
 

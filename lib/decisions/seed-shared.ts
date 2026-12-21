@@ -1,22 +1,27 @@
-// Preview seed decisions (21 Dec 2026) and how existing action types become
-// decisions. Pure, client-safe. Only facts supplied by Martin on 21 Dec 2026
-// or already in the repo are used; anything else is labelled missing or
-// unconfirmed. No dates, amounts or people are invented.
+// Live decisions seeded 21 Dec 2026 (Martin's brief) and how existing action
+// types become decisions. Pure, client-safe. Only facts supplied by Martin on
+// 21 Dec 2026 or already in the repo are used; anything else is labelled
+// missing or unconfirmed. Decide-by defaults to +3 working days; Martin can
+// change it in the app.
 import {
   COSMIN,
+  LIVE_SEED_LABEL,
   LUKE,
   MARIO,
   MARTIN,
-  PREVIEW_SEED_LABEL,
   RAVI,
   addWorkingDays,
   type Decision,
+  type DecisionEvent,
   type SupportingFact,
 } from "@/lib/decisions/decision-shared"
 
 export const SEED_DATE = "2026-12-21"
+/** +3 working days from 21 Dec 2026 = Thu 24 Dec 2026. */
+export const DEFAULT_DECIDE_BY = addWorkingDays(SEED_DATE, 3)
+const DEFAULT_NOTE = "Default +3 working days from 21 Dec 2026. Martin can change it."
 
-const PIPELINE_REF = "PR #45 branch v0/barber-contact-pipeline-preview · lib/recruitment/pipeline-shared.ts (not on main yet)"
+const PIPELINE_REF = "lib/recruitment/pipeline-shared.ts (PR #45, published via PR #46)"
 
 /** Martin's chair terms, verbatim from PR #45 CHAIR_TERMS. */
 export const PR45_CHAIR_TERMS = [
@@ -30,7 +35,7 @@ export const JAKE_TOTAL_ALTERNATIVES = ["£944", "£976", "£1,000.91"]
 
 const stated = (note: string): SupportingFact["source"] => ({ kind: "stated", by: "Martin", note })
 
-export const SEED_DECISIONS: Decision[] = [
+const BASE_DECISIONS: Decision[] = [
   {
     id: "pipeline-approval",
     kind: "one-off",
@@ -48,11 +53,11 @@ export const SEED_DECISIONS: Decision[] = [
       { label: "Sending", value: "The app never sends; each message needs Martin's hash-locked approval", source: { kind: "repo", ref: PIPELINE_REF } },
     ],
     ownerEmails: [LUKE, COSMIN],
-    decideBy: addWorkingDays(SEED_DATE, 3),
-    decideByNote: "Default +3 working days from 21 Dec 2026. Martin can change it.",
+    decideBy: DEFAULT_DECIDE_BY,
+    decideByNote: DEFAULT_NOTE,
     decideByEditors: [MARTIN],
-    consequence: "PR #45 stays a draft; no candidate outreach can be prepared and PR #46 (stacked on it) stays blocked.",
-    seedLabel: PREVIEW_SEED_LABEL,
+    consequence: "No candidate outreach can be prepared from the pipeline.",
+    seedLabel: LIVE_SEED_LABEL,
     origin: "Pipeline approval",
   },
   {
@@ -78,11 +83,11 @@ export const SEED_DECISIONS: Decision[] = [
       { label: "Start date", value: null, source: { kind: "missing", note: "not in the fact pack or the brief" } },
     ],
     ownerEmails: [COSMIN, LUKE],
-    decideBy: null,
-    decideByNote: "Not set — no date was given.",
+    decideBy: DEFAULT_DECIDE_BY,
+    decideByNote: DEFAULT_NOTE,
     decideByEditors: [MARTIN, COSMIN],
     consequence: "Jake's pay stays unresolved and any amount owed is not paid or recorded.",
-    seedLabel: PREVIEW_SEED_LABEL,
+    seedLabel: LIVE_SEED_LABEL,
     origin: "HR / payroll query",
   },
   {
@@ -105,11 +110,11 @@ export const SEED_DECISIONS: Decision[] = [
       { label: "Pay week rule", value: "Sun–Sat, keyed by Saturday; sending switched off", source: { kind: "repo", ref: "lib/taxassist/run-shared.ts" } },
     ],
     ownerEmails: [COSMIN, LUKE],
-    decideBy: null,
-    decideByNote: "Not set — no date was given.",
+    decideBy: DEFAULT_DECIDE_BY,
+    decideByNote: DEFAULT_NOTE,
     decideByEditors: [MARTIN, COSMIN],
     consequence: "The w/e 26 Dec run stays pending HR and nothing goes to TaxAssist.",
-    seedLabel: PREVIEW_SEED_LABEL,
+    seedLabel: LIVE_SEED_LABEL,
     origin: "TaxAssist approval",
   },
   {
@@ -128,11 +133,11 @@ export const SEED_DECISIONS: Decision[] = [
       { label: "This week's request time", value: null, source: { kind: "missing", note: "set when the weekly analysis runs" } },
     ],
     ownerEmails: [COSMIN],
-    decideBy: null,
-    decideByNote: "Set each week from the analysis request (+24h).",
-    decideByEditors: [COSMIN],
+    decideBy: DEFAULT_DECIDE_BY,
+    decideByNote: "This week: +3 working days from 21 Dec 2026. Each week the request is followed by a 24h auto-advance. Martin or Cosmin can change it.",
+    decideByEditors: [MARTIN, COSMIN],
     consequence: "The board report goes out without the COO narrative.",
-    seedLabel: PREVIEW_SEED_LABEL,
+    seedLabel: LIVE_SEED_LABEL,
     origin: "Weekly cadence",
   },
   {
@@ -147,14 +152,15 @@ export const SEED_DECISIONS: Decision[] = [
     ],
     facts: [
       { label: "Rule", value: "Plans are reviewed monthly; 7-day grace before a chase", source: { kind: "repo", ref: "lib/cpd-chase-shared.ts (PR #44)" } },
-      { label: "Overdue list (names, dates)", value: null, source: { kind: "missing", note: "missing from the dry-run list — the PR #44 dry-run output is not saved in the repo" } },
+      { label: "Live chase 21 Dec 2026", value: "11 findings: 9 plan reviews overdue, 2 plans missing (Jake, Ellis); 11 first-stage chases sent 19:20 UTC", source: { kind: "stated", by: "CPD chase run", note: "email_log ids 1943–1953" } },
+      { label: "Overdue list (names, dates)", value: null, source: { kind: "missing", note: "names are in the CPD chase emails, not in the fact pack" } },
     ],
     ownerEmails: [RAVI, LUKE, MARIO],
-    decideBy: null,
-    decideByNote: "Not set — no date was given.",
+    decideBy: DEFAULT_DECIDE_BY,
+    decideByNote: DEFAULT_NOTE,
     decideByEditors: [MARTIN, COSMIN],
     consequence: "Learning plans stay unreviewed and the CPD chase keeps flagging them.",
-    seedLabel: PREVIEW_SEED_LABEL,
+    seedLabel: LIVE_SEED_LABEL,
     origin: "CPD chase",
   },
 ]
@@ -233,7 +239,7 @@ export const CONVERSIONS: Conversion[] = [
     options: ["Approve the run", "Hold the run"],
     trigger: "Saturday run saved as pending HR",
     triggeredNow: true,
-    note: "Seeded above for w/e 26 Dec.",
+    note: "Seeded for w/e 26 Dec.",
   },
   {
     from: "Holiday request approval",
@@ -251,7 +257,7 @@ export const CONVERSIONS: Conversion[] = [
     options: ["Approve", "Amend", "Reject"],
     trigger: "Pipeline ready for review",
     triggeredNow: true,
-    note: "Seeded above (PR #45).",
+    note: "Seeded and decided 21 Dec 2026 (Luke + Cosmin approved).",
   },
   {
     from: "Hire call at 80% shop-wide utilisation",
@@ -263,3 +269,61 @@ export const CONVERSIONS: Conversion[] = [
     note: "Hire call: Soresby 90.6% shop-wide (booked + Time Reservations) is at or above 80%; it stays above 80% without Luke's outside-shift reservation (84.1%). Woodseats 61.3% is below the 75% watch. Barbers over 80% are capacity flags only, not a hire trigger.",
   },
 ]
+
+// ---------------------------------------------------------------------------
+// Hire call (shop-wide trigger). Left OPEN for Cosmin + Luke.
+// ---------------------------------------------------------------------------
+
+export const HIRE_CALL_DECISION: Decision = {
+  id: "hire-call-soresby",
+  kind: "one-off",
+  area: "Capacity",
+  title: "Hire call: Soresby shop-wide utilisation 90.6%",
+  question: "Soresby is at 90.6% shop-wide (above the 80% hire call). Start hiring, or review again next week?",
+  options: [
+    { id: "start-hiring", label: "Start hiring" },
+    { id: "not-yet", label: "Not yet — review next week" },
+  ],
+  facts: [
+    ...HIRE_DECISION_FACTS,
+    {
+      label: "Soresby Time Reservations gap",
+      value: "Per-barber Time Reservations sum to 37h45 (would give 91.7%); the site figure used is Martin's 36h05 (90.6%). 1h40 unexplained.",
+      source: { kind: "stated", by: "Martin", note: "21 Dec 2026 ruling" },
+    },
+    {
+      label: "Soresby without Luke's outside-shift reservation",
+      value: "84.1% — still above the 80% hire call",
+      source: { kind: "stated", by: "Martin", note: "21 Dec 2026 ruling" },
+    },
+    {
+      label: "Woodseats",
+      value: "61.3% — no hire call, below the 75% watch",
+      source: { kind: "stated", by: "Martin", note: BOOKSY_SNAPSHOT_21_DEC.source },
+    },
+    {
+      label: "Previous figure (superseded)",
+      value: "Soresby was 65.5% (no hire call) before Time Reservations were counted",
+      source: { kind: "repo", ref: "PR #52 (360e24c)" },
+    },
+  ],
+  ownerEmails: [COSMIN, LUKE],
+  decideBy: DEFAULT_DECIDE_BY,
+  decideByNote: DEFAULT_NOTE,
+  decideByEditors: [MARTIN, COSMIN],
+  consequence: "Soresby stays above 80% with no recruitment started.",
+  seedLabel: LIVE_SEED_LABEL,
+  origin: "Hire call at 80% shop-wide utilisation",
+}
+
+export const SEED_DECISIONS: Decision[] = [...BASE_DECISIONS, HIRE_CALL_DECISION]
+
+/** Recorded in decision_events at go-live: Luke + Cosmin approved the pipeline on 21 Dec 2026. */
+export const PIPELINE_DECIDED_EVENT: Extract<DecisionEvent, { type: "decided" }> = {
+  type: "decided",
+  decisionId: "pipeline-approval",
+  optionId: "approve",
+  reason: "Approved by Luke and Cosmin on 21 Dec 2026. Pipeline published (PR #45 via PR #46).",
+  by: LUKE,
+  at: "2026-12-21T18:00:00.000Z",
+}

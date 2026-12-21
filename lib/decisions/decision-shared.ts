@@ -1,4 +1,4 @@
-// Decision layer (PREVIEW). Pure, client-safe.
+// Decision layer. Pure, client-safe.
 //
 // A decision is a question a named functional leader must answer by a date.
 // State is never stored as a mutable status: it is derived from the decision
@@ -9,9 +9,9 @@
 //   overdue   – past decide-by, less than ESCALATE_AFTER_DAYS late
 //   escalated – overdue for ESCALATE_AFTER_DAYS or more → Cosmin (COO, cadence owner)
 //
-// Notifications are DESIGN ONLY in this preview: notificationPlan() says who
-// would be told, and always returns sent:false. Martin (CEO) is never a
-// recipient; he sees the board-level log only.
+// Notifications (live in production, daily 08:00 UK): owners get the request
+// once, then a daily overdue nudge; escalation adds Cosmin. Martin (CEO) is
+// never a recipient; he sees the board-level log only.
 
 export const COSMIN = "cosmin@lessthanzerobarbers.com"
 export const LUKE = "luke@lessthanzerobarbers.com"
@@ -37,7 +37,7 @@ export const LEADERS = [COSMIN, LUKE, MARIO, RAVI] as const
 /** Days past decide-by before an overdue decision escalates to Cosmin. */
 export const ESCALATE_AFTER_DAYS = 2
 export const MAX_REASON = 1000
-export const PREVIEW_SEED_LABEL = "Preview seed — 21 Dec 2026"
+export const LIVE_SEED_LABEL = "Seeded 21 Dec 2026 (Martin's brief)"
 
 export type DecisionStatus = "pending" | "decided" | "overdue" | "escalated"
 export type DecisionArea = "HR" | "Recruitment" | "Payroll" | "Training" | "Cadence" | "Capacity"
@@ -261,24 +261,64 @@ export function boardSummary(views: DecisionView[]): LeaderSummary[] {
 }
 
 // ---------------------------------------------------------------------------
-// Notification DESIGN (never sent in preview). Owners get the request and
-// overdue nudges; escalation adds Cosmin. Martin is always stripped.
+// Notifications. Owners get the request once and a daily overdue nudge;
+// escalation (ESCALATE_AFTER_DAYS past decide-by) adds Cosmin. Martin is
+// always stripped. Idempotency keys make re-runs on the same day no-ops.
 // ---------------------------------------------------------------------------
 
-export type NotificationPlan = { recipients: string[]; reason: string; sent: false; disabledBecause: string }
-export const NOTIFICATIONS_DISABLED = "Preview: notifications are designed but switched off — nothing is sent."
+export type NotificationStage = "request" | "overdue" | "escalation"
+export const NOTIFY_KIND: Record<NotificationStage, string> = {
+  request: "decision-request",
+  overdue: "decision-overdue",
+  escalation: "decision-escalation",
+}
+export const NOTIFICATIONS_NOTE = "Owners are emailed the request, then a daily nudge once overdue; escalations also go to Cosmin. Martin is never emailed."
+
+export type NotificationPlan = { stage: NotificationStage; recipients: string[]; reason: string }
+
+export function notificationRecipients(v: Pick<DecisionView, "status" | "ownerEmails">): string[] {
+  const base = v.status === "escalated" ? [...v.ownerEmails, CADENCE_OWNER] : v.ownerEmails
+  return [...new Set(base.map((e) => e.toLowerCase()))].filter((e) => e !== CEO)
+}
 
 export function notificationPlan(v: DecisionView): NotificationPlan | null {
   if (v.status === "decided") return null
-  const base = v.status === "escalated" ? [...v.ownerEmails, CADENCE_OWNER] : v.ownerEmails
-  const recipients = [...new Set(base.map((e) => e.toLowerCase()))].filter((e) => e !== CEO)
+  const stage: NotificationStage = v.status === "escalated" ? "escalation" : v.status === "overdue" ? "overdue" : "request"
   const reason =
-    v.status === "escalated"
+    stage === "escalation"
       ? `Escalated to Cosmin: ${v.daysOverdue} day(s) past decide-by`
-      : v.status === "overdue"
+      : stage === "overdue"
         ? `Overdue nudge to owner(s): ${v.daysOverdue} day(s) past decide-by`
         : "Decision request to owner(s)"
-  return { recipients, reason, sent: false, disabledBecause: NOTIFICATIONS_DISABLED }
+  return { stage, recipients: notificationRecipients(v), reason }
+}
+
+export type PlannedNotice = { key: string; decisionId: string; title: string; recipient: string; stage: NotificationStage; daysOverdue: number; decideBy: string | null }
+
+export function noticeKey(decisionId: string, recipient: string, stage: NotificationStage, now: Date): string {
+  return stage === "request" ? `${decisionId}|${recipient}|request` : `${decisionId}|${recipient}|${stage}|${londonYmd(now)}`
+}
+
+/** What to send now, skipping keys already sent. Pure. */
+export function planNotices(views: DecisionView[], now: Date, alreadySent: ReadonlySet<string>): PlannedNotice[] {
+  const out: PlannedNotice[] = []
+  for (const v of views) {
+    const plan = notificationPlan(v)
+    if (!plan) continue
+    for (const recipient of plan.recipients) {
+      const key = noticeKey(v.id, recipient, plan.stage, now)
+      if (alreadySent.has(key)) continue
+      out.push({ key, decisionId: v.id, title: v.title, recipient, stage: plan.stage, daysOverdue: v.daysOverdue, decideBy: v.decideBy })
+    }
+  }
+  return out
+}
+
+/** One email per recipient per run. */
+export function groupNoticesByRecipient(notices: PlannedNotice[]): Map<string, PlannedNotice[]> {
+  const m = new Map<string, PlannedNotice[]>()
+  for (const n of notices) m.set(n.recipient, [...(m.get(n.recipient) ?? []), n])
+  return m
 }
 
 export const STATUS_LABEL: Record<DecisionStatus, string> = {

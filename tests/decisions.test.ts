@@ -8,7 +8,10 @@ import {
   LUKE,
   MARIO,
   MARTIN,
-  PREVIEW_SEED_LABEL,
+  LIVE_SEED_LABEL,
+  NOTIFY_KIND,
+  groupNoticesByRecipient,
+  planNotices,
   RAVI,
   boardSummary,
   cadenceQueue,
@@ -30,6 +33,9 @@ import {
   HIRE_THRESHOLD_PCT,
   HIRE_WATCH_PCT,
   JAKE_TOTAL_ALTERNATIVES,
+  DEFAULT_DECIDE_BY,
+  HIRE_CALL_DECISION,
+  PIPELINE_DECIDED_EVENT,
   SEED_DECISIONS,
   hireTriggered,
 } from "../lib/decisions/seed-shared"
@@ -105,14 +111,13 @@ test("overdue then escalated to Cosmin", () => {
   assert.deepEqual(stalled([es]).map((v) => v.id), ["t1"])
 })
 
-test("Martin is never a notification recipient and nothing is sent", () => {
+test("Martin is never a notification recipient", () => {
   const asMartin: Decision = { ...base, ownerEmails: [MARTIN, LUKE] }
   for (const day of ["2026-12-21", "2026-12-25", "2026-12-31"]) {
     for (const d of [asMartin, ...SEED_DECISIONS]) {
       const p = notificationPlan(viewDecision(d, [], at(day)))
       if (!p) continue
       assert.ok(!p.recipients.includes(CEO), `${d.id} ${day}`)
-      assert.equal(p.sent, false)
     }
   }
 })
@@ -160,13 +165,16 @@ test("seeded decisions present with stated owners and seed label", () => {
     "taxassist-we-26-dec": [COSMIN, LUKE],
     "coo-narrative-weekly": [COSMIN],
     "cpd-reviews-overdue": [RAVI, LUKE, MARIO],
+    "hire-call-soresby": [COSMIN, LUKE],
   }
   assert.deepEqual(SEED_DECISIONS.map((d) => d.id).sort(), Object.keys(want).sort())
   for (const [id, owners] of Object.entries(want)) {
     assert.deepEqual(seed(id).ownerEmails, owners, id)
-    assert.equal(seed(id).seedLabel, PREVIEW_SEED_LABEL)
+    assert.equal(seed(id).seedLabel, LIVE_SEED_LABEL)
+    assert.equal(seed(id).decideBy, "2026-12-24", id)
   }
-  assert.equal(PREVIEW_SEED_LABEL, "Preview seed — 21 Dec 2026")
+  assert.ok(!/preview/i.test(LIVE_SEED_LABEL))
+  assert.equal(DEFAULT_DECIDE_BY, "2026-12-24")
   for (const d of SEED_DECISIONS) assert.ok(!d.ownerEmails.includes(MARTIN))
 })
 
@@ -207,13 +215,15 @@ test("TaxAssist w/e 26 Dec exceptions are sub-questions", () => {
   assert.deepEqual(ids, ["logan-status", "martin-status", "jake-xmas"])
 })
 
-test("COO narrative is recurring; CPD overdue list is marked missing from the dry-run list", () => {
+test("COO narrative is recurring; CPD overdue names are marked missing from the fact pack", () => {
   assert.equal(seed("coo-narrative-weekly").kind, "recurring")
   const cpd = seed("cpd-reviews-overdue")
   const list = cpd.facts.find((f) => f.label.startsWith("Overdue list"))!
   assert.equal(list.value, null)
   assert.equal(list.source.kind, "missing")
-  assert.match(list.source.kind === "missing" ? list.source.note : "", /missing from the dry-run list/)
+  assert.match(list.source.kind === "missing" ? list.source.note : "", /not in the fact pack/)
+  const live = cpd.facts.find((f) => f.label === "Live chase 21 Dec 2026")!
+  assert.match(String(live.value), /11 findings/)
 })
 
 test("hire call is shop-wide only: Soresby 90.6% triggers, Woodseats 61.3% does not; per-barber never triggers", () => {
@@ -252,4 +262,32 @@ test("hire call is shop-wide only: Soresby 90.6% triggers, Woodseats 61.3% does 
   assert.match(hire.note, /Hire call: Soresby 90\.6%/)
   assert.match(hire.note, /Woodseats 61\.3% is below the 75% watch/)
   for (const from of ["TaxAssist", "Holiday", "Pipeline"]) assert.ok(CONVERSIONS.some((c) => c.from.startsWith(from)), from)
+})
+
+test("go-live: pipeline decided by Luke+Cosmin; hire call open with Soresby 90.6% / Woodseats 61.3%", () => {
+  const now = at("2026-12-21")
+  const views = viewAll(SEED_DECISIONS, [PIPELINE_DECIDED_EVENT], now)
+  const p = views.find((v) => v.id === "pipeline-approval")!
+  assert.equal(p.status, "decided")
+  assert.ok([LUKE, COSMIN].includes(PIPELINE_DECIDED_EVENT.by))
+  const h = views.find((v) => v.id === "hire-call-soresby")!
+  assert.equal(h.status, "pending")
+  const text = HIRE_CALL_DECISION.facts.map((f) => `${f.label} ${f.value}`).join(" | ")
+  for (const s of ["90.6", "61.3", "37h45", "91.7", "84.1", "65.5"]) assert.ok(text.includes(s), s)
+  assert.equal(views.filter((v) => v.status !== "decided").length, 5)
+})
+
+test("notices: request once, daily overdue, escalation adds Cosmin, never Martin, idempotent", () => {
+  const views = viewAll(SEED_DECISIONS, [PIPELINE_DECIDED_EVENT], at("2026-12-21"))
+  const first = planNotices(views, at("2026-12-21"), new Set())
+  assert.ok(first.length > 0)
+  assert.ok(first.every((n) => n.recipient !== MARTIN && n.stage === "request"))
+  assert.ok(!first.some((n) => n.decisionId === "pipeline-approval"))
+  assert.deepEqual(planNotices(views, at("2026-12-21"), new Set(first.map((n) => n.key))), [])
+  const recipients = [...groupNoticesByRecipient(first).keys()].sort()
+  assert.deepEqual(recipients, [COSMIN, LUKE, MARIO, RAVI].sort())
+  const late = viewAll(SEED_DECISIONS, [PIPELINE_DECIDED_EVENT], at("2026-12-29"))
+  const esc = planNotices(late, at("2026-12-29"), new Set(first.map((n) => n.key)))
+  assert.ok(esc.length > 0 && esc.every((n) => n.stage === "escalation" && n.recipient !== MARTIN))
+  assert.equal(NOTIFY_KIND.escalation, "decision-escalation")
 })

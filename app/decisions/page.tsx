@@ -7,7 +7,7 @@ import { CONVERSIONS, HIRE_DECISION_FACTS, HIRE_THRESHOLD_PCT } from "@/lib/deci
 import { canSeeDecisions, loadDecisionViews, resolveNow } from "@/lib/decisions/server"
 import { storeMode } from "@/lib/decisions/store"
 
-export const metadata = { title: "Decision queue (preview)" }
+export const metadata = { title: "Decision queue" }
 export const dynamic = "force-dynamic"
 
 export default async function DecisionQueuePage({ searchParams }: { searchParams: Promise<{ asOf?: string }> }) {

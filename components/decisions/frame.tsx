@@ -3,7 +3,7 @@ import { AppShell } from "@/components/app-shell"
 import { AccessNotice } from "@/components/access-notice"
 import { PageHeader } from "@/components/ui-bits"
 import type { AccessUser } from "@/lib/access-types"
-import { NOTIFICATIONS_DISABLED, STATUS_LABEL, type DecisionStatus } from "@/lib/decisions/decision-shared"
+import { NOTIFICATIONS_NOTE, STATUS_LABEL, type DecisionStatus } from "@/lib/decisions/decision-shared"
 import type { StoreMode } from "@/lib/decisions/store"
 import { cn } from "@/lib/utils"
 
@@ -35,7 +35,7 @@ export function DecisionsFrame({
     return <AccessNotice user={user} meta="Decisions" title={title} reason="Decisions are for the functional leaders (Cosmin, Luke, Mario, Ravi) and the board." />
   return (
     <AppShell user={user}>
-      <PageHeader meta={<Link href="/decisions" className="hover:underline">Decisions (preview)</Link>} title={title} subtitle={subtitle} />
+      <PageHeader meta={<Link href="/decisions" className="hover:underline">Decisions</Link>} title={title} subtitle={subtitle} />
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
         <nav aria-label="Decisions" className="flex flex-wrap gap-2">
           {TABS.map((t) => (
@@ -53,10 +53,12 @@ export function DecisionsFrame({
           ))}
         </nav>
         <div className="flex flex-col gap-1 rounded-md border border-border bg-muted px-4 py-3 text-sm leading-relaxed text-foreground">
-          <p>
-            <strong>Preview.</strong> Every decision here is a preview seed (21 Dec 2026). {NOTIFICATIONS_DISABLED}
-          </p>
-          {mode === "sandbox" && <p>Decisions you make are kept only in your own browser sandbox — nothing is written to the database.</p>}
+          <p>{NOTIFICATIONS_NOTE}</p>
+          {mode === "sandbox" && (
+            <p>
+              <strong>Preview sandbox.</strong> Decisions you make here are kept only in your own browser — nothing is written to the database and nothing is sent.
+            </p>
+          )}
           {simulated && (
             <p>
               Showing status as if today were <strong>{simulated}</strong> (simulation for review only).{" "}
