@@ -7,16 +7,18 @@ import { getCompliancePeople, getIssues } from "@/lib/compliance"
 import { REVIEW_REQUIRED_NOTE } from "@/lib/compliance-shared"
 import { loadDirectory } from "@/lib/people-tab"
 import { summariseHrDirectory } from "@/lib/hr-report-shared"
+import { getReportableIds } from "@/lib/hr-report"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "HR Report — People directory", robots: { index: false } }
 
 export default async function HrReportIndexPage() {
   const user = await requirePayAdmin()
-  const [people, compliance, issues] = await Promise.all([
+  const [people, compliance, issues, reportable] = await Promise.all([
     loadDirectory(),
     getCompliancePeople(),
     getIssues({ status: "open" }),
+    getReportableIds(),
   ])
   const summary = summariseHrDirectory(
     people.map((p) => ({
@@ -33,6 +35,7 @@ export default async function HrReportIndexPage() {
     })),
     compliance,
     issues,
+    reportable,
   )
 
   const stats = [
@@ -49,7 +52,7 @@ export default async function HrReportIndexPage() {
       <PageHeader
         meta="People · HR"
         title="HR Report"
-        subtitle="Headcount, record gaps and open compliance issues for everyone in the People directory. Open a person for their record or, for apprentices, their printable pay record."
+        subtitle="Headcount, record gaps and open compliance issues for everyone in the People directory. Open a person for their record or, for anyone with pay data, their printable pay record."
       />
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
         <p className="rounded-md border border-border bg-secondary px-4 py-3 text-sm leading-relaxed text-foreground">

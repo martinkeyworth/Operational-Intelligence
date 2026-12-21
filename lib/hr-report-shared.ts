@@ -14,13 +14,13 @@ export function hrReportLinkFor(barberId: number, reportableIds: ReadonlySet<num
     return {
       href: `${HR_REPORT_INDEX}/${barberId}`,
       label: "HR report",
-      detail: "Printable record of pay, hours, declarations and compliance.",
+      detail: "Printable record of payslips, weekly pay, confirmation state, hours and compliance.",
     }
   }
   return {
     href: HR_REPORT_INDEX,
     label: "HR report",
-    detail: "No apprentice pay record for this person. Opens the HR summary for everyone.",
+    detail: "No pay data recorded for this person. Opens the HR summary for everyone.",
   }
 }
 
@@ -70,6 +70,8 @@ export function summariseHrDirectory(
   people: HrDirectoryPersonInput[],
   compliance: HrCompliancePersonInput[],
   issues: Pick<ComplianceIssue, "barberId" | "severity" | "status">[],
+  /** Everyone whose per-person report resolves (compliance set ∪ anyone with pay data). */
+  reportableIds?: ReadonlySet<number>,
 ): HrDirectorySummary {
   const complianceById = new Map(compliance.map((c) => [c.barberId, c]))
   const open = issues.filter((i) => i.status === "open")
@@ -104,7 +106,7 @@ export function summariseHrDirectory(
       gaps,
       openIssues: mine.length,
       topSeverity,
-      reportHref: c ? `${HR_REPORT_INDEX}/${p.id}` : null,
+      reportHref: c || reportableIds?.has(p.id) ? `${HR_REPORT_INDEX}/${p.id}` : null,
     }
   })
 

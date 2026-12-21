@@ -27,8 +27,11 @@ import {
   isRotaLeader,
 } from "@/lib/access-rules"
 import { loadDirectory } from "@/lib/people-tab"
-import { getCompliancePeople } from "@/lib/compliance"
 import { hrReportLinkFor } from "@/lib/hr-report-shared"
+import { getReportableIds } from "@/lib/hr-report"
+import { breachPanelProps, hrWriteBlock, loadBreaches } from "@/lib/hr-exception-breach"
+import { BreachPanel } from "@/components/hr/breach-panel"
+import { canPlaceBreach } from "@/lib/breach-shared"
 import { personLevel, personStatus } from "@/lib/people-tab-shared"
 import { EmploymentTypeCard } from "@/components/people/employment-type-card"
 import { employmentWriteBlock } from "@/lib/people/employment-type"
@@ -121,6 +124,8 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
         }))
       : null
   const employment = person.employment
+  const breachData = isHr ? await loadBreaches([barberId]).catch(() => null) : null
+  const breachBlock = isHr && canPlaceBreach(user) ? await hrWriteBlock() : null
   const canEditEmployment = canEditEmploymentType(user)
   const canPlan = canRatePbc(user, person.managerUserId)
   const canSeeOneToOneInputs = isSelf || canPlan || teamAdmin
@@ -133,7 +138,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
       label: "Employment history",
       detail: "Role, site, manager and status changes with their dates and evidence.",
     })
-    const reportable = new Set((await getCompliancePeople()).map((c) => c.barberId))
+    const reportable = await getReportableIds()
     history.push(hrReportLinkFor(barberId, reportable))
   }
 
@@ -241,6 +246,16 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
                 : null
             }
             today={today}
+          />
+        )}
+
+        {breachData && (
+          <BreachPanel
+            barberId={barberId}
+            personName={person.name}
+            canPlace={canPlaceBreach(user)}
+            writeBlock={breachBlock}
+            {...breachPanelProps(breachData.get(barberId))}
           />
         )}
 
