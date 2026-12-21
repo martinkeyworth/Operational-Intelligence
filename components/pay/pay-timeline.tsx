@@ -1,6 +1,6 @@
 import Link from "next/link"
 import type { PersonPayTimeline } from "@/lib/pay-oversight"
-import { payWeekStatusLabel, type SideState } from "@/lib/pay-oversight-shared"
+import { DUAL_LABEL, isHalfConfirmed, payWeekStatusLabel, type SideState } from "@/lib/pay-oversight-shared"
 
 const money = (n: number | null) => (n == null ? "—" : `£${n.toFixed(2)}`)
 const day = (iso: string | null) =>
@@ -14,15 +14,13 @@ function Side({ s }: { s: SideState }) {
       ? `${s.byName} · ${day(s.at)}`
       : s.state === "not-due"
         ? "Not due"
-        : s.state === "partial"
-          ? `Partial — ${s.source}`
-          : s.state === "disputed"
-            ? "Disputed"
-            : "Missing"
+        : s.state === "disputed"
+          ? `Disputed · ${day(s.at)}`
+          : "Outstanding"
   return (
     <span className="flex flex-col">
-      <span className={tone}>{label}</span>
-      {s.state === "confirmed" && s.source && <span className="text-xs text-muted-foreground">{s.source}</span>}
+      <span className={tone}>{s.state === "confirmed" ? `Confirmed · ${label}` : label}</span>
+      {(s.state === "confirmed" || s.state === "disputed") && s.source && <span className="text-xs text-muted-foreground">{s.source}</span>}
     </span>
   )
 }
@@ -38,8 +36,9 @@ export function PayTimeline({ t }: { t: PersonPayTimeline }) {
           Weekly pay timeline
         </h2>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {t.person.scope.reason}. A week is only fully confirmed when the individual confirms receipt AND their manager
-          confirms the payment was made. HR can see and chase, not confirm.
+          {t.person.scope.reason}. A week is only fully confirmed when the individual confirms they were paid correctly
+          AND their manager confirms the payment was made. Cash receipts are a separate record and never count as the
+          individual&apos;s weekly-pay confirmation. HR can see and chase, not confirm.
         </p>
         <p className="text-sm text-foreground">
           Payslips:{" "}
@@ -61,8 +60,9 @@ export function PayTimeline({ t }: { t: PersonPayTimeline }) {
                 <th scope="col" className="px-2 py-2 text-right font-medium">Gross</th>
                 <th scope="col" className="px-2 py-2 text-right font-medium">SSP</th>
                 <th scope="col" className="px-2 py-2 font-medium">Paid</th>
-                <th scope="col" className="px-2 py-2 font-medium">Individual (received)</th>
-                <th scope="col" className="px-2 py-2 font-medium">Manager (made)</th>
+                <th scope="col" className="px-2 py-2 font-medium">Individual (paid correctly)</th>
+                <th scope="col" className="px-2 py-2 font-medium">Manager (payment made)</th>
+                <th scope="col" className="px-2 py-2 font-medium">Cash receipts (separate)</th>
                 <th scope="col" className="px-4 py-2 font-medium">Status</th>
               </tr>
             </thead>
@@ -95,7 +95,17 @@ export function PayTimeline({ t }: { t: PersonPayTimeline }) {
                   </td>
                   <td className="px-2 py-2"><Side s={w.individual} /></td>
                   <td className="px-2 py-2"><Side s={w.manager} /></td>
+                  <td className="px-2 py-2 text-xs text-muted-foreground">
+                    {w.cashReceipt.state === "no-cash"
+                      ? "—"
+                      : w.cashReceipt.state === "disputed"
+                        ? "Cash disputed"
+                        : `${w.cashReceipt.confirmed}/${w.cashReceipt.total} received${w.cashReceipt.latestAt ? ` · ${day(w.cashReceipt.latestAt)}` : ""}`}
+                  </td>
                   <td className="px-4 py-2">
+                    <span className={`block text-xs font-medium ${isHalfConfirmed(w.dual) || w.dual === "disputed" ? "text-destructive" : "text-muted-foreground"}`}>
+                      {DUAL_LABEL[w.dual]}
+                    </span>
                     <Link
                       href={`/team/pay-confirm?barber=${t.person.barberId}&week=${w.weekEnding}`}
                       className="text-foreground underline-offset-2 hover:underline"
