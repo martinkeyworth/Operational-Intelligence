@@ -1,8 +1,7 @@
 // CPD / training action-plan chase — pure detection, cadence and routing.
 //
-// PREVIEW (21 Dec 2026). Sending is OFF unless CPD_CHASE_SEND_ENABLED=1 on
-// production. Cadence values marked PROPOSED are not set anywhere in the app
-// today and need Martin's approval.
+// Cadence approved by Martin 21 Dec 2026. Sending is OFF (dry run) unless
+// CPD_CHASE_SEND_ENABLED=1 on production; enabling sends needs separate approval.
 
 import { PEOPLE_LEAD_EMAIL, TRAINING_LEAD_EMAIL } from "@/lib/ceo-chase-policy-shared"
 
@@ -24,15 +23,15 @@ export const ALL_CPD_KINDS: string[] = Object.values(CPD_KINDS).flatMap((k) => [
 
 /**
  * Cadence. REVIEW_PERIOD is the app's existing rule (lib/learning.ts reviewDue:
- * never reviewed, or last review in an earlier calendar month). The rest are
- * PROPOSED and flagged for Martin's approval.
+ * never reviewed, or last review in an earlier calendar month). The rest were
+ * approved by Martin on 21 Dec 2026 (7-day grace, then weekly).
  */
 export const CPD_CADENCE = {
   reviewPeriod: "calendar-month" as const, // existing app rule
-  reviewGraceDays: 7, // PROPOSED: chase from the 8th of the month
-  actorRechaseDays: 7, // PROPOSED: re-chase the actor weekly
-  escalateAfterDays: 7, // PROPOSED: escalate 7 days after the first actor chase
-  escalationRechaseDays: 7, // PROPOSED: re-escalate weekly while unresolved
+  reviewGraceDays: 7, // APPROVED: chase from the 8th of the month
+  actorRechaseDays: 7, // APPROVED: re-chase the actor weekly
+  escalateAfterDays: 7, // APPROVED: escalate 7 days after the first actor chase
+  escalationRechaseDays: 7, // APPROVED: re-escalate weekly while unresolved
 }
 
 export interface CpdPerson {
