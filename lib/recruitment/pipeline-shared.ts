@@ -73,7 +73,8 @@ export function mapLegacyStage(stage: string, status: string): { stage: Pipeline
 
 // --- Owners ----------------------------------------------------------------
 
-export const SENDER = { name: "Martin Wallis-Keyworth", title: "CEO", email: "martin@lessthanzerobarbers.com" } as const
+/** Martin signs the outreach as CEO and is the only approver. He is not the From mailbox. */
+export const APPROVER = { name: "Martin Wallis-Keyworth", title: "CEO", email: "martin@lessthanzerobarbers.com" } as const
 export const FOLLOW_UP_OWNERS = [
   { key: "luke", name: "Luke Dilly", email: "luke@lessthanzerobarbers.com" },
   { key: "cosmin", name: "Cosmin Șustăr", email: "cosmin@lessthanzerobarbers.com" },
@@ -86,7 +87,69 @@ export function ownerForEmail(email: string | null | undefined): FollowUpOwnerKe
 }
 
 export function isApprover(email: string | null | undefined): boolean {
-  return (email ?? "").toLowerCase() === SENDER.email
+  return (email ?? "").toLowerCase() === APPROVER.email
+}
+
+// --- Functional sender mailboxes (Martin, 21 Dec) ----------------------------
+
+export const CANDIDATE_TYPES = [
+  "barber-chair",
+  "apprentice-placement",
+  "training-prospect",
+  "employer-academy",
+] as const
+export type CandidateType = (typeof CANDIDATE_TYPES)[number]
+
+export const CANDIDATE_TYPE_LABEL: Record<CandidateType, string> = {
+  "barber-chair": "Barber looking for a chair / job",
+  "apprentice-placement": "Apprentice looking for a placement",
+  "training-prospect": "Training prospect",
+  "employer-academy": "Employer looking for a training academy",
+}
+
+export function isCandidateType(v: unknown): v is CandidateType {
+  return typeof v === "string" && (CANDIDATE_TYPES as readonly string[]).includes(v)
+}
+
+export const MAILBOXES = {
+  hr: {
+    key: "hr",
+    address: "hr@lessthanzerobarbers.com",
+    function: "HR",
+    replyOwners: [
+      { name: "Luke Dilly", email: "luke@lessthanzerobarbers.com" },
+      { name: "Cosmin Șustăr", email: "cosmin@lessthanzerobarbers.com" },
+    ],
+  },
+  training: {
+    key: "training",
+    address: "training@lessthanzerobarbers.com",
+    function: "Training",
+    replyOwners: [{ name: "Ravi Bhachoo", email: "ravi@lessthanzerobarbers.com" }],
+  },
+} as const
+export type MailboxKey = keyof typeof MAILBOXES
+
+const MAILBOX_FOR_TYPE: Record<CandidateType, MailboxKey> = {
+  "barber-chair": "hr",
+  "apprentice-placement": "hr",
+  "training-prospect": "training",
+  "employer-academy": "training",
+}
+
+export type OutreachRoute = {
+  mailbox: MailboxKey
+  fromAddress: string
+  replyTo: string
+  replyFunction: string
+  replyOwners: readonly { name: string; email: string }[]
+}
+
+/** From + Reply-To mailbox and reply owners for a candidate type. null = type not set (never guessed). */
+export function routeOutreach(type: CandidateType | null | undefined): OutreachRoute | null {
+  if (!isCandidateType(type)) return null
+  const m = MAILBOXES[MAILBOX_FOR_TYPE[type]]
+  return { mailbox: m.key, fromAddress: m.address, replyTo: m.address, replyFunction: m.function, replyOwners: m.replyOwners }
 }
 
 // --- Template --------------------------------------------------------------
@@ -99,7 +162,7 @@ export const CHAIR_TERMS = [
   "Shareholding available once a career path is agreed",
 ] as const
 
-export const TEMPLATE_VERSION = "barber-outreach/1"
+export const TEMPLATE_VERSION = "barber-outreach/2"
 
 export const CHANNELS = ["Instagram", "TikTok", "Facebook", "Email", "Phone", "In person", "Other"] as const
 export type Channel = (typeof CHANNELS)[number]
@@ -117,11 +180,26 @@ export function missingPersonalisation(p: Partial<Personalisation>): (keyof Pers
   return REQUIRED_PERSONALISATION.filter((k) => !String(p[k] ?? "").trim())
 }
 
-export type RenderResult = { ok: true; text: string } | { ok: false; missing: (keyof Personalisation)[] }
+export type RenderResult =
+  | { ok: true; text: string; route: OutreachRoute }
+  | { ok: false; missing: (keyof Personalisation)[]; reason: string; route: OutreachRoute | null }
 
-export function renderOutreach(p: Partial<Personalisation>): RenderResult {
+/** Only the barber-chair wording has Martin's chair terms; other types have no approved wording yet. */
+export const TEMPLATE_AVAILABLE_FOR: readonly CandidateType[] = ["barber-chair"]
+
+export function renderOutreach(p: Partial<Personalisation>, type: CandidateType | null | undefined): RenderResult {
+  const route = routeOutreach(type)
+  if (!route) return { ok: false, missing: [], reason: "Candidate type not set — no sender mailbox chosen.", route: null }
+  if (!TEMPLATE_AVAILABLE_FOR.includes(type as CandidateType)) {
+    return {
+      ok: false,
+      missing: [],
+      reason: `No Martin-approved wording yet for "${CANDIDATE_TYPE_LABEL[type as CandidateType]}" — the chair terms only cover barbers.`,
+      route,
+    }
+  }
   const missing = missingPersonalisation(p)
-  if (missing.length) return { ok: false, missing }
+  if (missing.length) return { ok: false, missing, reason: `Missing: ${missing.join(", ")}.`, route }
   const name = p.name!.trim()
   const work = p.workLiked!.trim()
   const channel = p.channel!.trim()
@@ -141,7 +219,7 @@ export function renderOutreach(p: Partial<Personalisation>): RenderResult {
     "Martin",
     "CEO, Less Than Zero Barbers",
   ].join("\n")
-  return { ok: true, text }
+  return { ok: true, text, route }
 }
 
 // --- Reply handling ---------------------------------------------------------
@@ -156,16 +234,21 @@ export function classifyReply(reply: string): "Interested" | "Not interested" | 
 
 // --- Approval gate -----------------------------------------------------------
 
-export type Recipient = { candidateId: number; channel: string; handle: string }
+export type Recipient = { candidateId: number; channel: string; handle: string; fromMailbox: string }
 
 function normRecipient(r: Recipient): Recipient {
-  return { candidateId: r.candidateId, channel: r.channel.trim(), handle: r.handle.trim().toLowerCase() }
+  return {
+    candidateId: r.candidateId,
+    channel: r.channel.trim(),
+    handle: r.handle.trim().toLowerCase(),
+    fromMailbox: r.fromMailbox.trim().toLowerCase(),
+  }
 }
 
-/** sha256 over the exact recipient + exact text (text is byte-exact, not trimmed). */
+/** sha256 over the exact recipient, From mailbox and exact text (text is byte-exact, not trimmed). */
 export function approvalHash(r: Recipient, text: string): string {
   const n = normRecipient(r)
-  const canonical = JSON.stringify({ c: n.candidateId, ch: n.channel, h: n.handle, t: text, v: TEMPLATE_VERSION })
+  const canonical = JSON.stringify({ c: n.candidateId, ch: n.channel, h: n.handle, f: n.fromMailbox, t: text, v: TEMPLATE_VERSION })
   return createHash("sha256").update(canonical, "utf8").digest("hex")
 }
 
@@ -174,6 +257,7 @@ export type ApprovalRecord = {
   candidateId: number
   channel: string
   handle: string
+  fromMailbox: string
   text: string
   hash: string
   approvedByEmail: string
@@ -194,10 +278,16 @@ export function canMarkSent(args: {
   recipient: Recipient
   text: string
   stage: PipelineStage
+  candidateType: CandidateType | null
 }): SendCheck {
-  const { approval, recipient, text, stage } = args
+  const { approval, recipient, text, stage, candidateType } = args
   if (!isChaseable(stage)) return { ok: false, reason: `Candidate is ${stage} — no message may be sent.` }
   if (!recipient.handle.trim()) return { ok: false, reason: "No handle/contact for this candidate." }
+  const route = routeOutreach(candidateType)
+  if (!route) return { ok: false, reason: "Candidate type not set — no sender mailbox." }
+  if (recipient.fromMailbox.trim().toLowerCase() !== route.fromAddress) {
+    return { ok: false, reason: `Must send from ${route.fromAddress} for this candidate type.` }
+  }
   if (!approval) return { ok: false, reason: "Martin has not approved this message." }
   if (!isApprover(approval.approvedByEmail)) return { ok: false, reason: "Approval is not from Martin." }
   if (approval.revokedAt) return { ok: false, reason: "Approval was revoked." }
@@ -205,9 +295,14 @@ export function canMarkSent(args: {
   if (approval.candidateId !== recipient.candidateId) return { ok: false, reason: "Approval is for a different candidate." }
   const expected = approvalHash(recipient, text)
   if (approval.hash !== expected) {
-    return { ok: false, reason: "Recipient or text changed since Martin approved it — re-approval needed." }
+    return { ok: false, reason: "Recipient, sender mailbox or text changed since Martin approved it — re-approval needed." }
   }
-  if (approvalHash({ candidateId: approval.candidateId, channel: approval.channel, handle: approval.handle }, approval.text) !== approval.hash) {
+  if (
+    approvalHash(
+      { candidateId: approval.candidateId, channel: approval.channel, handle: approval.handle, fromMailbox: approval.fromMailbox },
+      approval.text,
+    ) !== approval.hash
+  ) {
     return { ok: false, reason: "Stored approval record does not match its own hash." }
   }
   return { ok: true, approvalId: approval.id }
