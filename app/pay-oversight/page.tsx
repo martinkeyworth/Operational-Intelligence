@@ -5,8 +5,8 @@ import { AppShell } from "@/components/app-shell"
 import { AccessNotice } from "@/components/access-notice"
 import { PageHeader } from "@/components/ui-bits"
 import { loadPayOversight, type PersonPayTimeline } from "@/lib/pay-oversight"
-import { loadBreaches } from "@/lib/hr-exception-breach"
-import { canPlaceBreach, fmtPence } from "@/lib/breach-shared"
+import { breachExcludedBarberIds, loadBreaches } from "@/lib/hr-exception-breach"
+import { breachEligible, canPlaceBreach, fmtPence } from "@/lib/breach-shared"
 import {
   countByOwner,
   countHalfConfirmed,
@@ -41,10 +41,15 @@ export default async function PayOversightPage({ searchParams }: { searchParams:
     )
 
   const halfOnly = (await searchParams).filter === "half"
-  const [{ items, timelines }, breaches] = await Promise.all([
+  const [{ items, timelines }, breaches, breachExcluded] = await Promise.all([
     loadPayOversight(),
     loadBreaches().catch(() => new Map()),
+    breachExcludedBarberIds(),
   ])
+  const breachPeople = breachEligible(
+    timelines.map((t) => t.person),
+    breachExcluded,
+  )
   const canBreach = canPlaceBreach(user)
   const open = items.filter((i) => i.owner !== "Record only")
   const halfCount = countHalfConfirmed(timelines)
@@ -110,20 +115,20 @@ export default async function PayOversightPage({ searchParams }: { searchParams:
             </p>
           </header>
           <ul className="flex flex-col divide-y divide-border">
-            {timelines.map((t) => {
-              const b = breaches.get(t.person.barberId)
+            {breachPeople.map((person) => {
+              const b = breaches.get(person.barberId)
               const open = b ? b.ledger.breaches.filter((x: { cleared: boolean }) => !x.cleared).length : 0
               return (
-                <li key={t.person.barberId} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <li key={person.barberId} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <span className="flex flex-col">
-                    <span className="text-sm font-medium text-foreground">{t.person.name}</span>
+                    <span className="text-sm font-medium text-foreground">{person.name}</span>
                     <span className="text-xs text-muted-foreground">
                       {b && b.breaches.length
                         ? `${open} open of ${b.breaches.length} · outstanding ${fmtPence(b.ledger.outstandingPence)}${b.ledger.creditPence ? ` · credit ${fmtPence(b.ledger.creditPence)}` : ""}`
                         : "No breaches"}
                     </span>
                   </span>
-                  <Link href={`/people/${t.person.barberId}#breach`} className="text-sm font-medium text-foreground underline-offset-4 hover:underline">
+                  <Link href={`/people/${person.barberId}#breach`} className="text-sm font-medium text-foreground underline-offset-4 hover:underline">
                     {canBreach ? "Place in breach / view" : "View"}
                   </Link>
                 </li>
