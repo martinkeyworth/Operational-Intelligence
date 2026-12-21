@@ -7,6 +7,7 @@ import { meHubCards, type MeCard } from "@/lib/hubs-shared"
 import { ChevronRight } from "lucide-react"
 import { isHrUser } from "@/lib/access-rules"
 import { PayOversightCard } from "@/components/pay/pay-oversight-card"
+import { MyWeeklyPay } from "@/components/pay/my-weekly-pay"
 
 export const metadata = {
   title: "Me · LTZ Governance",
@@ -32,6 +33,7 @@ export default async function MeHubPage() {
         subtitle={total === 0 ? "Nothing is waiting for you right now." : `${total} item${total === 1 ? "" : "s"} waiting for you.`}
       />
       <div className="grid grid-cols-1 gap-4 px-5 py-6 md:grid-cols-2 md:px-8 xl:grid-cols-3">
+        <MyWeeklyPay user={{ id: user.id, name: user.name }} />
         {cards.map((c) => (
           <HubCard key={c.key} card={c} />
         ))}

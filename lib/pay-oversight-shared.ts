@@ -41,9 +41,12 @@ export function valueInForce<T>(events: readonly { effectiveFrom: string; value:
 
 export type PaySide = "individual" | "manager"
 export const SIDE_ROLE_LABEL: Record<PaySide, string> = {
-  individual: "Individual (payment received)",
+  individual: "Individual (paid correctly)",
   manager: "Manager (payment made)",
 }
+
+export type PayOutcome = "confirmed" | "disputed"
+export const DISPUTE_REASON_MAX = 500
 
 export type PaymentInput = {
   id: number
@@ -65,12 +68,16 @@ export type ConfirmationRow = {
   confirmedByName: string
   confirmedAt: string
   withdrawnAt: string | null
+  /** Rows written before the dispute column existed are confirmations. */
+  outcome?: PayOutcome
+  note?: string | null
 }
 
 export type SideState = {
   side: PaySide
   roleLabel: string
-  state: "confirmed" | "missing" | "partial" | "disputed" | "not-due"
+  /** "missing" is shown to people as "Outstanding". */
+  state: "confirmed" | "missing" | "disputed" | "not-due"
   byName: string | null
   at: string | null
   /** Where the evidence came from. */
@@ -112,6 +119,12 @@ export type PayWeekRow = {
   payments: PaymentInput[]
   individual: SideState
   manager: SideState
+  /**
+   * Cash-receipt confirmations ("I received this cash"). A SEPARATE record:
+   * never counted as the individual's weekly-pay confirmation.
+   */
+  cashReceipt: CashReceiptState
+  dual: DualStatus
   fullyConfirmed: boolean
   /** Who the week is still waiting on, in order. Empty when complete or not due. */
   awaiting: { side: PaySide | "hours" | "pay"; who: string }[]
@@ -121,10 +134,82 @@ export type PayWeekRow = {
   managerName: string | null
 }
 
+export type CashReceiptState = {
+  state: "all" | "some" | "none" | "disputed" | "no-cash"
+  confirmed: number
+  total: number
+  latestAt: string | null
+}
+
+/**
+ * Per-week dual status. "Half-confirmed" = exactly one side confirmed — Cosmin /
+ * Luke chase the other side.
+ */
+export type DualStatus = "both" | "half-manager-only" | "half-individual-only" | "outstanding" | "disputed" | "not-due" | "out-of-scope"
+
+export const DUAL_LABEL: Record<DualStatus, string> = {
+  both: "Both confirmed",
+  "half-manager-only": "Half-confirmed — individual outstanding",
+  "half-individual-only": "Half-confirmed — manager outstanding",
+  outstanding: "Both outstanding",
+  disputed: "Disputed by individual",
+  "not-due": "Not due",
+  "out-of-scope": "Out of scope",
+}
+
+export const isHalfConfirmed = (d: DualStatus) => d === "half-manager-only" || d === "half-individual-only"
+
+/**
+ * The individual's own to-do: finished, paid, in-scope weeks they have not
+ * confirmed, oldest first. Nothing is ever pre-confirmed.
+ */
+export function myPayWeeksToConfirm(weeks: readonly PayWeekRow[]) {
+  const due = weeks.filter((w) => w.scope.kind !== "excluded" && w.individual.state !== "not-due")
+  return {
+    outstanding: due.filter((w) => w.individual.state === "missing").sort((a, b) => a.weekEnding.localeCompare(b.weekEnding)),
+    disputed: due.filter((w) => w.individual.state === "disputed"),
+    confirmedCount: due.filter((w) => w.individual.state === "confirmed").length,
+  }
+}
+
+export function countHalfConfirmed(timelines: readonly { weeks: readonly PayWeekRow[] }[]) {
+  return timelines.reduce((n, t) => n + t.weeks.filter((w) => isHalfConfirmed(w.dual)).length, 0)
+}
+
 const money = (n: number) => Math.round(n * 100) / 100
 
 function liveRows(rows: readonly ConfirmationRow[], side: PaySide) {
   return rows.filter((r) => r.side === side && !r.withdrawnAt)
+}
+
+function cashReceiptState(person: PayPerson, payments: readonly PaymentInput[]): CashReceiptState {
+  const cash = payments.filter((p) => p.method === "cash")
+  if (!cash.length) return { state: "no-cash", confirmed: 0, total: 0, latestAt: null }
+  const own = cash.filter((p) => p.receivedAt && person.userId && p.receivedByUserId === person.userId)
+  const latestAt = own.map((p) => p.receivedAt!).sort().at(-1) ?? null
+  const state = cash.some((p) => p.disputedAt) ? "disputed" : own.length === cash.length ? "all" : own.length ? "some" : "none"
+  return { state, confirmed: own.length, total: cash.length, latestAt }
+}
+
+/**
+ * Can this viewer record `outcome` on `side` now? Wraps canConfirmPaySide with
+ * the one-live-row rule: a side already confirmed (or individually disputed)
+ * can't be recorded again. Disputes are individual-only.
+ */
+export function canRecordPaySide(
+  viewerUserId: string | null,
+  side: PaySide,
+  outcome: PayOutcome,
+  person: Pick<PayPerson, "userId" | "managerUserId" | "scope">,
+  week: { finished: boolean; gross: number | null; paid: number },
+  current: Pick<SideState, "state">,
+): { ok: true } | { ok: false; reason: string } {
+  if (outcome === "disputed" && side !== "individual") return { ok: false, reason: "Only the person paid can raise a pay dispute." }
+  const base = canConfirmPaySide(viewerUserId, side, person, week)
+  if (!base.ok) return base
+  if (current.state === "confirmed") return { ok: false, reason: "This week is already confirmed." }
+  if (current.state === "disputed") return { ok: false, reason: "A dispute is open for this week — HR must resolve it first." }
+  return { ok: true }
 }
 
 /** Is `viewerUserId` allowed to confirm `side` for this person/week? */
@@ -160,21 +245,14 @@ function individualSide(person: PayPerson, w: PayWeekInput, gross: number | null
     return ok
   })
   if (!gross || paid <= 0) return { ...base, state: "not-due", byName: null, at: null, source: null, rejected }
-  if (w.payments.some((p) => p.disputedAt))
-    return { ...base, state: "disputed", byName: person.name, at: w.payments.find((p) => p.disputedAt)!.disputedAt, source: "Payment disputed", rejected }
+  // Only a genuine weekly-pay row by the person counts. Cash receipts are a
+  // separate record (cashReceipt) and are never converted into this side.
   if (valid.length) {
     const r = valid[valid.length - 1]
+    if (r.outcome === "disputed")
+      return { ...base, state: "disputed", byName: r.confirmedByName, at: r.confirmedAt, source: r.note ? `Dispute: ${r.note}` : "Pay disputed", rejected }
     return { ...base, state: "confirmed", byName: r.confirmedByName, at: r.confirmedAt, source: "Weekly pay confirmation", rejected }
   }
-  // Existing evidence: the person confirmed each cash payment themselves.
-  const own = w.payments.filter((p) => p.receivedAt && person.userId && p.receivedByUserId === person.userId)
-  for (const p of w.payments)
-    if (p.receivedAt && p.receivedByUserId !== person.userId) rejected.push(`Receipt for payment #${p.id} not by ${person.name}`)
-  if (w.payments.length && own.length === w.payments.length && paid >= gross) {
-    const latest = own.map((p) => p.receivedAt!).sort().at(-1)!
-    return { ...base, state: "confirmed", byName: own[0].receivedByName, at: latest, source: `Cash receipt confirmed for ${own.length} payment${own.length === 1 ? "" : "s"}`, rejected }
-  }
-  if (own.length) return { ...base, state: "partial", byName: own[0].receivedByName, at: own.map((p) => p.receivedAt!).sort().at(-1)!, source: `${own.length} of ${w.payments.length} payments confirmed`, rejected }
   return { ...base, state: "missing", byName: null, at: null, source: null, rejected }
 }
 
@@ -182,7 +260,9 @@ function managerSide(person: PayPerson, w: PayWeekInput, gross: number | null, p
   const base = { side: "manager" as const, roleLabel: SIDE_ROLE_LABEL.manager }
   const rejected: string[] = []
   const valid = liveRows(w.confirmations, "manager").filter((r) => {
-    const ok = !!person.managerUserId && r.confirmedByUserId === person.managerUserId && r.confirmedByUserId !== person.userId
+    const ok =
+      r.outcome !== "disputed" &&
+      !!person.managerUserId && r.confirmedByUserId === person.managerUserId && r.confirmedByUserId !== person.userId
     if (!ok) rejected.push(`${r.confirmedByName} was not ${person.name}'s manager for this week`)
     return ok
   })
@@ -210,15 +290,30 @@ export function buildPayWeek(person: PayPerson, w: PayWeekInput): PayWeekRow {
   const manager = managerSide(person, w, gross, paid)
   const fullyConfirmed =
     person.scope.kind === "included" && individual.state === "confirmed" && manager.state === "confirmed" && owed === 0
+  const cashReceipt = cashReceiptState(person, w.payments)
+  const dual: DualStatus =
+    person.scope.kind === "excluded"
+      ? "out-of-scope"
+      : individual.state === "not-due" && manager.state === "not-due"
+        ? "not-due"
+        : individual.state === "disputed"
+          ? "disputed"
+          : individual.state === "confirmed" && manager.state === "confirmed"
+            ? "both"
+            : manager.state === "confirmed"
+              ? "half-manager-only"
+              : individual.state === "confirmed"
+                ? "half-individual-only"
+                : "outstanding"
 
   const awaiting: PayWeekRow["awaiting"] = []
   if (person.scope.kind !== "excluded" && w.finished) {
     const mgr = person.managerName ? `${person.managerName} (manager)` : "No manager recorded — HR"
     if (hoursState !== "confirmed") awaiting.push({ side: "hours", who: mgr })
     else if (gross != null && owed! > 0) awaiting.push({ side: "pay", who: "HR (Martin / Cosmin / Luke) — record payment" })
-    if (individual.state === "missing" || individual.state === "partial")
-      awaiting.push({ side: "individual", who: `${person.name} (individual)` })
-    if (individual.state === "disputed") awaiting.push({ side: "individual", who: "HR — payment disputed" })
+    if (individual.state === "missing") awaiting.push({ side: "individual", who: `${person.name} (individual)` })
+    if (individual.state === "disputed") awaiting.push({ side: "individual", who: "HR — pay disputed by individual" })
+    else if (cashReceipt.state === "disputed") awaiting.push({ side: "pay", who: "HR — cash payment disputed" })
     if (manager.state === "missing") awaiting.push({ side: "manager", who: mgr })
   }
 
@@ -236,6 +331,8 @@ export function buildPayWeek(person: PayPerson, w: PayWeekInput): PayWeekRow {
     payments: w.payments,
     individual,
     manager,
+    cashReceipt,
+    dual,
     fullyConfirmed,
     awaiting,
     scope: person.scope,
@@ -260,7 +357,10 @@ export function payWeekStatusLabel(r: PayWeekRow): string {
 // ---------------------------------------------------------------------------
 // HR oversight queue — visible to HR, never assigned to HR's personal actions.
 
-export type OversightCategory = "Hours" | "Pay confirmation" | "TaxAssist" | "Payslip" | "Pay terms" | "Scope"
+export type OversightCategory = "Hours" | "Half-confirmed" | "Pay confirmation" | "TaxAssist" | "Payslip" | "Pay terms" | "Scope"
+
+/** Chasers for half-confirmed weeks (Martin is never chased, per the CEO no-chase rule). */
+export const HALF_CONFIRMED_CHASERS = "Cosmin / Luke (chase)"
 
 export type OversightItem = {
   key: string
@@ -304,7 +404,23 @@ export function buildPayOversight(input: OversightInput): OversightItem[] {
         owner: HR_OWNER_LABEL,
         href: `/people/${person.barberId}#employment`,
       })
-    for (const w of weeks)
+    for (const w of weeks) {
+      if (isHalfConfirmed(w.dual)) {
+        const missingSide = w.dual === "half-manager-only" ? "individual" : "manager"
+        const done = missingSide === "individual" ? w.manager : w.individual
+        out.push({
+          key: `half:${person.barberId}:${w.weekEnding}`,
+          category: "Half-confirmed",
+          barberId: person.barberId,
+          title: `${person.name} w/e ${fmtWeek(w.weekEnding)}: Half-confirmed`,
+          detail: `${done.roleLabel} confirmed by ${done.byName ?? "—"}; ${SIDE_ROLE_LABEL[missingSide]} outstanding (${
+            missingSide === "individual" ? person.name : w.managerName ?? "no manager recorded"
+          }).`,
+          awaiting: HALF_CONFIRMED_CHASERS,
+          owner: HALF_CONFIRMED_CHASERS,
+          href: `/people/${person.barberId}#pay-timeline`,
+        })
+      }
       for (const a of w.awaiting) {
         const cat: OversightCategory = a.side === "hours" ? "Hours" : "Pay confirmation"
         const title =
@@ -312,7 +428,7 @@ export function buildPayOversight(input: OversightInput): OversightItem[] {
             ? `${person.name} w/e ${fmtWeek(w.weekEnding)}: hours ${w.hoursState === "not-started" ? "not recorded" : "awaiting confirmation"}`
             : a.side === "pay"
               ? `${person.name} w/e ${fmtWeek(w.weekEnding)}: £${(w.owed ?? 0).toFixed(2)} still owed`
-              : `${person.name} w/e ${fmtWeek(w.weekEnding)}: ${a.side === "individual" ? "payment received" : "payment made"} not confirmed`
+              : `${person.name} w/e ${fmtWeek(w.weekEnding)}: ${a.side === "individual" ? "paid correctly" : "payment made"} not confirmed`
         out.push({
           key: `${a.side}:${person.barberId}:${w.weekEnding}`,
           category: cat,
@@ -327,6 +443,7 @@ export function buildPayOversight(input: OversightInput): OversightItem[] {
               : `/team/pay-confirm?barber=${person.barberId}&week=${w.weekEnding}`,
         })
       }
+    }
     const paidWeeks = weeks.filter((w) => w.paid > 0).length
     if (person.scope.kind !== "excluded" && paidWeeks > 0 && payslipCount === 0)
       out.push({
@@ -398,6 +515,9 @@ export function payAuditExportRow(person: PayPerson, r: PayWeekRow, payslipCount
     manager_role: r.manager.roleLabel,
     manager_name: r.manager.byName ?? "",
     manager_at: r.manager.at ?? "",
+    dual_status: DUAL_LABEL[r.dual],
+    cash_receipts_confirmed: r.cashReceipt.state === "no-cash" ? "" : `${r.cashReceipt.confirmed}/${r.cashReceipt.total}`,
+    cash_receipt_note: "Cash receipt is a separate record, not a weekly-pay confirmation",
     fully_confirmed: r.fullyConfirmed ? "yes" : "no",
     payslip_status: payslipCount > 0 ? `${payslipCount} on file` : "none generated",
   }

@@ -15,6 +15,10 @@ import {
   buildPayWeek,
   payWeekStatusLabel,
   payAuditExportRow,
+  canRecordPaySide,
+  countHalfConfirmed,
+  buildPayOversight,
+  myPayWeeksToConfirm,
   type PayPerson,
   type PayWeekInput,
 } from "../lib/pay-oversight-shared"
@@ -137,21 +141,28 @@ test("cannot confirm before week ends, with no pay, or when out of scope", () =>
   assert.equal(canConfirmPaySide(JAKE, "individual", person(payScope("self-employed", false)), wk).ok, false)
 })
 
-test("existing cash receipt by the person counts as individual side; manager still missing", () => {
+test("cash receipt is a separate record: never counts as the individual's weekly-pay confirmation", () => {
   const r = buildPayWeek(person(), pay())
-  assert.equal(r.individual.state, "confirmed")
-  assert.equal(r.individual.byName, "Jake Wright")
+  assert.equal(r.individual.state, "missing")
+  assert.equal(r.cashReceipt.state, "all")
+  assert.equal(r.cashReceipt.confirmed, 1)
   assert.equal(r.manager.state, "missing")
+  assert.equal(r.dual, "outstanding")
   assert.equal(r.fullyConfirmed, false)
-  assert.notEqual(payWeekStatusLabel(r), "Fully confirmed (individual + manager)")
-  assert.deepEqual(r.awaiting.map((a) => a.side), ["manager"])
+  assert.deepEqual(r.awaiting.map((a) => a.side), ["individual", "manager"])
 })
 
 test("fully confirmed only with BOTH sides", () => {
   const r = buildPayWeek(
     person(),
-    pay({ confirmations: [{ id: 1, side: "manager", confirmedByUserId: COSMIN, confirmedByName: "Cosmin", confirmedAt: "2026-12-06T09:00:00Z", withdrawnAt: null }] }),
+    pay({
+      confirmations: [
+        { id: 1, side: "manager", confirmedByUserId: COSMIN, confirmedByName: "Cosmin", confirmedAt: "2026-12-06T09:00:00Z", withdrawnAt: null },
+        { id: 2, side: "individual", confirmedByUserId: JAKE, confirmedByName: "Jake Wright", confirmedAt: "2026-12-06T10:00:00Z", withdrawnAt: null },
+      ],
+    }),
   )
+  assert.equal(r.dual, "both")
   assert.equal(r.fullyConfirmed, true)
   assert.equal(payWeekStatusLabel(r), "Fully confirmed (individual + manager)")
   const row = payAuditExportRow(person(), r, 0)
@@ -185,7 +196,7 @@ test("receipt recorded by someone else does not count for the individual", () =>
   assert.equal(r.individual.state, "missing")
 })
 
-test("split payment: one of two receipts confirmed = partial", () => {
+test("split payment: one of two cash receipts = 'some', individual still outstanding", () => {
   const p1 = pay().payments[0]
   const r = buildPayWeek(
     person(),
@@ -197,8 +208,75 @@ test("split payment: one of two receipts confirmed = partial", () => {
       ],
     }),
   )
-  assert.equal(r.individual.state, "partial")
+  assert.equal(r.individual.state, "missing")
+  assert.equal(r.cashReceipt.state, "some")
   assert.equal(r.ssp, 24.91)
+})
+
+const mgrRow = { id: 1, side: "manager" as const, confirmedByUserId: COSMIN, confirmedByName: "Cosmin", confirmedAt: "2026-12-06T09:00:00Z", withdrawnAt: null }
+const indRow = { id: 2, side: "individual" as const, confirmedByUserId: JAKE, confirmedByName: "Jake Wright", confirmedAt: "2026-12-06T10:00:00Z", withdrawnAt: null }
+
+test("individual record: only the person; manager/HR/another person cannot confirm or dispute as the individual", () => {
+  const p = person()
+  const none = { state: "missing" as const }
+  assert.equal(canRecordPaySide(JAKE, "individual", "confirmed", p, wk, none).ok, true)
+  assert.equal(canRecordPaySide(JAKE, "individual", "disputed", p, wk, none).ok, true)
+  for (const other of [COSMIN, MARTIN, "someone-else", null]) {
+    assert.equal(canRecordPaySide(other, "individual", "confirmed", p, wk, none).ok, false)
+    assert.equal(canRecordPaySide(other, "individual", "disputed", p, wk, none).ok, false)
+  }
+  assert.equal(canRecordPaySide(COSMIN, "manager", "disputed", p, wk, none).ok, false) // disputes are individual-only
+})
+
+test("a week cannot be confirmed twice, nor before it ends (no pre-confirm)", () => {
+  const p = person()
+  assert.equal(canRecordPaySide(JAKE, "individual", "confirmed", p, wk, { state: "confirmed" }).ok, false)
+  assert.equal(canRecordPaySide(JAKE, "individual", "disputed", p, wk, { state: "confirmed" }).ok, false)
+  assert.equal(canRecordPaySide(JAKE, "individual", "confirmed", p, wk, { state: "disputed" }).ok, false)
+  assert.equal(canRecordPaySide(JAKE, "individual", "confirmed", p, { ...wk, finished: false }, { state: "missing" }).ok, false)
+  assert.equal(canRecordPaySide(COSMIN, "manager", "confirmed", p, wk, { state: "confirmed" }).ok, false)
+})
+
+test("individual row by another user is rejected even if stored", () => {
+  const r = buildPayWeek(person(), pay({ confirmations: [{ ...indRow, confirmedByUserId: COSMIN, confirmedByName: "Cosmin" }] }))
+  assert.equal(r.individual.state, "missing")
+  assert.equal(r.individual.rejected.length, 1)
+})
+
+test("dispute does not count as confirmed", () => {
+  const r = buildPayWeek(person(), pay({ confirmations: [mgrRow, { ...indRow, outcome: "disputed", note: "Short £10" }] }))
+  assert.equal(r.individual.state, "disputed")
+  assert.equal(r.dual, "disputed")
+  assert.equal(r.fullyConfirmed, false)
+  assert.ok(r.awaiting.some((a) => a.who.includes("disputed")))
+})
+
+test("half-confirmed flag: manager only / individual only, with chasers Cosmin/Luke and a count", () => {
+  const mOnly = buildPayWeek(person(), pay({ confirmations: [mgrRow] }))
+  const iOnly = buildPayWeek(person(), pay({ confirmations: [indRow] }))
+  const both = buildPayWeek(person(), pay({ confirmations: [mgrRow, indRow] }))
+  assert.equal(mOnly.dual, "half-manager-only")
+  assert.equal(iOnly.dual, "half-individual-only")
+  assert.equal(both.dual, "both")
+  assert.equal(countHalfConfirmed([{ weeks: [mOnly, iOnly, both] }]), 2)
+  const items = buildPayOversight({
+    people: [{ person: person(), weeks: [mOnly, both], payslipCount: 1 }],
+    taxassistRuns: [],
+    payTerms: [],
+  })
+  const half = items.filter((i) => i.category === "Half-confirmed")
+  assert.equal(half.length, 1)
+  assert.equal(half[0].owner, "Cosmin / Luke (chase)")
+  assert.ok(!half[0].owner.includes("Martin"))
+})
+
+test("my weeks to confirm: outstanding oldest first, nothing pre-confirmed", () => {
+  const a = buildPayWeek(person(), pay({ weekEnding: "2026-12-12" }))
+  const b = buildPayWeek(person(), pay({ weekEnding: "2026-11-28" }))
+  const c = buildPayWeek(person(), pay({ weekEnding: "2026-12-05", confirmations: [indRow] }))
+  const m = myPayWeeksToConfirm([a, b, c])
+  assert.deepEqual(m.outstanding.map((w) => w.weekEnding), ["2026-11-28", "2026-12-12"])
+  assert.equal(m.confirmedCount, 1)
 })
 
 test("hours not confirmed: awaiting manager first", () => {

@@ -11,9 +11,11 @@ import { isApprenticeRole } from "@/lib/apprentice-target-shared"
 import {
   buildPayOversight,
   buildPayWeek,
-  canConfirmPaySide,
+  canRecordPaySide,
+  DISPUTE_REASON_MAX,
   payScope,
   SIDE_ROLE_LABEL,
+  type PayOutcome,
   valueInForce,
   type ConfirmationRow,
   type EmploymentType,
@@ -51,6 +53,23 @@ export const payConfirmSchemaReady = cache(async (): Promise<boolean> => {
   }
 })
 
+/** scripts/pay-week-individual-confirm.sql applied (outcome + dispute columns). */
+export const individualConfirmSchemaReady = cache(async (): Promise<boolean> => {
+  try {
+    const [r] = await rows(sql`select exists (select 1 from information_schema.columns
+      where table_name = 'pay_week_confirmations' and column_name = 'outcome') as ok`)
+    return r?.ok === true
+  } catch {
+    return false
+  }
+})
+
+/** The signed-in person's own barber id (never someone else's). */
+export async function barberIdForUser(userId: string): Promise<number | null> {
+  const [r] = await rows(sql`select id from barbers where user_id = ${userId} order by active desc, id limit 1`)
+  return r ? Number(r.id) : null
+}
+
 export type PersonPayTimeline = { person: PayPerson; weeks: PayWeekRow[]; payslipCount: number; currentWeek: string }
 
 /**
@@ -85,8 +104,12 @@ export async function loadPayTimelines(barberIds?: number[]): Promise<PersonPayT
     rows(sql`select barber_id, count(*)::int as n from apprentice_payslips where barber_id in (${idList}) group by 1`),
     rows(sql`select id, name from "user"`),
     ready
-      ? rows(sql`select id, barber_id, week_ending, side, confirmed_by_user_id, confirmed_by_name, confirmed_at, withdrawn_at
-                 from pay_week_confirmations where barber_id in (${idList})`)
+      ? (await individualConfirmSchemaReady())
+        ? rows(sql`select id, barber_id, week_ending, side, confirmed_by_user_id, confirmed_by_name, confirmed_at, withdrawn_at,
+                          outcome, dispute_reason
+                   from pay_week_confirmations where barber_id in (${idList})`)
+        : rows(sql`select id, barber_id, week_ending, side, confirmed_by_user_id, confirmed_by_name, confirmed_at, withdrawn_at
+                   from pay_week_confirmations where barber_id in (${idList})`)
       : Promise.resolve([] as Row[]),
   ])
   const userName = new Map(users.map((u) => [String(u.id), String(u.name)]))
@@ -162,6 +185,8 @@ export async function loadPayTimelines(barberIds?: number[]): Promise<PersonPayT
           confirmedByName: String(x.confirmed_by_name),
           confirmedAt: ts(x.confirmed_at)!,
           withdrawnAt: ts(x.withdrawn_at),
+          outcome: x.outcome === "disputed" ? "disputed" : "confirmed",
+          note: (x.dispute_reason as string | null) ?? null,
         }))
       const input: PayWeekInput = {
         weekEnding: we,
@@ -217,14 +242,22 @@ export async function loadPayOversight(): Promise<PayOversight> {
 export const PAY_CONFIRM_LOCK =
   "Pay confirmations are switched off here: they only record on the live app once scripts/pay-week-confirmations.sql is applied."
 
-/** Record one side. Refuses outside production or before the migration. */
+/**
+ * Record one side (confirm, or individual dispute). Refuses outside production
+ * or before the migrations. Identity comes from the session only — there is no
+ * on-behalf, override or bulk path.
+ */
 export async function recordPayConfirmation(
   viewer: { id: string; name: string },
   barberId: number,
   weekEnding: string,
   side: PaySide,
+  outcome: PayOutcome = "confirmed",
+  disputeReason: string | null = null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (process.env.VERCEL_ENV !== "production" || !(await payConfirmSchemaReady())) return { ok: false, error: PAY_CONFIRM_LOCK }
+  const extended = await individualConfirmSchemaReady()
+  if (side === "individual" && !extended) return { ok: false, error: PAY_CONFIRM_LOCK }
   const [t] = await loadPayTimelines([barberId])
   const week = t?.weeks.find((w) => w.weekEnding === weekEnding)
   if (!t || !week) return { ok: false, error: "Unknown pay week." }
@@ -236,13 +269,20 @@ export async function recordPayConfirmation(
          and effective_from <= ${weekEnding}::date order by effective_from desc, id desc limit 1),
       (select manager_user_id from barbers where id = ${barberId})) as mid`)
   personForWeek.managerUserId = (m?.mid as string | null) ?? null
-  const decision = canConfirmPaySide(viewer.id, side, personForWeek, wk)
+  const decision = canRecordPaySide(viewer.id, side, outcome, personForWeek, wk, side === "individual" ? week.individual : week.manager)
   if (!decision.ok) return { ok: false, error: decision.reason }
-  if ((side === "individual" ? week.individual : week.manager).state === "confirmed")
-    return { ok: false, error: "This side is already confirmed." }
-  await db.execute(sql`insert into pay_week_confirmations
-      (barber_id, week_ending, side, confirmed_by_user_id, confirmed_by_name, role_label, gross, paid)
-      values (${barberId}, ${weekEnding}::date, ${side}, ${viewer.id}, ${viewer.name}, ${SIDE_ROLE_LABEL[side]}, ${week.gross}, ${week.paid})
-      on conflict do nothing`)
+  const reason = outcome === "disputed" ? (disputeReason ?? "").trim().slice(0, DISPUTE_REASON_MAX) : null
+  if (outcome === "disputed" && !reason) return { ok: false, error: "Say what is wrong with your pay." }
+  const res = extended
+    ? await db.execute(sql`insert into pay_week_confirmations
+        (barber_id, week_ending, side, confirmed_by_user_id, confirmed_by_name, role_label, gross, paid, outcome, dispute_reason)
+        values (${barberId}, ${weekEnding}::date, ${side}, ${viewer.id}, ${viewer.name}, ${SIDE_ROLE_LABEL[side]}, ${week.gross}, ${week.paid}, ${outcome}, ${reason})
+        on conflict do nothing returning id`)
+    : await db.execute(sql`insert into pay_week_confirmations
+        (barber_id, week_ending, side, confirmed_by_user_id, confirmed_by_name, role_label, gross, paid)
+        values (${barberId}, ${weekEnding}::date, ${side}, ${viewer.id}, ${viewer.name}, ${SIDE_ROLE_LABEL[side]}, ${week.gross}, ${week.paid})
+        on conflict do nothing returning id`)
+  const inserted = ((res as unknown as { rows?: Row[] }).rows ?? (res as unknown as Row[])).length
+  if (!inserted) return { ok: false, error: "This week is already recorded." }
   return { ok: true }
 }

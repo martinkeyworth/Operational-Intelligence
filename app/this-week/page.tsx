@@ -7,6 +7,7 @@ import { getSubmissionStatus, submissionHref } from "@/lib/submissions"
 import { groupThisWeek, thisWeekVisible, type WeekState } from "@/lib/hubs-shared"
 import { isHrUser } from "@/lib/access-rules"
 import { PayOversightCard } from "@/components/pay/pay-oversight-card"
+import { MyWeeklyPay } from "@/components/pay/my-weekly-pay"
 
 export const metadata = {
   title: "This week · LTZ Governance",
@@ -52,6 +53,7 @@ export default async function ThisWeekPage() {
         }
       />
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
+        <MyWeeklyPay user={{ id: user.id, name: user.name }} />
         {isHrUser(user) && <PayOversightCard />}
         {groups.map((g) => (
           <section key={g.category} aria-labelledby={`wk-${g.category}`} className="rounded-lg border border-border bg-card">

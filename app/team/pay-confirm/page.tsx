@@ -4,8 +4,8 @@ import { AppShell } from "@/components/app-shell"
 import { AccessNotice } from "@/components/access-notice"
 import { PageHeader } from "@/components/ui-bits"
 import { PayConfirmForm } from "@/components/pay/pay-confirm-form"
-import { loadPayTimelines, payConfirmSchemaReady, PAY_CONFIRM_LOCK } from "@/lib/pay-oversight"
-import { canConfirmPaySide, payWeekStatusLabel, type SideState } from "@/lib/pay-oversight-shared"
+import { individualConfirmSchemaReady, loadPayTimelines, payConfirmSchemaReady, PAY_CONFIRM_LOCK } from "@/lib/pay-oversight"
+import { canRecordPaySide, payWeekStatusLabel, type SideState } from "@/lib/pay-oversight-shared"
 import { londonToday } from "@/lib/pay-rates"
 import { isIsoDate } from "@/lib/rota-shared"
 
@@ -21,13 +21,11 @@ function SideCard({ title, s }: { title: string; s: SideState }) {
           ? `Confirmed by ${s.byName} · ${new Date(s.at!).toLocaleString("en-GB", { timeZone: "Europe/London" })}`
           : s.state === "not-due"
             ? "Not due yet"
-            : s.state === "partial"
-              ? `Partial — ${s.source}`
-              : s.state === "disputed"
-                ? "Disputed"
-                : "Not confirmed"}
+            : s.state === "disputed"
+              ? `Disputed by ${s.byName} · ${new Date(s.at!).toLocaleString("en-GB", { timeZone: "Europe/London" })}`
+              : "Outstanding"}
       </span>
-      {s.state === "confirmed" && s.source && <span className="text-xs text-muted-foreground">{s.source}</span>}
+      {(s.state === "confirmed" || s.state === "disputed") && s.source && <span className="text-xs text-muted-foreground">{s.source}</span>}
     </div>
   )
 }
@@ -50,9 +48,10 @@ export default async function PayConfirmPage({ searchParams }: { searchParams: P
 
   const wk = { finished: week < londonToday(), gross: w.gross, paid: w.paid }
   const person = { userId: t.person.userId, managerUserId: w.managerUserId, scope: w.scope }
-  const locked = process.env.VERCEL_ENV !== "production" || !(await payConfirmSchemaReady())
-  const canInd = isPerson && w.individual.state !== "confirmed" && canConfirmPaySide(user.id, "individual", person, wk).ok
-  const canMgr = isManager && w.manager.state !== "confirmed" && canConfirmPaySide(user.id, "manager", person, wk).ok
+  const locked =
+    process.env.VERCEL_ENV !== "production" || !(await payConfirmSchemaReady()) || (isPerson && !(await individualConfirmSchemaReady()))
+  const canInd = isPerson && canRecordPaySide(user.id, "individual", "confirmed", person, wk, w.individual).ok
+  const canMgr = isManager && canRecordPaySide(user.id, "manager", "confirmed", person, wk, w.manager).ok
 
   return (
     <AppShell user={user}>
@@ -71,7 +70,7 @@ export default async function PayConfirmPage({ searchParams }: { searchParams: P
           </p>
         </section>
         <section className="grid gap-3 sm:grid-cols-2">
-          <SideCard title="I received this payment" s={w.individual} />
+          <SideCard title="I have been paid correctly" s={w.individual} />
           <SideCard title="Payment was made correctly" s={w.manager} />
         </section>
         {(canInd || canMgr) && (
@@ -83,8 +82,8 @@ export default async function PayConfirmPage({ searchParams }: { searchParams: P
                 barberId={barberId}
                 week={week}
                 side="individual"
-                label="Confirm I received it"
-                statement={`I, ${user.name}, confirm I received £${w.paid.toFixed(2)} for the week ending ${week}.`}
+                label="Confirm pay correct"
+                statement={`I, ${user.name}, confirm I have been paid correctly — £${w.paid.toFixed(2)} for ${w.hoursLabel} — for the week ending ${week}.`}
               />
             ) : (
               <PayConfirmForm

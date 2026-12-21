@@ -4,15 +4,26 @@ import { isHrUser } from "@/lib/access-rules"
 import { AppShell } from "@/components/app-shell"
 import { AccessNotice } from "@/components/access-notice"
 import { PageHeader } from "@/components/ui-bits"
-import { loadPayOversight } from "@/lib/pay-oversight"
-import { countByOwner, type OversightCategory, type OversightItem } from "@/lib/pay-oversight-shared"
+import { loadPayOversight, type PersonPayTimeline } from "@/lib/pay-oversight"
+import {
+  countByOwner,
+  countHalfConfirmed,
+  DUAL_LABEL,
+  isHalfConfirmed,
+  type OversightCategory,
+  type OversightItem,
+  type SideState,
+} from "@/lib/pay-oversight-shared"
 import { Download } from "lucide-react"
 
 export const dynamic = "force-dynamic"
 
-const ORDER: OversightCategory[] = ["Hours", "Pay confirmation", "TaxAssist", "Payslip", "Pay terms", "Scope"]
+const ORDER: OversightCategory[] = ["Half-confirmed", "Hours", "Pay confirmation", "TaxAssist", "Payslip", "Pay terms", "Scope"]
 
-export default async function PayOversightPage() {
+const day = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" }) : ""
+
+export default async function PayOversightPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
   const user = await requireUser()
   if (!isHrUser(user))
     return (
@@ -24,9 +35,12 @@ export default async function PayOversightPage() {
       />
     )
 
-  const { items } = await loadPayOversight()
+  const halfOnly = (await searchParams).filter === "half"
+  const { items, timelines } = await loadPayOversight()
   const open = items.filter((i) => i.owner !== "Record only")
-  const groups = ORDER.map((c) => ({ c, list: items.filter((i) => i.category === c) })).filter((g) => g.list.length)
+  const halfCount = countHalfConfirmed(timelines)
+  const shown = halfOnly ? items.filter((i) => i.category === "Half-confirmed") : items
+  const groups = ORDER.map((c) => ({ c, list: shown.filter((i) => i.category === c) })).filter((g) => g.list.length)
 
   return (
     <AppShell user={user}>
@@ -36,30 +50,117 @@ export default async function PayOversightPage() {
         subtitle={`${open.length} open across the team. These are other people's actions — they are not added to your My actions. HR sees and chases; it cannot confirm for anyone.`}
       />
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
-        <section aria-labelledby="by-owner" className="rounded-lg border border-border bg-card">
-          <header className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 id="by-owner" className="text-base font-semibold text-foreground">Awaiting whom</h2>
-            <a
-              href="/api/hr/pay-audit"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:underline"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" /> HMRC pay audit CSV
-            </a>
-          </header>
-          <ul className="flex flex-col divide-y divide-border">
-            {countByOwner(open).map((o) => (
-              <li key={o.owner} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-                <span className="text-foreground">{o.owner}</span>
-                <span className="font-mono tabular-nums text-muted-foreground">{o.count}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <nav aria-label="Filter" className="flex flex-wrap gap-2">
+          <Link
+            href="/pay-oversight"
+            aria-current={!halfOnly ? "page" : undefined}
+            className={`rounded-md border border-border px-3 py-1.5 text-sm ${!halfOnly ? "bg-primary text-primary-foreground" : "bg-card text-foreground hover:bg-muted"}`}
+          >
+            All items
+          </Link>
+          <Link
+            href="/pay-oversight?filter=half"
+            aria-current={halfOnly ? "page" : undefined}
+            className={`rounded-md border border-border px-3 py-1.5 text-sm ${halfOnly ? "bg-primary text-primary-foreground" : "bg-card text-foreground hover:bg-muted"}`}
+          >
+            Half-confirmed weeks <span className="font-mono tabular-nums">({halfCount})</span>
+          </Link>
+        </nav>
+
+        {!halfOnly && (
+          <section aria-labelledby="by-owner" className="rounded-lg border border-border bg-card">
+            <header className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 id="by-owner" className="text-base font-semibold text-foreground">Awaiting whom</h2>
+              <a href="/api/hr/pay-audit" className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:underline">
+                <Download className="h-4 w-4" aria-hidden="true" /> HMRC pay audit CSV
+              </a>
+            </header>
+            <ul className="flex flex-col divide-y divide-border">
+              {countByOwner(open).map((o) => (
+                <li key={o.owner} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                  <span className="text-foreground">{o.owner}</span>
+                  <span className="font-mono tabular-nums text-muted-foreground">{o.count}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <DualTable timelines={timelines} halfOnly={halfOnly} />
+
         {groups.map((g) => (
           <Group key={g.c} category={g.c} items={g.list} />
         ))}
       </div>
     </AppShell>
+  )
+}
+
+function SideCell({ s }: { s: SideState }) {
+  if (s.state === "confirmed")
+    return (
+      <span className="flex flex-col">
+        <span className="text-foreground">Confirmed · {day(s.at)}</span>
+        <span className="text-xs text-muted-foreground">{s.byName}</span>
+      </span>
+    )
+  if (s.state === "disputed") return <span className="font-medium text-destructive">Disputed · {day(s.at)}</span>
+  if (s.state === "not-due") return <span className="text-muted-foreground">Not due</span>
+  return <span className="font-medium text-destructive">Outstanding</span>
+}
+
+/** Both confirmations side by side, per person per week. */
+function DualTable({ timelines, halfOnly }: { timelines: PersonPayTimeline[]; halfOnly: boolean }) {
+  const rows = timelines
+    .filter((t) => t.person.scope.kind !== "excluded")
+    .flatMap((t) => t.weeks.map((w) => ({ t, w })))
+    .filter(({ w }) => w.dual !== "not-due" && (!halfOnly || isHalfConfirmed(w.dual)))
+    .sort((a, b) => a.t.person.name.localeCompare(b.t.person.name) || b.w.weekEnding.localeCompare(a.w.weekEnding))
+  return (
+    <section aria-labelledby="dual-h" className="rounded-lg border border-border bg-card">
+      <header className="flex flex-col gap-1 border-b border-border px-4 py-3">
+        <h2 id="dual-h" className="text-base font-semibold text-foreground">Dual pay confirmation by week</h2>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Individual = the person confirms they were paid correctly. Manager = the manager in force confirms payment was made.
+          Cash receipts are separate and never count as the individual&apos;s confirmation.
+        </p>
+      </header>
+      {rows.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted-foreground">{halfOnly ? "No half-confirmed weeks." : "No pay weeks due."}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <caption className="sr-only">Individual and manager pay confirmations per week</caption>
+            <thead className="text-xs text-muted-foreground">
+              <tr className="border-b border-border">
+                <th scope="col" className="px-4 py-2 font-medium">Person</th>
+                <th scope="col" className="px-2 py-2 font-medium">Week ending</th>
+                <th scope="col" className="px-2 py-2 font-medium">Individual</th>
+                <th scope="col" className="px-2 py-2 font-medium">Manager</th>
+                <th scope="col" className="px-4 py-2 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {rows.map(({ t, w }) => (
+                <tr key={`${t.person.barberId}:${w.weekEnding}`} className="align-top">
+                  <td className="px-4 py-2">
+                    <Link href={`/people/${t.person.barberId}#pay-timeline`} className="text-foreground hover:underline">
+                      {t.person.name}
+                    </Link>
+                  </td>
+                  <td className="px-2 py-2 font-mono tabular-nums">{w.weekEnding}</td>
+                  <td className="px-2 py-2"><SideCell s={w.individual} /></td>
+                  <td className="px-2 py-2"><SideCell s={w.manager} /></td>
+                  <td className={`px-4 py-2 text-xs font-medium ${isHalfConfirmed(w.dual) || w.dual === "disputed" ? "text-destructive" : "text-muted-foreground"}`}>
+                    {DUAL_LABEL[w.dual]}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }
 
