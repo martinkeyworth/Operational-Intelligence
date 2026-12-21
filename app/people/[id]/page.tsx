@@ -27,6 +27,8 @@ import { loadDirectory } from "@/lib/people-tab"
 import { personLevel, personStatus } from "@/lib/people-tab-shared"
 import { EmploymentTypeCard } from "@/components/people/employment-type-card"
 import { employmentWriteBlock } from "@/lib/people/employment-type"
+import { loadOneToOneInputs } from "@/lib/one-to-one-inputs"
+import { OneToOneInputsSection } from "@/components/people/one-to-one-inputs"
 import {
   FIRST_HR_INPUT_BARBER_ID,
   FIRST_HR_INPUT_NOTE,
@@ -107,6 +109,8 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
   const employment = person.employment
   const canEditEmployment = canEditEmploymentType(user)
   const canPlan = canRatePbc(user, person.managerUserId)
+  const canSeeOneToOneInputs = isSelf || canPlan || teamAdmin
+  const oneToOneInputs = canSeeOneToOneInputs ? await loadOneToOneInputs(barberId).catch(() => null) : null
 
   const history: RecordLink[] = []
   if (isHr) {
@@ -252,6 +256,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
         )}
 
         <LinkList id="time-off" title="Holiday & sickness" links={time} />
+        {oneToOneInputs && <OneToOneInputsSection inputs={oneToOneInputs} isSelf={isSelf} />}
         <LinkList id="development" title="CPD, training, 1-2-1s & 360s" links={development} />
 
         {detail && (
