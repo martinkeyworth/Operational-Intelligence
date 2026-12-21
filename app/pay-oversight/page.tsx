@@ -16,7 +16,7 @@ import {
 } from "@/lib/pay-oversight-shared"
 import { Download } from "lucide-react"
 import { PayConfirmRequestButton } from "@/components/pay/pay-confirm-request-button"
-import { lastRequestsFor, loginPersonFor } from "@/lib/pay-confirm-request"
+import { loginPersonFor, requestHistoryFor } from "@/lib/pay-confirm-request"
 import { maskEmail, requestWeeks } from "@/lib/pay-confirm-request-shared"
 
 export const dynamic = "force-dynamic"
@@ -109,7 +109,10 @@ async function RequestPanel({ timelines }: { timelines: PersonPayTimeline[] }) {
     .filter((p) => p.weeks.length > 0)
     .sort((a, b) => a.t.person.name.localeCompare(b.t.person.name))
   const ids = people.map((p) => p.t.person.barberId)
-  const [last, logins] = await Promise.all([lastRequestsFor(ids), Promise.all(ids.map((id) => loginPersonFor(id)))])
+  const [history, logins] = await Promise.all([
+    requestHistoryFor(ids),
+    Promise.all(ids.map((id) => loginPersonFor(id))),
+  ])
   return (
     <section aria-labelledby="req-h" className="rounded-lg border border-border bg-card">
       <header className="flex flex-col gap-1 border-b border-border px-4 py-3">
@@ -140,7 +143,7 @@ async function RequestPanel({ timelines }: { timelines: PersonPayTimeline[] }) {
                   personName={p.t.person.name}
                   outstanding={p.weeks.length}
                   maskedRecipient={email ? maskEmail(email) : null}
-                  lastSent={last.get(p.t.person.barberId) ?? null}
+                  history={history.get(p.t.person.barberId) ?? []}
                 />
               </li>
             )

@@ -9,7 +9,7 @@ import { TeamMemberManager } from "@/components/team-member-manager"
 import { PayslipsCard } from "@/components/payslips-card"
 import { PayTimeline } from "@/components/pay/pay-timeline"
 import { PayConfirmRequestButton } from "@/components/pay/pay-confirm-request-button"
-import { lastRequestsFor, loginPersonFor } from "@/lib/pay-confirm-request"
+import { loginPersonFor, requestHistoryFor } from "@/lib/pay-confirm-request"
 import { maskEmail, requestWeeks } from "@/lib/pay-confirm-request-shared"
 import { RotaWeek } from "@/components/rota-week"
 import { isCalendarConfigured } from "@/lib/google-calendar"
@@ -111,11 +111,11 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
   const timeline = timelines[0] ?? null
   const ownerRequestWeeks = user.isOwner && timeline ? requestWeeks(timeline.weeks) : []
   const requestInfo =
-    ownerRequestWeeks.length > 0
-      ? await Promise.all([loginPersonFor(barberId), lastRequestsFor([barberId])]).then(([login, last]) => ({
+    user.isOwner && timeline
+      ? await Promise.all([loginPersonFor(barberId), requestHistoryFor([barberId])]).then(([login, hist]) => ({
           weeks: ownerRequestWeeks,
           email: login?.loginEmail ?? null,
-          last: last.get(barberId) ?? null,
+          history: hist.get(barberId) ?? [],
         }))
       : null
   const employment = person.employment
@@ -276,7 +276,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
                   personName={person.name}
                   outstanding={requestInfo.weeks.length}
                   maskedRecipient={requestInfo.email ? maskEmail(requestInfo.email) : null}
-                  lastSent={requestInfo.last}
+                  history={requestInfo.history}
                 />
               </div>
             )}
