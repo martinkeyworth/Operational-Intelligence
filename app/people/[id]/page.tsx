@@ -8,6 +8,9 @@ import { AccessNotice } from "@/components/access-notice"
 import { TeamMemberManager } from "@/components/team-member-manager"
 import { PayslipsCard } from "@/components/payslips-card"
 import { PayTimeline } from "@/components/pay/pay-timeline"
+import { PayConfirmRequestButton } from "@/components/pay/pay-confirm-request-button"
+import { lastRequestsFor, loginPersonFor } from "@/lib/pay-confirm-request"
+import { maskEmail, requestWeeks } from "@/lib/pay-confirm-request-shared"
 import { RotaWeek } from "@/components/rota-week"
 import { isCalendarConfigured } from "@/lib/google-calendar"
 import { getBarberForUser, getTeamMemberDetail } from "@/lib/team"
@@ -106,6 +109,15 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
       : Promise.resolve(null),
   ])
   const timeline = timelines[0] ?? null
+  const ownerRequestWeeks = user.isOwner && timeline ? requestWeeks(timeline.weeks) : []
+  const requestInfo =
+    ownerRequestWeeks.length > 0
+      ? await Promise.all([loginPersonFor(barberId), lastRequestsFor([barberId])]).then(([login, last]) => ({
+          weeks: ownerRequestWeeks,
+          email: login?.loginEmail ?? null,
+          last: last.get(barberId) ?? null,
+        }))
+      : null
   const employment = person.employment
   const canEditEmployment = canEditEmploymentType(user)
   const canPlan = canRatePbc(user, person.managerUserId)
@@ -252,6 +264,22 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
             </h2>
             {payslips && <PayslipsCard barberId={barberId} payslips={payslips} isHr={isHr} isSelf={isSelf} />}
             {timeline && <PayTimeline t={timeline} />}
+            {user.isOwner && requestInfo && (
+              <div className="rounded-lg border border-border bg-card p-4">
+                <h3 className="mb-1 text-sm font-semibold text-foreground">Pay-confirmation request</h3>
+                <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
+                  {requestInfo.weeks.length} individual {requestInfo.weeks.length === 1 ? "week" : "weeks"} outstanding:{" "}
+                  {requestInfo.weeks.join(", ")}
+                </p>
+                <PayConfirmRequestButton
+                  personId={barberId}
+                  personName={person.name}
+                  outstanding={requestInfo.weeks.length}
+                  maskedRecipient={requestInfo.email ? maskEmail(requestInfo.email) : null}
+                  lastSent={requestInfo.last}
+                />
+              </div>
+            )}
           </section>
         )}
 
