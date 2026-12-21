@@ -2,6 +2,8 @@
 // same logic drives the UI, the server actions, My actions, Compliance and
 // the tests. Nothing here touches the database.
 
+import { EXCEPTION_LABEL } from "@/lib/confirmation-exception-shared"
+
 export type ConfirmSide = "manager" | "individual"
 export type ConfirmerBasis = "manager" | "site-manager" | "hr-fallback" | "self"
 
@@ -125,14 +127,22 @@ export type SideStatus =
   | { state: "pending"; confirmerUserId: string; confirmerName: string; basis: ConfirmerBasis }
   | { state: "unable"; reason: string }
   | { state: "not-required"; reason: string }
+  /** HR exception (individual side only). NOT a confirmation and never shown as one. */
+  | { state: "exception"; exceptionId: number; recordedByUserId: string; recordedByName: string; at: string; reason: string }
 
 export type PayslipConfirmStatus = { manager: SideStatus; individual: SideStatus }
 
-/** No live confirmation rows → both sides pending (or unable/not-required). Never auto-confirmed. */
+export type LiveException = { id: number; recordedByUserId: string; recordedByName: string; at: string; reason: string }
+
+/**
+ * No live confirmation rows → both sides pending (or unable/not-required). Never auto-confirmed.
+ * A genuine individual confirmation always wins over an HR exception.
+ */
 export function confirmStatus(
   manager: ManagerResolution,
   individual: IndividualResolution,
   live: LiveConfirmation[],
+  exception: LiveException | null = null,
 ): PayslipConfirmStatus {
   const liveFor = (side: ConfirmSide) => live.find((c) => c.side === side)
   const asConfirmed = (c: LiveConfirmation): SideStatus => ({
@@ -156,7 +166,16 @@ export function confirmStatus(
   const i = liveFor("individual")
   const individualStatus: SideStatus = i
     ? asConfirmed(i)
-    : individual.kind === "assigned"
+    : exception
+      ? {
+          state: "exception",
+          exceptionId: exception.id,
+          recordedByUserId: exception.recordedByUserId,
+          recordedByName: exception.recordedByName,
+          at: exception.at,
+          reason: exception.reason,
+        }
+      : individual.kind === "assigned"
       ? { state: "pending", confirmerUserId: individual.userId, confirmerName: individual.name, basis: "self" }
       : { state: "unable", reason: individual.reason }
 
@@ -266,7 +285,7 @@ export function basisLabel(basis: ConfirmerBasis): string {
   }
 }
 
-export type BadgeTone = "done" | "pending" | "unable" | "muted"
+export type BadgeTone = "done" | "pending" | "unable" | "muted" | "exception"
 export type ConfirmBadge = { side: ConfirmSide; label: string; tone: BadgeTone; title: string }
 
 export function confirmBadges(status: PayslipConfirmStatus): ConfirmBadge[] {
@@ -281,6 +300,13 @@ export function confirmBadges(status: PayslipConfirmStatus): ConfirmBadge[] {
         return { side, label: `${who} unable`, tone: "unable", title: s.reason }
       case "not-required":
         return { side, label: "Individual only", tone: "muted", title: s.reason }
+      case "exception":
+        return {
+          side,
+          label: "HR exception",
+          tone: "exception",
+          title: `${EXCEPTION_LABEL} — recorded by ${s.recordedByName}: ${s.reason}`,
+        }
     }
   }
   return [badge("manager", status.manager), badge("individual", status.individual)]
@@ -292,6 +318,7 @@ export const CONFIRM_FILTERS = {
   "manager-pending": "Manager pending",
   "individual-pending": "Individual pending",
   unable: "Unable to confirm",
+  exception: "HR exception recorded",
   confirmed: "Fully confirmed",
 } as const
 export type ConfirmFilter = keyof typeof CONFIRM_FILTERS
@@ -302,8 +329,15 @@ export function parseConfirmFilter(raw: string | undefined): ConfirmFilter {
 
 const settled = (s: SideStatus) => s.state === "confirmed" || s.state === "not-required"
 
+/** Both sides genuinely confirmed (or not required). An HR exception NEVER makes a payslip fully confirmed. */
 export function isFullyConfirmed(status: PayslipConfirmStatus): boolean {
   return settled(status.manager) && settled(status.individual)
+}
+
+/** Out of the chase view: every side is confirmed, not required, or carries an HR exception. */
+export function isResolvedForChase(status: PayslipConfirmStatus): boolean {
+  const ok = (s: SideStatus) => settled(s) || s.state === "exception"
+  return ok(status.manager) && ok(status.individual)
 }
 
 /** HR filter by status and (optionally) by the pending manager-side confirmer. */
@@ -330,6 +364,8 @@ export function matchesConfirmFilter(
       return status.individual.state === "pending"
     case "unable":
       return status.manager.state === "unable" || status.individual.state === "unable"
+    case "exception":
+      return status.individual.state === "exception"
     case "confirmed":
       return isFullyConfirmed(status)
   }

@@ -24,6 +24,7 @@ import {
   type ConfirmTask,
   type ConfirmerBasis,
   type LiveConfirmation,
+  type LiveException,
   type PayslipConfirmFinding,
   type PayslipConfirmStatus,
   type PersonFacts,
@@ -148,7 +149,41 @@ async function liveConfirmations(payslipIds: number[]): Promise<Map<number, Live
   return out
 }
 
-function statusesFrom(loaded: Loaded, slips: SlipRef[], live: Map<number, LiveConfirmation[]>) {
+/** HR exceptions per payslip (separate table; never a confirmation). Empty before the migration. */
+async function liveExceptions(payslipIds: number[]): Promise<Map<number, LiveException>> {
+  const out = new Map<number, LiveException>()
+  if (!payslipIds.length) return out
+  try {
+    const res = await db.execute(sql`
+      select id, payslip_id, recorded_by_user_id, recorded_by_name, recorded_at, reason
+      from confirmation_exceptions
+      where to_regclass('public.confirmation_exceptions') is not null
+        and subject_kind = 'payslip' and withdrawn_at is null
+        and payslip_id in (${sql.join(payslipIds.map((id) => sql`${id}`), sql`, `)})
+    `)
+    const rows = (res as unknown as {
+      rows: { id: number; payslip_id: number; recorded_by_user_id: string; recorded_by_name: string; recorded_at: string | Date; reason: string }[]
+    }).rows ?? []
+    for (const r of rows)
+      out.set(Number(r.payslip_id), {
+        id: Number(r.id),
+        recordedByUserId: r.recorded_by_user_id,
+        recordedByName: r.recorded_by_name,
+        at: new Date(r.recorded_at).toISOString(),
+        reason: r.reason,
+      })
+  } catch {
+    // Table not created yet.
+  }
+  return out
+}
+
+function statusesFrom(
+  loaded: Loaded,
+  slips: SlipRef[],
+  live: Map<number, LiveConfirmation[]>,
+  exceptions: Map<number, LiveException> = new Map(),
+) {
   const out = new Map<number, PayslipConfirmStatus>()
   for (const s of slips) {
     const current = loaded.people.get(s.barberId)
@@ -161,6 +196,7 @@ function statusesFrom(loaded: Loaded, slips: SlipRef[], live: Map<number, LiveCo
         resolveManagerConfirmer(person, loaded.ctx),
         resolveIndividualConfirmer(person, loaded.ctx),
         live.get(s.id) ?? [],
+        exceptions.get(s.id) ?? null,
       ),
     )
   }
@@ -170,8 +206,9 @@ function statusesFrom(loaded: Loaded, slips: SlipRef[], live: Map<number, LiveCo
 /** Confirmation status for the given payslips. Null until the Stage 8 migration is applied. */
 export async function getConfirmStatuses(slips: SlipRef[]): Promise<Map<number, PayslipConfirmStatus> | null> {
   if (!(await payslipConfirmSchemaReady())) return null
-  const [loaded, live] = await Promise.all([loadContext(), liveConfirmations(slips.map((s) => s.id))])
-  return statusesFrom(loaded, slips, live)
+  const ids = slips.map((s) => s.id)
+  const [loaded, live, exceptions] = await Promise.all([loadContext(), liveConfirmations(ids), liveExceptions(ids)])
+  return statusesFrom(loaded, slips, live, exceptions)
 }
 
 export async function getConfirmStatus(slip: SlipRef): Promise<PayslipConfirmStatus | null> {
@@ -213,8 +250,8 @@ export async function getMyPayslipConfirmTasks(userId: string): Promise<ConfirmT
   try {
     if (!(await payslipConfirmSchemaReady())) return []
     const slips = await allLiveSlips()
-    const [loaded, live] = await Promise.all([loadContext(), liveConfirmations(slips.map((s) => s.id))])
-    const statuses = statusesFrom(loaded, slips, live)
+    const [loaded, live, exc] = await Promise.all([loadContext(), liveConfirmations(slips.map((s) => s.id)), liveExceptions(slips.map((s) => s.id))])
+    const statuses = statusesFrom(loaded, slips, live, exc)
     return tasksForUser(
       userId,
       slips
@@ -239,8 +276,8 @@ export async function getMyPayslipConfirmTasks(userId: string): Promise<ConfirmT
 export async function getPayslipConfirmFindings(today: string): Promise<PayslipConfirmFinding[]> {
   if (!(await payslipConfirmSchemaReady())) return []
   const slips = await allLiveSlips()
-  const [loaded, live] = await Promise.all([loadContext(), liveConfirmations(slips.map((s) => s.id))])
-  const statuses = statusesFrom(loaded, slips, live)
+  const [loaded, live, exc] = await Promise.all([loadContext(), liveConfirmations(slips.map((s) => s.id)), liveExceptions(slips.map((s) => s.id))])
+  const statuses = statusesFrom(loaded, slips, live, exc)
   return payslipConfirmFindings(
     slips
       .filter((s) => statuses.has(s.id))
@@ -294,8 +331,8 @@ export async function getManagerConfirmView(userId: string, payslipId: number): 
     .from(apprenticePayslips)
     .where(and(eq(apprenticePayslips.id, payslipId), isNull(apprenticePayslips.deletedAt)))
   if (!row) return null
-  const [loaded, live] = await Promise.all([loadContext(), liveConfirmations([row.id])])
-  const status = statusesFrom(loaded, [row], live).get(row.id)
+  const [loaded, live, exc] = await Promise.all([loadContext(), liveConfirmations([row.id]), liveExceptions([row.id])])
+  const status = statusesFrom(loaded, [row], live, exc).get(row.id)
   if (!status) return null
   const m = status.manager
   const isConfirmer =
