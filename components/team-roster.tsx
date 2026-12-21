@@ -64,7 +64,7 @@ export function TeamRoster({ roster }: { roster: TeamRosterMember[] }) {
             </h2>
             <div className="grid gap-2.5 lg:grid-cols-2">
               {members.map((m) => (
-                <Link key={m.id} href={`/admin/team/${m.id}`}>
+                <Link key={m.id} href={`/people/${m.id}`}>
                   <Card className="flex items-center justify-between gap-3 p-4 transition-colors hover:bg-accent/40">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">

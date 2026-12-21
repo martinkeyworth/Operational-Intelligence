@@ -28,7 +28,7 @@ export async function PeoplePayIndicators() {
         {[...byPerson].map(([id, p]) => (
           <li key={id}>
             <Link
-              href={`/admin/team/${id}#pay-timeline`}
+              href={`/people/${id}#pay`}
               className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:bg-muted"
             >
               {p.name}

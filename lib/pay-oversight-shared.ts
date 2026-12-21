@@ -297,7 +297,7 @@ export function buildPayOversight(input: OversightInput): OversightItem[] {
         detail: person.scope.reason,
         awaiting: HR_OWNER_LABEL,
         owner: HR_OWNER_LABEL,
-        href: `/admin/team/${person.barberId}#pay-timeline`,
+        href: `/people/${person.barberId}#pay`,
       })
     for (const w of weeks)
       for (const a of w.awaiting) {
@@ -332,7 +332,7 @@ export function buildPayOversight(input: OversightInput): OversightItem[] {
         detail: `${paidWeeks} paid week${paidWeeks === 1 ? "" : "s"} recorded, 0 payslip records on file. No payslip has been uploaded or imported — no hold reason is recorded.`,
         awaiting: HR_OWNER_LABEL,
         owner: HR_OWNER_LABEL,
-        href: `/admin/team/${person.barberId}#payslips`,
+        href: `/people/${person.barberId}#pay`,
       })
   }
   for (const r of input.taxassistRuns)

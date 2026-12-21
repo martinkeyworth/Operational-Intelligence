@@ -1,0 +1,246 @@
+import Link from "next/link"
+import { notFound } from "next/navigation"
+import { ArrowLeft, ChevronRight, Eye } from "lucide-react"
+import { requireUser, getAllUsers, canRatePbc } from "@/lib/access"
+import { AppShell } from "@/components/app-shell"
+import { PageHeader } from "@/components/ui-bits"
+import { AccessNotice } from "@/components/access-notice"
+import { TeamMemberManager } from "@/components/team-member-manager"
+import { PayslipsCard } from "@/components/payslips-card"
+import { PayTimeline } from "@/components/pay/pay-timeline"
+import { RotaWeek } from "@/components/rota-week"
+import { isCalendarConfigured } from "@/lib/google-calendar"
+import { getBarberForUser, getTeamMemberDetail } from "@/lib/team"
+import { getPayslipsFor } from "@/lib/payslips"
+import { loadPayTimelines } from "@/lib/pay-oversight"
+import { getRotaView } from "@/lib/rota"
+import { londonToday } from "@/lib/pay-rates"
+import { weekEndingFor } from "@/lib/rota-shared"
+import {
+  canManageApprentice,
+  canManagePayslips,
+  canRecordApprenticeHours,
+  canUsePayAdmin,
+  isRotaLeader,
+} from "@/lib/access-rules"
+import { loadDirectory } from "@/lib/people-tab"
+import { personLevel, personStatus } from "@/lib/people-tab-shared"
+
+export const dynamic = "force-dynamic"
+
+type RecordLink = { href: string; label: string; detail: string }
+
+function LinkList({ title, id, links }: { title: string; id: string; links: RecordLink[] }) {
+  if (links.length === 0) return null
+  return (
+    <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-24 flex flex-col gap-2">
+      <h2 id={`${id}-h`} className="text-sm font-semibold text-foreground">
+        {title}
+      </h2>
+      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
+        {links.map((l) => (
+          <li key={l.href + l.label}>
+            <Link href={l.href} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-secondary">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-sm font-medium text-foreground">{l.label}</span>
+                <span className="text-xs leading-relaxed text-muted-foreground">{l.detail}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+export default async function PersonRecordPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser()
+  const { id } = await params
+  const barberId = Number(id)
+  if (!Number.isInteger(barberId) || barberId <= 0) notFound()
+
+  const [people, own] = await Promise.all([loadDirectory(), getBarberForUser(user.id)])
+  const person = people.find((p) => p.id === barberId)
+  if (!person) notFound()
+
+  const level = personLevel(user, person, own?.id ?? null)
+  if (!level) {
+    return (
+      <AccessNotice
+        user={user}
+        meta="People"
+        title="Not your record"
+        reason="You can open your own record and, if you manage people, theirs. HR can open everyone's."
+        backHref="/people"
+        backLabel="Back to People"
+      />
+    )
+  }
+
+  const isSelf = person.userId === user.id || person.id === own?.id
+  const isHr = canManagePayslips(user)
+  const teamAdmin = level === "hr" || level === "admin"
+  const canSeeRota =
+    person.isApprentice &&
+    (isSelf || isRotaLeader(user) || canManageApprentice(user, { siteId: person.siteId, active: person.active }))
+
+  const today = londonToday()
+  const [detail, users, payslips, timelines, rota] = await Promise.all([
+    teamAdmin ? getTeamMemberDetail(barberId) : Promise.resolve(null),
+    teamAdmin ? getAllUsers() : Promise.resolve([]),
+    getPayslipsFor(user, barberId),
+    isHr ? loadPayTimelines([barberId]).catch(() => []) : Promise.resolve([]),
+    canSeeRota
+      ? getRotaView({ barberId, name: person.name, siteName: person.siteName }, weekEndingFor(today))
+      : Promise.resolve(null),
+  ])
+  const timeline = timelines[0] ?? null
+  const canPlan = canRatePbc(user, person.managerUserId)
+
+  const history: RecordLink[] = []
+  if (isHr) {
+    history.push({
+      href: `/people-system/B-${barberId}`,
+      label: "Employment history",
+      detail: "Role, site, manager and status changes with their dates and evidence.",
+    })
+    history.push({
+      href: `/hr-report/${barberId}`,
+      label: "HR report",
+      detail: "Printable record of pay, hours, declarations and compliance.",
+    })
+  }
+
+  const work: RecordLink[] = []
+  if (canSeeRota) {
+    work.push({
+      href: `/people/rota?barber=${barberId}`,
+      label: "Rota pattern and changes",
+      detail: "Repeating weekly pattern, one-off changes and days worked by week.",
+    })
+  }
+  if (person.isApprentice && (isSelf || canRecordApprenticeHours(user))) {
+    work.push({
+      href: `/team/hours?barber=${barberId}`,
+      label: "Hours",
+      detail: "Weekly hours confirmed from the rota.",
+    })
+    work.push({
+      href: `/team/declarations?barber=${barberId}`,
+      label: "Declarations",
+      detail: "Weekly manager and apprentice declarations.",
+    })
+  }
+  if (person.isApprentice && canUsePayAdmin(user)) {
+    work.push({ href: `/admin/wages?barber=${barberId}`, label: "Wages", detail: "Weekly wage records and payments." })
+  }
+
+  const time: RecordLink[] = []
+  if (isSelf) {
+    time.push({ href: "/team#holiday", label: "Holiday and sickness", detail: "Book holiday and see your balance." })
+  } else if (level === "manager") {
+    time.push({ href: "/approvals", label: "Holiday approvals", detail: "Requests waiting for your decision." })
+  }
+  if (!isSelf && (level !== "self")) {
+    time.push({ href: "/team/sickness", label: "Sickness & SSP", detail: "Recorded sickness, fit notes and SSP." })
+  }
+
+  const development: RecordLink[] = []
+  if (canPlan) {
+    development.push({
+      href: `/learning/plans/${barberId}`,
+      label: "CPD, training plan and 1-2-1s",
+      detail: "Learning plan, current 1-2-1 and performance history.",
+    })
+  }
+  if (isSelf) {
+    development.push(
+      { href: "/team#my-development", label: "My CPD & training", detail: "Your learning plan and training." },
+      { href: "/team#one-to-one", label: "My 1-2-1s", detail: "Upcoming and past 1-2-1s." },
+      { href: "/team#three-sixty", label: "My 360 feedback", detail: "Your 360 reviews." },
+    )
+  }
+
+  return (
+    <AppShell user={user}>
+      <PageHeader
+        meta={isSelf ? "People · My record" : "People"}
+        title={person.name}
+        subtitle={`${person.role}${person.isApprentice ? " · Apprentice" : ""} · ${person.siteName}`}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 md:px-8">
+        <Link href="/people" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" aria-hidden="true" /> Back to People
+        </Link>
+        {teamAdmin && !isSelf && (
+          <Link
+            href={`/team?barber=${barberId}`}
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-foreground hover:underline"
+          >
+            <Eye className="size-4" aria-hidden="true" /> See what they see
+          </Link>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-8 px-5 pb-8 md:px-8">
+        <section aria-labelledby="profile-h" className="flex flex-col gap-2">
+          <h2 id="profile-h" className="text-sm font-semibold text-foreground">
+            Profile
+          </h2>
+          <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              ["Role", person.role],
+              ["Site", person.siteName],
+              ["Manager", person.managerName ?? "Not set"],
+              ["Status", personStatus(person)],
+            ].map(([k, v]) => (
+              <div key={k} className="flex flex-col gap-1 bg-card px-4 py-3">
+                <dt className="text-xs text-muted-foreground">{k}</dt>
+                <dd className="text-sm font-medium text-foreground">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <LinkList id="history" title="Employment history & documents" links={history} />
+
+        {rota && (
+          <section id="rota" aria-labelledby="rota-h" className="scroll-mt-24 flex flex-col gap-2">
+            <h2 id="rota-h" className="text-sm font-semibold text-foreground">
+              Rota this week
+            </h2>
+            <RotaWeek days={rota.days} totalPaidMins={rota.totalPaidMins} />
+          </section>
+        )}
+        <LinkList id="work" title="Rota, hours & declarations" links={work} />
+
+        {(payslips || timeline) && (
+          <section id="pay" aria-labelledby="pay-h" className="scroll-mt-24 flex flex-col gap-4">
+            <h2 id="pay-h" className="text-sm font-semibold text-foreground">
+              Pay & payslips
+            </h2>
+            {payslips && <PayslipsCard barberId={barberId} payslips={payslips} isHr={isHr} isSelf={isSelf} />}
+            {timeline && <PayTimeline t={timeline} />}
+          </section>
+        )}
+
+        <LinkList id="time-off" title="Holiday & sickness" links={time} />
+        <LinkList id="development" title="CPD, training, 1-2-1s & 360s" links={development} />
+
+        {detail && (
+          <section id="manage" aria-labelledby="manage-h" className="scroll-mt-24 flex flex-col gap-3">
+            <h2 id="manage-h" className="text-sm font-semibold text-foreground">
+              HR profile, holiday, 1-2-1s & 360s
+            </h2>
+            <TeamMemberManager
+              detail={detail}
+              users={users.map((u) => ({ id: u.id, name: u.name, email: u.email }))}
+              calendarEnabled={isCalendarConfigured()}
+            />
+          </section>
+        )}
+      </div>
+    </AppShell>
+  )
+}

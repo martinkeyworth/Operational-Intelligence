@@ -65,9 +65,10 @@ const brandOps: RuleUser = {
 const lineManager: RuleUser = { ...base, id: "lm", email: "lm@example.com", managesTeam: true }
 
 test("Brand/Ops leader: rota link in My actions, hours/wages HR-only", () => {
-  const items = buildNavSections(brandOps as never).find((s) => s.id === "actions")?.items ?? []
-  const hrefs = items.map((i) => i.href)
-  assert.ok(hrefs.includes("/team/rota"), "the five leaders see the apprentice rota")
+  const sections = buildNavSections(brandOps as never)
+  const hrefs = (sections.find((s) => s.id === "actions")?.items ?? []).map((i) => i.href)
+  const peopleHrefs = (sections.find((s) => s.id === "people")?.items ?? []).map((i) => i.href)
+  assert.ok(peopleHrefs.includes("/people/rota"), "the five leaders see the rota under People")
   assert.ok(!hrefs.includes("/team/hours"), "hours are HR only")
   assert.equal(canRecordApprenticeHours(brandOps), false)
   assert.equal(canUsePayAdmin(brandOps), false)
@@ -75,9 +76,8 @@ test("Brand/Ops leader: rota link in My actions, hours/wages HR-only", () => {
 })
 
 test("a line manager without a site gets no rota link and no rota access", () => {
-  const hrefs = (buildNavSections(lineManager as never).find((s) => s.id === "actions")?.items ?? []).map(
-    (i) => i.href,
-  )
+  const hrefs = buildNavSections(lineManager as never).flatMap((s) => s.items.map((i) => i.href))
+  assert.ok(!hrefs.includes("/people/rota"))
   assert.ok(!hrefs.includes("/team/rota"))
   assert.equal(canManageApprentice(lineManager, { siteId: 1, active: true }), false)
 })
@@ -85,8 +85,9 @@ test("a line manager without a site gets no rota link and no rota access", () =>
 test("HR (owners + Luke) see hours and can record them", () => {
   for (const u of [owner, luke]) {
     const hrefs = (buildNavSections(u as never).find((s) => s.id === "actions")?.items ?? []).map((i) => i.href)
+    const peopleHrefs = (buildNavSections(u as never).find((s) => s.id === "people")?.items ?? []).map((i) => i.href)
     assert.ok(hrefs.includes("/team/hours"))
-    assert.ok(hrefs.includes("/team/rota"))
+    assert.ok(peopleHrefs.includes("/people/rota"))
     assert.equal(canRecordApprenticeHours(u), true)
   }
   assert.equal(canRecordApprenticeHours(managerA), false)

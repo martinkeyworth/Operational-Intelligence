@@ -58,6 +58,7 @@ export async function completeOneToOneScoped(formData: FormData) {
   revalidatePath(`/one-to-one/${row.barberId}`)
   revalidatePath(`/admin/team/${row.barberId}`)
   revalidatePath("/admin/team")
+  revalidatePath("/people", "layout")
   return { ok: true }
 }
 
@@ -108,5 +109,6 @@ export async function rescheduleOneToOneScoped(formData: FormData) {
   revalidatePath(`/one-to-one/${row.barberId}`)
   revalidatePath(`/admin/team/${row.barberId}`)
   revalidatePath("/admin/team")
+  revalidatePath("/people", "layout")
   return { ok: true }
 }

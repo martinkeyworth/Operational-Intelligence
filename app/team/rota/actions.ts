@@ -92,7 +92,7 @@ export async function saveRotaPattern(formData: FormData): Promise<Result> {
     await db.insert(apprenticeRotaPatterns).values({ barberId, effectiveFrom, ...values })
   }
 
-  revalidatePath("/team/rota")
+  revalidatePath("/people/rota")
   revalidatePath("/team")
   return { ok: true }
 }
@@ -142,7 +142,7 @@ export async function saveRotaChange(formData: FormData): Promise<Result> {
     await db.insert(apprenticeRotaChanges).values({ barberId, date, ...values })
   }
 
-  revalidatePath("/team/rota")
+  revalidatePath("/people/rota")
   revalidatePath("/team")
   return { ok: true }
 }
@@ -175,7 +175,7 @@ export async function removeRotaEntry(formData: FormData): Promise<Result> {
     return { ok: false, error: "Unknown entry." }
   }
 
-  revalidatePath("/team/rota")
+  revalidatePath("/people/rota")
   revalidatePath("/team")
   return { ok: true }
 }
@@ -198,7 +198,7 @@ export async function acknowledgeMyRota(): Promise<Result> {
       .where(and(eq(apprenticeRotaChanges.barberId, barber.id), isNull(apprenticeRotaChanges.acknowledgedAt))),
   ])
 
-  revalidatePath("/team/rota")
+  revalidatePath("/people/rota")
   revalidatePath("/team")
   return { ok: true }
 }

@@ -88,7 +88,7 @@ export async function getApprenticeTasks(barberId: number): Promise<HrTask[]> {
     tasks.push({
       key: "rota",
       label: `Acknowledge ${rota} rota change${rota === 1 ? "" : "s"}`,
-      href: "/team/rota",
+      href: "/people/rota",
     })
   return tasks
 }

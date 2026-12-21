@@ -170,20 +170,17 @@ export function buildNavSections(user: NavUser): NavSection[] {
     actionItems.push({ href: "/team/hours", label: "Apprentice hours", icon: Clock })
   }
   // Rota: the five leaders, or the manager of an apprentice's site (Martin, Dec 2026).
-  if (
-    canSeeApprenticeRota({
-      id: "",
-      email: user.email,
-      isCompany: Boolean(user.isCompany),
-      isOwner: Boolean(user.isOwner),
-      isHrLead: Boolean(user.isHrLead),
-      canViewDashboard: Boolean(user.canViewDashboard),
-      managedSiteIds: user.managedSiteIds,
-      siteManagerSiteIds: user.siteManagerSiteIds,
-    })
-  ) {
-    actionItems.push({ href: "/team/rota", label: "Apprentice rota", icon: CalendarClock })
-  }
+  // It now lives under People.
+  const seesRota = canSeeApprenticeRota({
+    id: "",
+    email: user.email,
+    isCompany: Boolean(user.isCompany),
+    isOwner: Boolean(user.isOwner),
+    isHrLead: Boolean(user.isHrLead),
+    canViewDashboard: Boolean(user.canViewDashboard),
+    managedSiteIds: user.managedSiteIds,
+    siteManagerSiteIds: user.siteManagerSiteIds,
+  })
   if (user.managesTeam || user.isOwner || user.isHrLead) {
     actionItems.push({ href: "/team/sickness", label: "Sickness & SSP", icon: Thermometer })
   }
@@ -203,6 +200,21 @@ export function buildNavSections(user: NavUser): NavSection[] {
     description: "Actions assigned to you and anything awaiting your review.",
     items: actionItems,
   })
+
+  // People: one directory and one record per person. Staff reach their own
+  // record from My development, so the section is for people who see others.
+  if (dashboard || user.isOwner || user.isHrLead || user.managesTeam || seesRota) {
+    const peopleItems: NavItem[] = [{ href: "/people", label: "Directory", icon: Users }]
+    if (seesRota) peopleItems.push({ href: "/people/rota", label: "Rota by site", icon: CalendarClock })
+    sections.push({
+      id: "people",
+      title: "People",
+      icon: Users,
+      href: "/people",
+      description: "Everyone you can see, and each person's full record: rota, hours, pay, holiday, development.",
+      items: peopleItems,
+    })
+  }
 
   if (user.isBarber || user.hasBarberRecord) {
     sections.push({
@@ -345,7 +357,6 @@ export function buildNavSections(user: NavUser): NavSection[] {
       { href: "/automation/site-photos", label: "Site photos", icon: Store, group: g },
       { href: "/automation/people", label: "People rhythm", icon: UserSearch, group: g },
       { href: "/automation/customers", label: "Customer loop", icon: Megaphone, group: g },
-      { href: "/people-system", label: "People system (preview)", icon: Users, group: g },
     )
   }
 
