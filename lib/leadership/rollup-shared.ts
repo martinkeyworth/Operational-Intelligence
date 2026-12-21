@@ -37,6 +37,7 @@ export type InputId =
   | "data-feeds"
   | "automation-exceptions"
   | "development"
+  | "cpd-summary-confirms"
 
 export type InputDef = {
   id: InputId
@@ -141,6 +142,11 @@ export const INPUTS: InputDef[] = [
     id: "development", label: "1-2-1s, learning plans and 360s", owner: RAVI, section: "training",
     sources: ["one_to_ones", "learning_plan_items", "three_sixty_cycles"], brandRule: "by-person", drillHref: "/learning/plans", unit: "development items on time",
     before: "missing", beforeNote: "Visible on Learning only.",
+  },
+  {
+    id: "cpd-summary-confirms", label: "CPD chase summary confirmations (training leaders)", owner: RAVI, section: "training",
+    sources: ["email_log", "hr_audit_log"], brandRule: "fixed-training", drillHref: "/learning/cpd-chase-summaries", unit: "leader confirmations",
+    before: "missing", beforeNote: "New 21 Dec 2026: replaces per-email Cc copies.",
   },
 ]
 

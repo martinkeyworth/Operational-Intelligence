@@ -14,7 +14,8 @@ import { getSubmissionStatus, submissionHref } from "@/lib/submissions"
 import { getMyPayslipConfirmTasks, getPayslipConfirmFindings } from "@/lib/payslip-confirm"
 import { roleConfirmationsFor } from "@/lib/confirmation-store"
 import { loadPayTimelines } from "@/lib/pay-oversight"
-import { loadCpdDeliveryActions } from "@/lib/cpd-chase"
+import { loadCpdConfirmActions, loadCpdDeliveryActions } from "@/lib/cpd-chase"
+import type { CpdConfirmAction } from "@/lib/cpd-chase-summary-shared"
 import { routePayConfirmSide } from "@/lib/routing/routing-shared"
 import { ageOf, attachLinks, escalationItems, stampDates, type ActionRaidLink, type AgedItem } from "@/lib/routing/ageing-shared"
 import { loadActionRaidLinks, loadPayslipResolutions, loadStructuredSiteManagers } from "@/lib/routing/ageing-store"
@@ -327,6 +328,29 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
         dueDate: d.dueDate,
         createdAt: d.createdAt,
       })
+
+    // CPD chase summary: one confirm action per leader per run, owned by that leader only.
+    const confirms = await loadCpdConfirmActions().catch(() => ({ actions: [] as CpdConfirmAction[] }))
+    for (const a of confirms.actions) {
+      if (a.confirmedAt || !a.ownerUserIds.length) continue
+      items.push({
+        key: a.key,
+        category: "Training",
+        title: a.title,
+        detail: `${a.chased} ${a.chased === 1 ? "person" : "people"} chased. Review the summary email and confirm it is being actioned.`,
+        href: a.href,
+        siteId: null,
+        ownerUserIds: a.ownerUserIds,
+        ownerLabel: a.leader.name,
+        rule: "training",
+        reason: "CPD chase summary: each leader confirms their own review",
+        unrouted: false,
+        escalated: false,
+        overdue: a.runDate < todayIso(),
+        dueDate: a.runDate,
+        createdAt: a.runDate,
+      })
+    }
   }
 
   // Stage 13: clock basis, RAID links, and 5/10-day escalation items. Links are

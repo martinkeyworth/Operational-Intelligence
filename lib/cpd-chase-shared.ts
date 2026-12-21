@@ -3,7 +3,7 @@
 // Cadence approved by Martin 21 Dec 2026. Sending is OFF (dry run) unless
 // CPD_CHASE_SEND_ENABLED=1 on production; enabling sends needs separate approval.
 
-import { PEOPLE_LEAD_EMAIL, TRAINING_LEAD_EMAIL } from "@/lib/ceo-chase-policy-shared"
+import { PEOPLE_LEAD_EMAIL } from "@/lib/ceo-chase-policy-shared"
 
 export const CPD_CEO_EMAIL = "martin@lessthanzerobarbers.com"
 export const CPD_MARIO_EMAIL = "mario@lessthanzerobarbers.com"
@@ -99,28 +99,31 @@ export function detectCpdFindings(input: { people: CpdPerson[]; plans: CpdPlan[]
   return out
 }
 
-/** Cc on every CPD chase email, at every stage (Martin's rule, 21 Dec 2026). */
-export const CPD_CHASE_CC: readonly string[] = [PEOPLE_LEAD_EMAIL, TRAINING_LEAD_EMAIL, CPD_COSMIN_EMAIL]
+/**
+ * Individual chase emails carry no Cc and no Bcc (Martin, 21 Dec 2026): the
+ * leaders get one summary per run instead (lib/cpd-chase-summary-shared.ts).
+ */
+export const CPD_CHASE_CC: readonly string[] = []
+/** Fallback To when the person has no login email (HR). */
+export const CPD_NO_EMAIL_FALLBACK = PEOPLE_LEAD_EMAIL
 
-export interface CpdChaseRecipients { to: string; cc: string[] }
+export interface CpdChaseRecipients { to: string; cc: string[]; bcc: string[] }
 
 /**
  * One rule for first chase, weekly re-chase and escalation alike:
- * To = the person whose plan is missing/stale; Cc = Luke + Ravi + Cosmin.
- * Martin is never To or Cc. A Cc lead who is the person themselves is not
- * copied twice. A person with no login email can't be To, so Luke (HR) takes
- * To and Ravi + Cosmin stay on Cc; the email names the person either way.
+ * To = the person whose plan is missing/stale, no Cc, no Bcc. A person with
+ * no login email can't be To, so Luke (HR) alone takes To; the email names the
+ * person either way. Martin is never a recipient.
  */
 export function routeCpdChase(_stage: CpdStage, f: Pick<CpdFinding, "actorEmail">): CpdChaseRecipients | null {
   const actor = lower(f.actorEmail)
-  const cc = CPD_CHASE_CC.filter((e) => e !== actor && e !== CPD_CEO_EMAIL)
-  if (actor && actor !== CPD_CEO_EMAIL) return { to: actor, cc }
-  const [to, ...rest] = cc
-  return to ? { to, cc: rest } : null
+  if (actor === CPD_CEO_EMAIL) return null
+  if (actor) return { to: actor, cc: [], bcc: [] }
+  return { to: CPD_NO_EMAIL_FALLBACK, cc: [], bcc: [] }
 }
 
 /** Every address on a chase email, for audit/assertions. */
-export const allCpdRecipients = (r: CpdChaseRecipients | null) => (r ? [r.to, ...r.cc] : [])
+export const allCpdRecipients = (r: CpdChaseRecipients | null) => (r ? [r.to, ...r.cc, ...r.bcc] : [])
 
 /** Delivery actions only from chases sent from the 22 Dec 2026 08:00 UK run on (today's 11 first chases excluded). */
 export const CPD_DELIVERY_ACTIONS_FROM = "2026-12-22T00:00:00Z"

@@ -48,6 +48,7 @@ export const KIND_POLICY: Record<string, KindPolicy> = {
   "decision-request": { decision: "no-ceo", owner: "Decision owner(s)", reason: "Decision layer: request to the named owners; Martin sees the board log only." },
   "decision-overdue": { decision: "no-ceo", owner: "Decision owner(s)", reason: "Decision layer: daily overdue nudge to owners." },
   "decision-escalation": { decision: "no-ceo", owner: "Decision owner(s) + Cosmin (COO)", reason: "Decision layer: escalation to the cadence owner, never the CEO." },
+  "cpd-chase-summary": { decision: "no-ceo", owner: "Training: Ravi + People: Luke + COO Cosmin", reason: "One summary per CPD chase run, To each leader only; never Martin." },
   "cpd-plan-missing": { decision: "no-ceo", owner: "Barber/apprentice (actor)", reason: "PREVIEW: no development plan; actor chased first." },
   "cpd-plan-missing-escalation": { decision: "no-ceo", owner: "Training: Ravi + People: Luke + person's manager", reason: "PREVIEW: escalation after the actor chase." },
   "cpd-plan-review-overdue": { decision: "no-ceo", owner: "Barber/apprentice (actor)", reason: "PREVIEW: monthly plan review not done (existing app rule)." },

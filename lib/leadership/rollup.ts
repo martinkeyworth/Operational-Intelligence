@@ -4,6 +4,8 @@ import { rows, type Row } from "@/lib/feeds/schema"
 import { loadBrandContext, loadFeedsOverview, type FeedsOverview } from "@/lib/feeds/loader"
 import { loadLivePeople, type LivePeople } from "@/lib/people/live"
 import { personBucket, type BrandBucket, type SiteBrandIndex } from "@/lib/brands/brand-shared"
+import { loadCpdConfirmActions } from "@/lib/cpd-chase"
+import { cadenceOutstanding, type CpdConfirmAction } from "@/lib/cpd-chase-summary-shared"
 import {
   areaKpiBucket, auditRollup, INPUTS, kpiCodeCounted, movement, previousWeek, statusFor,
   type Commentary, type InputStatus, type Movement, type RollupIssue,
@@ -217,6 +219,17 @@ export async function loadLeadershipRollup(weekEnding: string, nowMs = Date.now(
   const dev: (Row & { ref: string })[] = [...oo.map((r) => ({ ...r, ref: `1-2-1:${r.id}` })), ...lpi.map((r) => ({ ...r, ref: `plan-item:${r.id}` })), ...ts.map((r) => ({ ...r, ref: `360:${r.id}` }))]
   const late = (r: Row) => r.due != null && String(iso(r.due)).slice(0, 10) < todayISO
   statuses.push(statusFor("development", parts(dev, (r) => personB(r.barber_id), (r) => !late(r)), { asOf: new Date(nowMs).toISOString(), refs: dev.filter(late).map((r) => r.ref) }))
+
+  // 17. CPD chase summary confirm actions: unconfirmed = outstanding until the leader confirms.
+  const cpdConfirms = await safe("cpd_summary_confirms", async () => (await loadCpdConfirmActions()).actions, [] as CpdConfirmAction[])
+  const cpdOpen = cadenceOutstanding(cpdConfirms)
+  statuses.push(
+    statusFor("cpd-summary-confirms", cpdConfirms.length ? [{ bucket: "training", expected: cpdConfirms.length, entered: cpdConfirms.length - cpdOpen.length }] : [], {
+      asOf: new Date(nowMs).toISOString(),
+      note: cpdOpen.length ? `${cpdOpen.length} outstanding: ${cpdOpen.map((a) => `${a.leader.name} (${a.runDate})`).join(", ")}` : "",
+      refs: cpdOpen.map((a) => a.key),
+    }),
+  )
 
   // KPI movement from derived feed/internal KPIs (prior week = previous value on the KPI).
   for (const k of feeds.kpis) if (k.value !== null && k.previous !== null) movements.push({ ...movement(k.key, k.label, k.value, k.previous), bucket: "all", source: k.sourceLabel })
