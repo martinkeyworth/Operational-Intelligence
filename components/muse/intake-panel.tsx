@@ -18,7 +18,8 @@ export type DraftView = {
   muse: string
   createdAt: string
   decidedBy: string | null
-  stale: boolean
+  factNote: string | null
+  distribution: string | null
   checks: string[]
   citedFacts: string[]
   headline: string | null
@@ -240,7 +241,8 @@ function DraftCard({ d }: { d: DraftView }) {
         </span>
       </div>
       <p className="text-xs text-muted-foreground">Submitted by {d.submittedBy} via {d.via} · {when(d.createdAt)} · cites {d.citedFacts.join(", ") || "no facts"}</p>
-      {d.stale && <p className="text-xs text-destructive">The fact pack has changed since this was validated. Consider exporting again.</p>}
+      {d.distribution && <p className="text-sm font-medium text-foreground">{d.distribution}</p>}
+      {d.factNote && <p className={d.distribution ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>{d.factNote}</p>}
       {d.headline && <p className="text-sm leading-relaxed text-foreground">{d.headline}</p>}
       {d.diff && <DiffView diff={d.diff} />}
       {d.actions.length > 0 && (

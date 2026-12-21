@@ -10,6 +10,8 @@ import { IntakePanel, type DraftView } from "@/components/muse/intake-panel"
 import { rankRaidFocus, reviewProposal, socialFunnel } from "@/lib/muse/loop-shared"
 import { FeedsFrame, Section } from "@/components/feeds/frame"
 import { NarrativeCard } from "@/components/muse/narrative-card"
+import { loadBoardReportRecords } from "@/lib/muse/distribution"
+import { distributionLine, factPackNote, narrativeDistribution } from "@/lib/muse/distribution-shared"
 import { FactTable } from "@/components/muse/fact-table"
 
 export const metadata = { title: "Muse analysis (preview)" }
@@ -39,8 +41,21 @@ export default async function MusePage() {
       ])
     : [null, null, [], [], [], []]
   const role = roleFor(user)
+  const boardReports = await loadBoardReportRecords([pack.weekEnding, ...storedDrafts.map((d) => d.weekEnding)])
+  const distributionOf = (d: Pick<DraftRecord, "type" | "weekEnding">) =>
+    d.type === "coo" || d.type === "ceo" ? narrativeDistribution(d.type, d.weekEnding, boardReports.get(d.weekEnding)) : null
+  const noteFor = (d: DraftRecord) =>
+    factPackNote({
+      submissionWeek: d.weekEnding,
+      submissionHash: d.factPackHash,
+      currentWeek: pack.weekEnding,
+      currentHash: pack.hash,
+      distributed: distributionOf(d) !== null,
+    })
   const view = (kind: NarrativeKind): { result: MuseResult; provenance?: string } => {
     const approved = kind === "coo" ? approvedCoo : approvedCeo
+    const dist = approved ? distributionOf(approved) : null
+    const note = approved ? noteFor(approved) : null
     return {
       result: {
         kind,
@@ -54,7 +69,13 @@ export default async function MusePage() {
         correlationId: "",
       },
       provenance: approved
-        ? `Submitted via Muse (${approved.muse.name}) by ${approved.submittedBy.name} · approved by ${approved.decidedBy?.name ?? "leadership"} · fact pack ${approved.factPackVersion} ${approved.factPackHash.slice(0, 12)}${approved.factPackHash !== pack.hash ? " · fact pack has changed since approval" : ""}`
+        ? [
+            dist ? distributionLine(dist, approved.decidedAt) : null,
+            `Submitted via Muse (${approved.muse.name}) by ${approved.submittedBy.name} · approved by ${approved.decidedBy?.name ?? "leadership"} · fact pack ${approved.factPackVersion} ${approved.factPackHash.slice(0, 12)}`,
+            note,
+          ]
+            .filter(Boolean)
+            .join(" · ")
         : undefined,
     }
   }
@@ -74,7 +95,11 @@ export default async function MusePage() {
       muse: d.muse.name,
       createdAt: d.createdAt,
       decidedBy: d.decidedBy?.name ?? null,
-      stale: d.factPackHash !== pack.hash,
+      factNote: noteFor(d),
+      distribution: (() => {
+        const dist = distributionOf(d)
+        return dist ? distributionLine(dist, d.status === "approved" ? d.decidedAt : null) : null
+      })(),
       checks: d.checks,
       citedFacts: d.citedFacts,
       headline: p.narrative?.headline.text ?? null,
