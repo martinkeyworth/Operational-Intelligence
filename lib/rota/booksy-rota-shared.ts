@@ -1,7 +1,9 @@
 // Booksy -> team rota derivation and site utilisation. Pure (no DB, no IO, no
 // Booksy calls). PREVIEW ONLY: Booksy has no public or partner API (see the
-// "booksy" entry in lib/feeds/registry-shared.ts), so preview runs on the MOCK
-// snapshot in booksy-mock-shared.ts. Nothing here reads or writes Booksy.
+// "booksy" entry in lib/feeds/registry-shared.ts), so preview utilisation uses
+// the read-only week-total snapshot in booksy-snapshot-21dec-shared.ts. The
+// daily-shift rota conflict rule is exercised only by a test fixture. Nothing
+// here reads or writes Booksy.
 //
 // Conflict rule:
 //   - Barbers: Booksy wins. A manual entry for a barber is ignored and reported.
@@ -224,6 +226,117 @@ export function siteUtilisation(input: {
     band,
     rotaRefs: inWeek.map((d) => d.sourceRef),
   }
+}
+
+/** Site utilisation from a week-total snapshot (no daily shifts). Uses the site totals as stated by the source. */
+export function siteUtilisationFromTotals(input: {
+  siteId: number
+  siteName: string
+  weekCommencing: string
+  availableMinutes: number
+  bookedMinutes: number | null
+  refs: string[]
+}): SiteUtilisation {
+  const availableHours = input.availableMinutes / 60
+  const bookedHours = input.bookedMinutes === null ? null : input.bookedMinutes / 60
+  const band = bandFor(bookedHours, availableHours)
+  return {
+    siteId: input.siteId,
+    siteName: input.siteName,
+    weekCommencing: input.weekCommencing,
+    availableHours,
+    bookedHours,
+    utilisationPct: band === "missing" ? null : pctOneDp(input.bookedMinutes!, input.availableMinutes),
+    band,
+    rotaRefs: input.refs,
+  }
+}
+
+const pctOneDp = (num: number, den: number) => Math.round((num / den) * 1000) / 10
+
+// --- Per-barber utilisation and capacity flags --------------------------------
+// Per-barber flags never create a site hire call. The hire call stays site-level
+// (hireCallFor, 80% of the site's available hours).
+
+/** Proposed per-barber thresholds — Martin to confirm. Compared exactly on minutes. */
+export const BARBER_FLAG_THRESHOLDS = {
+  capacityOverPct: 80,
+  lowUnderPct: 10,
+  lowMinAvailableHours: 20,
+  status: "Proposed — Martin to confirm",
+} as const
+
+export type BarberWeekRow = {
+  ref: string
+  name: string
+  siteId: number
+  availableMinutes: number
+  bookedMinutes: number
+  appointments: number
+}
+
+export type BarberUtilisation = {
+  ref: string
+  name: string
+  siteId: number
+  availableMinutes: number
+  bookedMinutes: number
+  appointments: number
+  /** null when no available hours (never shown as 0% or 100%). */
+  utilisationPct: number | null
+}
+
+export function barberUtilisation(row: BarberWeekRow): BarberUtilisation {
+  return {
+    ...row,
+    utilisationPct: row.availableMinutes > 0 ? pctOneDp(row.bookedMinutes, row.availableMinutes) : null,
+  }
+}
+
+export type BarberFlag =
+  | { kind: "capacity-over-80"; ref: string; name: string; siteId: number; utilisationPct: number; detail: string }
+  | { kind: "low-utilisation"; ref: string; name: string; siteId: number; utilisationPct: number; detail: string }
+
+/** Strictly above 80% of that barber's own available hours. */
+export function capacityFlags(rows: BarberUtilisation[]): BarberFlag[] {
+  return rows
+    .filter((r) => r.availableMinutes > 0 && r.bookedMinutes * 100 > BARBER_FLAG_THRESHOLDS.capacityOverPct * r.availableMinutes)
+    .sort((a, b) => b.bookedMinutes / b.availableMinutes - a.bookedMinutes / a.availableMinutes)
+    .map((r) => ({
+      kind: "capacity-over-80" as const,
+      ref: r.ref,
+      name: r.name,
+      siteId: r.siteId,
+      utilisationPct: r.utilisationPct!,
+      detail: `${r.name} ${r.utilisationPct}% of own available hours (${fmtMinutes(r.bookedMinutes)} of ${fmtMinutes(r.availableMinutes)}) — per-barber capacity flag, not a site hire call`,
+    }))
+}
+
+/** Below 10% on a substantial shift allocation (20h+). Short 4h cover shifts are not outliers. */
+export function lowUtilisationFlags(rows: BarberUtilisation[], nextWeekPct: Record<string, number | undefined> = {}): BarberFlag[] {
+  return rows
+    .filter(
+      (r) =>
+        r.availableMinutes >= BARBER_FLAG_THRESHOLDS.lowMinAvailableHours * 60 &&
+        r.bookedMinutes * 100 < BARBER_FLAG_THRESHOLDS.lowUnderPct * r.availableMinutes,
+    )
+    .map((r) => {
+      const next = nextWeekPct[r.ref]
+      return {
+        kind: "low-utilisation" as const,
+        ref: r.ref,
+        name: r.name,
+        siteId: r.siteId,
+        utilisationPct: r.utilisationPct!,
+        detail: `${r.name} ${r.utilisationPct}% on ${fmtMinutes(r.availableMinutes)} available${next === undefined ? "" : `; next week ${next}%`} — low-utilisation outlier`,
+      }
+    })
+}
+
+export function fmtMinutes(m: number): string {
+  const h = Math.floor(m / 60)
+  const mm = m % 60
+  return mm ? `${h}h${String(mm).padStart(2, "0")}m` : `${h}h`
 }
 
 // --- Call to hire -------------------------------------------------------------

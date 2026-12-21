@@ -20,27 +20,42 @@ import {
 } from "@/lib/recruitment/loopback-seed-shared"
 import { CANDIDATE_TYPE_LABEL, PIPELINE_STAGES, isApprover } from "@/lib/recruitment/pipeline-shared"
 import {
+  BARBER_FLAG_THRESHOLDS,
   BOOKSY_ACCESS_NOTE,
   BOOKSY_REFRESH,
   BOOKSY_SITES,
   UTILISATION_THRESHOLDS,
-  deriveRota,
+  fmtMinutes,
   hireCallFor,
-  siteUtilisation,
   stageSummary,
+  type SiteUtilisation,
 } from "@/lib/rota/booksy-rota-shared"
 import {
-  BOOKSY_MOCK_LABEL,
-  BOOKSY_MOCK_LIMITATIONS,
-  BOOKSY_MOCK_SYNCED_AT,
-  BOOKSY_MOCK_WEEK,
-  MOCK_BOOKED_HOURS,
-  MOCK_BOOKSY,
-  MOCK_EXCEPTIONS,
-  MOCK_MANUAL,
-  MOCK_STAFF,
-} from "@/lib/rota/booksy-mock-shared"
-import { UTILISATION_FACT_PREFIX, utilisationFactInputs } from "@/lib/muse/utilisation-facts-shared"
+  BOOKSY_SNAPSHOT_EXTRACTED,
+  BOOKSY_SNAPSHOT_LABEL,
+  BOOKSY_SNAPSHOT_METHOD,
+  BOOKSY_SNAPSHOT_SOURCE_DATE,
+  BOOKSY_SNAPSHOT_WEEK,
+  BOOKSY_SNAPSHOT_NEXT_WEEK,
+  SNAPSHOT_SITES,
+  allBarberUtilisation,
+  personRef,
+  reconcile,
+  snapshotFlags,
+  snapshotNextWeekUtilisation,
+  snapshotSiteUtilisation,
+} from "@/lib/rota/booksy-snapshot-21dec-shared"
+import { UTILISATION_FACT_PREFIX, barberUtilisationFactInputs, utilisationFactInputs } from "@/lib/muse/utilisation-facts-shared"
+
+const FLAG_LABEL = {
+  "capacity-over-80": "Capacity >80%",
+  "low-utilisation": "Low utilisation",
+  "cross-site-overlap": "Cross-site overlap",
+  "outside-shift": "Outside shift",
+  "time-reservations-excluded": "Time Reservations",
+  "next-week-approx": "Approx next week",
+  "reconciliation-gap": "Reconciliation gap",
+} as const
 
 const BAND_LABEL = {
   missing: "Missing",
@@ -62,18 +77,31 @@ export default async function LoopbackPage() {
   const today = new Date().toISOString().slice(0, 10)
   const actions = deriveActions(seed.candidates, seed.events)
   const report = weeklyLoopback({ ...seed, actions, weekCommencing: PREVIEW_SEED_WEEK, today })
-  const rota = isProduction
-    ? { days: [], conflicts: [], rejectedExceptions: [] }
-    : deriveRota({ staff: MOCK_STAFF, booksy: MOCK_BOOKSY, manual: MOCK_MANUAL, exceptions: MOCK_EXCEPTIONS })
-  const utilisation = BOOKSY_SITES.map((s) =>
-    siteUtilisation({
-      ...s,
-      weekCommencing: BOOKSY_MOCK_WEEK,
-      days: rota.days,
-      bookedHours: isProduction ? null : MOCK_BOOKED_HOURS[s.siteId],
-    }),
-  )
+  const missingSite = (siteId: number, siteName: string, week: string): SiteUtilisation => ({
+    siteId,
+    siteName,
+    weekCommencing: week,
+    availableHours: 0,
+    bookedHours: null,
+    utilisationPct: null,
+    band: "missing",
+    rotaRefs: [],
+  })
+  const utilisation = isProduction
+    ? BOOKSY_SITES.map((s) => missingSite(s.siteId, s.siteName, BOOKSY_SNAPSHOT_WEEK))
+    : SNAPSHOT_SITES.map(snapshotSiteUtilisation)
+  const nextWeek = isProduction ? [] : SNAPSHOT_SITES.map(snapshotNextWeekUtilisation)
+  const barbers = isProduction ? [] : allBarberUtilisation()
+  const flags = isProduction ? [] : snapshotFlags()
+  const recon = isProduction ? [] : SNAPSHOT_SITES.map(reconcile)
+  const siteName = (id: number) => BOOKSY_SITES.find((s) => s.siteId === id)?.siteName ?? `Site ${id}`
   const hireCalls = utilisation.map((u) => hireCallFor(u, seed.candidates)).filter((a) => a !== null)
+  const src = isProduction
+    ? { real: false, reason: "not live until approved; preview uses the Booksy snapshot 21 Dec 2026" }
+    : { real: true, reason: "", source: BOOKSY_SNAPSHOT_LABEL, sourceDate: BOOKSY_SNAPSHOT_SOURCE_DATE }
+  const approxNotes = Object.fromEntries(
+    SNAPSHOT_SITES.filter((s) => s.nextWeek.bookedApprox).map((s) => [s.siteId, `approx: ${s.nextWeek.approxNote}`]),
+  )
   const pack = buildFactPack(
     [
       ...pipelineFactInputs(report, {
@@ -81,7 +109,17 @@ export default async function LoopbackPage() {
         previewSeed: !isProduction,
         reason: "pipeline loop-back not live until approved",
       }),
-      ...utilisationFactInputs(utilisation, { real: false, reason: "Booksy not connected; preview figures are mock and never cited" }),
+      ...utilisationFactInputs(utilisation, src),
+      ...utilisationFactInputs(nextWeek, src, { keySuffix: ".next-week", notes: approxNotes }),
+      ...barberUtilisationFactInputs(
+        barbers,
+        {
+          weekCommencing: BOOKSY_SNAPSHOT_WEEK,
+          siteName,
+          refFor: (r) => personRef(SNAPSHOT_SITES.find((s) => s.siteId === r.siteId)!, r.ref),
+        },
+        src,
+      ),
     ],
     { weekEnding: "2026-12-26", generatedAt: today },
   )
@@ -231,34 +269,48 @@ export default async function LoopbackPage() {
 
       <Section
         title="Site utilisation and call to hire"
-        description={`Utilisation = booked hours ÷ available Booksy hours for the site and week. Watch at ${UTILISATION_THRESHOLDS.watchPct}% or more, call to hire at ${UTILISATION_THRESHOLDS.hireCallPct}% or more (${UTILISATION_THRESHOLDS.status}).`}
+        description={`Utilisation = booked hours ÷ available Booksy hours for the site and week. Watch at ${UTILISATION_THRESHOLDS.watchPct}% or more, call to hire at ${UTILISATION_THRESHOLDS.hireCallPct}% or more (${UTILISATION_THRESHOLDS.status}). The call to hire is site-level only.`}
       >
         <p role="status" className="rounded-md border border-border bg-muted px-4 py-3 text-sm leading-relaxed text-foreground">
           {isProduction
-            ? "Not live. Booksy is not connected, so utilisation is missing."
-            : `${BOOKSY_MOCK_LABEL} · w/c ${BOOKSY_MOCK_WEEK} · placeholder staff. This is not a real rota or real bookings.`}
+            ? "Not live. Booksy is not connected in production, so utilisation is missing."
+            : `${BOOKSY_SNAPSHOT_LABEL} · source date ${BOOKSY_SNAPSHOT_SOURCE_DATE} (extracted ${BOOKSY_SNAPSHOT_EXTRACTED}) · week totals only, no daily shift times. ${BOOKSY_SNAPSHOT_METHOD}`}
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-muted-foreground">
               <tr>
                 <th className="py-2 pr-4 font-medium">Site</th>
-                <th className="py-2 pr-4 font-medium">Booked h</th>
-                <th className="py-2 pr-4 font-medium">Available h</th>
+                <th className="py-2 pr-4 font-medium">Week</th>
+                <th className="py-2 pr-4 font-medium">Booked</th>
+                <th className="py-2 pr-4 font-medium">Available</th>
                 <th className="py-2 pr-4 font-medium">Utilisation</th>
                 <th className="py-2 font-medium">Band</th>
               </tr>
             </thead>
             <tbody>
-              {utilisation.map((u) => (
-                <tr key={u.siteId} className="border-t border-border">
-                  <td className="py-2 pr-4">{u.siteName}</td>
-                  <td className="py-2 pr-4">{u.bookedHours ?? "Missing"}</td>
-                  <td className="py-2 pr-4">{u.availableHours || "Missing"}</td>
-                  <td className="py-2 pr-4">{u.utilisationPct === null ? "Missing" : `${u.utilisationPct}%`}</td>
-                  <td className="py-2">{BAND_LABEL[u.band]}</td>
-                </tr>
-              ))}
+              {[...utilisation, ...nextWeek].map((u) => {
+                const site = SNAPSHOT_SITES.find((s) => s.siteId === u.siteId)
+                const isNext = u.weekCommencing === BOOKSY_SNAPSHOT_NEXT_WEEK
+                const approx = isNext && site?.nextWeek.bookedApprox
+                return (
+                  <tr key={`${u.siteId}-${u.weekCommencing}`} className="border-t border-border">
+                    <td className="py-2 pr-4">{u.siteName}</td>
+                    <td className="py-2 pr-4">
+                      w/c {u.weekCommencing}
+                      {isNext ? " (snapshot, bookings still arriving)" : ""}
+                    </td>
+                    <td className="py-2 pr-4">
+                      {u.bookedHours === null ? "Missing" : `${approx ? "~" : ""}${fmtMinutes(Math.round(u.bookedHours * 60))}`}
+                    </td>
+                    <td className="py-2 pr-4">{u.availableHours ? fmtMinutes(Math.round(u.availableHours * 60)) : "Missing"}</td>
+                    <td className="py-2 pr-4">
+                      {u.utilisationPct === null ? "Missing" : `${approx ? "~" : ""}${u.utilisationPct}%`}
+                    </td>
+                    <td className="py-2">{BAND_LABEL[u.band]}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -274,12 +326,93 @@ export default async function LoopbackPage() {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">No site at the call-to-hire level.</p>
+          <p className="text-sm text-muted-foreground">
+            No site call to hire: {isProduction ? "utilisation is missing." : `both sites are below ${UTILISATION_THRESHOLDS.watchPct}% this week. Individual barbers above ${BARBER_FLAG_THRESHOLDS.capacityOverPct}% are shown below as per-barber capacity flags, not as a site hire call.`}
+          </p>
         )}
-        <p className="text-sm text-muted-foreground">
-          Watch sites appear in this report with no action. Apprentice manual hours are left out of available hours because apprentices are not bookable on Booksy (Martin to confirm).
-        </p>
       </Section>
+
+      {!isProduction && (
+        <Section
+          title={`Per-barber utilisation · ${BOOKSY_SNAPSHOT_LABEL}`}
+          description={`Booked ÷ that barber's own available hours, w/c ${BOOKSY_SNAPSHOT_WEEK}. Time Reservations are never in booked. Per-barber thresholds: capacity flag above ${BARBER_FLAG_THRESHOLDS.capacityOverPct}%, low-utilisation below ${BARBER_FLAG_THRESHOLDS.lowUnderPct}% on ${BARBER_FLAG_THRESHOLDS.lowMinAvailableHours}h+ (${BARBER_FLAG_THRESHOLDS.status}).`}
+        >
+          {SNAPSHOT_SITES.map((s) => (
+            <div key={s.siteId} className="flex flex-col gap-2">
+              <h3 className="font-semibold text-foreground">
+                {s.siteName} · Booksy profile {s.booksyProfile}
+                {s.closedNote ? ` · ${s.closedNote}` : ""}
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-left text-muted-foreground">
+                    <tr>
+                      <th className="py-2 pr-4 font-medium">Person</th>
+                      <th className="py-2 pr-4 font-medium">Available</th>
+                      <th className="py-2 pr-4 font-medium">Booked</th>
+                      <th className="py-2 pr-4 font-medium">Utilisation</th>
+                      <th className="py-2 pr-4 font-medium">Appts</th>
+                      <th className="py-2 pr-4 font-medium">Time Reservation (excluded)</th>
+                      <th className="py-2 pr-4 font-medium">Template</th>
+                      <th className="py-2 font-medium">Next week</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {s.rows.map((r) => {
+                      const u = barbers.find((b) => b.siteId === s.siteId && b.ref === r.person)
+                      const next = s.nextWeek.barberPct[r.person]
+                      return (
+                        <tr key={r.person} className="border-t border-border">
+                          <td className="py-2 pr-4">
+                            {r.name}
+                            {r.kind === "non-barber" ? " (not a barber)" : ""}
+                          </td>
+                          <td className="py-2 pr-4">{fmtMinutes(r.availableMinutes)}</td>
+                          <td className="py-2 pr-4">{fmtMinutes(r.bookedMinutes)}</td>
+                          <td className="py-2 pr-4">
+                            {r.kind === "non-barber" ? "—" : u?.utilisationPct == null ? "No hours" : `${u.utilisationPct}%`}
+                          </td>
+                          <td className="py-2 pr-4">{r.appointments}</td>
+                          <td className="py-2 pr-4">
+                            {r.timeReservationMinutes === null ? "Site total only" : r.timeReservationMinutes ? fmtMinutes(r.timeReservationMinutes) : "—"}
+                          </td>
+                          <td className="py-2 pr-4">
+                            {fmtMinutes(r.templateMinutes)}
+                            {r.templateNote ? ` (${r.templateNote})` : ""}
+                          </td>
+                          <td className="py-2">{next === undefined ? "—" : `${next}%`}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Stated site total: {fmtMinutes(s.stated.bookedMinutes)} booked of {fmtMinutes(s.stated.availableMinutes)} = {s.stated.pct}%, {s.stated.appointments} appointments. Time Reservations {fmtMinutes(s.timeReservationTotalMinutes)} excluded. Next week: {s.nextWeek.bookedApprox ? "~" : ""}{fmtMinutes(s.nextWeek.bookedMinutes)} of {fmtMinutes(s.nextWeek.availableMinutes)} = {s.nextWeek.bookedApprox ? "~" : ""}{s.nextWeek.statedPct}%.
+              </p>
+            </div>
+          ))}
+        </Section>
+      )}
+
+      {!isProduction && (
+        <Section title="Capacity and data flags" description="Per-barber flags and snapshot caveats. None of these creates a site hire call.">
+          <ul className="flex flex-col gap-2 text-sm leading-relaxed">
+            {flags.map((f, i) => (
+              <li key={`${f.kind}-${i}`} className="rounded-md border border-border p-3">
+                <span className="font-medium text-foreground">{FLAG_LABEL[f.kind]}</span> — {f.detail}
+              </li>
+            ))}
+          </ul>
+          <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
+            {recon.map((r) => (
+              <li key={r.siteId}>
+                Reconciliation {siteName(r.siteId)}: {r.note} Booked rows {fmtMinutes(r.barberRowsBookedMinutes)} vs stated {fmtMinutes(r.statedBookedMinutes)}.
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {!boardOnly && !isProduction && (
         <Section title="Team rota from Booksy (design)" description={BOOKSY_ACCESS_NOTE}>
@@ -287,41 +420,8 @@ export default async function LoopbackPage() {
             <li>Source fields: site, staff member, Booksy profile, day of week, available start and end, available hours, last synced at, source snapshot ID.</li>
             <li>Refresh: {BOOKSY_REFRESH.scheduled}; on demand: {BOOKSY_REFRESH.onDemand}. {BOOKSY_REFRESH.status}.</li>
             <li>Conflicts: Booksy wins for barbers; manual entry wins for apprentices; a manager can flag an exception with reason, date and who flagged it. Exceptions never change the Booksy hours.</li>
-            <li>Mock snapshot synced {BOOKSY_MOCK_SYNCED_AT}. Limitations: {BOOKSY_MOCK_LIMITATIONS.join(" ")}</li>
+            <li>The {BOOKSY_SNAPSHOT_LABEL} holds week totals only, so no daily rota is shown here. Daily shift times were not extracted and are not invented.</li>
           </ul>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted-foreground">
-                <tr>
-                  <th className="py-2 pr-4 font-medium">Site</th>
-                  <th className="py-2 pr-4 font-medium">Date</th>
-                  <th className="py-2 pr-4 font-medium">Staff (sample)</th>
-                  <th className="py-2 pr-4 font-medium">Hours</th>
-                  <th className="py-2 pr-4 font-medium">Source</th>
-                  <th className="py-2 font-medium">Exception</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rota.days.map((d) => (
-                  <tr key={d.sourceRef} className="border-t border-border">
-                    <td className="py-2 pr-4">{BOOKSY_SITES.find((s) => s.siteId === d.siteId)?.siteName}</td>
-                    <td className="py-2 pr-4">{d.date}</td>
-                    <td className="py-2 pr-4">{d.staffName}</td>
-                    <td className="py-2 pr-4">
-                      {d.start}–{d.end} ({d.hours}h)
-                    </td>
-                    <td className="py-2 pr-4">{d.source === "booksy" ? "Booksy (mock)" : "Manual"}</td>
-                    <td className="py-2">
-                      {d.exceptions.map((x) => `${x.reason} — ${x.flaggedBy}, ${x.flaggedOn}`).join("; ") || "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Conflicts: {rota.conflicts.map((c) => c.detail).join("; ") || "none"}.
-          </p>
         </Section>
       )}
 
@@ -329,7 +429,7 @@ export default async function LoopbackPage() {
         <ul className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
           {pack.facts
             .filter((f) => isPipelineFact(f) || f.key.startsWith(UTILISATION_FACT_PREFIX))
-            .filter((f) => f.missing || (f.actual ?? 0) > 0)
+            .filter((f) => f.key.startsWith(UTILISATION_FACT_PREFIX) || f.missing || (f.actual ?? 0) > 0)
             .map((f) => (
               <li key={f.id} className="break-words">
                 {factLine(f)}

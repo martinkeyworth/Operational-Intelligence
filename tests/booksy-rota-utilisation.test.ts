@@ -13,7 +13,7 @@ import {
   validateException,
   type RotaDay,
 } from "../lib/rota/booksy-rota-shared"
-import { MOCK_BOOKED_HOURS, MOCK_BOOKSY, MOCK_EXCEPTIONS, MOCK_MANUAL, MOCK_STAFF, BOOKSY_MOCK_WEEK } from "../lib/rota/booksy-mock-shared"
+import { MOCK_BOOKED_HOURS, MOCK_BOOKSY, MOCK_EXCEPTIONS, MOCK_MANUAL, MOCK_STAFF, BOOKSY_MOCK_WEEK } from "./fixtures/booksy-rota-fixture"
 import { previewSeed } from "../lib/recruitment/loopback-seed-shared"
 import { APPROVER } from "../lib/recruitment/pipeline-shared"
 import { buildFactPack } from "../lib/muse/fact-pack-shared"
@@ -132,7 +132,7 @@ test("manager exception is recorded with reason, date and who, and never changes
   assert.equal(r.rejectedExceptions.length, 1)
 })
 
-test("mock Booksy data never becomes a Muse fact", () => {
+test("fixture (not real) data never becomes a Muse fact", () => {
   const { days } = rota()
   const u = siteUtilisation({ siteId: 1, siteName: "S", weekCommencing: BOOKSY_MOCK_WEEK, days, bookedHours: 57.6 })
   const pack = buildFactPack(utilisationFactInputs([u], { real: false, reason: "Booksy not connected; preview uses mock" }), {
@@ -141,4 +141,165 @@ test("mock Booksy data never becomes a Muse fact", () => {
   })
   assert.equal(pack.facts[0].actual, null)
   assert.equal(pack.facts[0].missing, true)
+})
+
+// --- Booksy snapshot 21 Dec 2026 (real week totals) ---------------------------
+
+import {
+  BOOKSY_SNAPSHOT_LABEL,
+  BOOKSY_SNAPSHOT_SOURCE_DATE,
+  BOOKSY_SNAPSHOT_WEEK,
+  CHESTERFIELD,
+  WOODSEATS,
+  SNAPSHOT_SITES,
+  allBarberUtilisation,
+  personAvailableMinutes,
+  personRef,
+  reconcile,
+  snapshotFlags,
+  snapshotNextWeekUtilisation,
+  snapshotSiteUtilisation,
+} from "../lib/rota/booksy-snapshot-21dec-shared"
+import { barberUtilisation, capacityFlags, lowUtilisationFlags } from "../lib/rota/booksy-rota-shared"
+import { barberUtilisationFactInputs } from "../lib/muse/utilisation-facts-shared"
+
+const snapSrc = { real: true, reason: "", source: BOOKSY_SNAPSHOT_LABEL, sourceDate: BOOKSY_SNAPSHOT_SOURCE_DATE }
+
+test("snapshot site utilisation on stated totals: Chesterfield 65.5%, Woodseats 52.8%", () => {
+  const c = snapshotSiteUtilisation(CHESTERFIELD)
+  assert.equal(c.utilisationPct, 65.5)
+  assert.equal(c.utilisationPct, CHESTERFIELD.stated.pct)
+  assert.equal(CHESTERFIELD.stated.availableMinutes, 157 * 60 + 55)
+  assert.equal(CHESTERFIELD.stated.bookedMinutes, 103 * 60 + 25)
+  assert.equal(CHESTERFIELD.stated.appointments, 149)
+  const w = snapshotSiteUtilisation(WOODSEATS)
+  assert.equal(w.utilisationPct, 52.8)
+  assert.equal(WOODSEATS.stated.appointments, 70)
+  assert.equal(c.weekCommencing, BOOKSY_SNAPSHOT_WEEK)
+})
+
+test("snapshot next week: Chesterfield ~42.9% (approx), Woodseats 20.8%", () => {
+  const c = snapshotNextWeekUtilisation(CHESTERFIELD)
+  assert.equal(c.utilisationPct, 42.9)
+  assert.equal(CHESTERFIELD.nextWeek.bookedApprox, true)
+  assert.match(CHESTERFIELD.nextWeek.approxNote!, /26 counted vs Booksy header 27/)
+  assert.equal(snapshotNextWeekUtilisation(WOODSEATS).utilisationPct, 20.8)
+  assert.equal(WOODSEATS.nextWeek.bookedApprox, false)
+  assert.ok(snapshotFlags().some((f) => f.kind === "next-week-approx" && f.siteId === 1))
+})
+
+test("per-barber utilisation: Cosmin 93.6, Wendy 87.8, Mario 86.9, Lewis 85.1", () => {
+  const rows = allBarberUtilisation()
+  const pct = (site: number, ref: string) => rows.find((r) => r.siteId === site && r.ref === ref)!.utilisationPct
+  assert.equal(pct(1, "cosmin"), 93.6)
+  assert.equal(pct(3, "wendy"), 87.8)
+  assert.equal(pct(1, "mario"), 86.9)
+  assert.equal(pct(1, "lewis"), 85.1)
+  assert.equal(pct(1, "alex"), 71.7)
+  assert.equal(pct(1, "ravi"), 47.6)
+  assert.equal(pct(1, "ellis"), 59)
+  assert.equal(pct(3, "luke"), 65.2)
+  assert.equal(pct(3, "logan"), 5.4)
+  // non-barber and 0h rows are not per-barber utilisation rows
+  assert.ok(!rows.some((r) => r.ref === "reception" || r.ref === "ltz-academy"))
+  assert.ok(!rows.some((r) => r.siteId === 3 && r.ref === "mario"))
+  assert.equal(barberUtilisation({ ref: "x", name: "x", siteId: 1, availableMinutes: 0, bookedMinutes: 0, appointments: 0 }).utilisationPct, null)
+})
+
+test("per-barber >80% flags exist but there is NO site hire call (both sites <75%)", () => {
+  const caps = capacityFlags(allBarberUtilisation())
+  assert.deepEqual(caps.map((f) => f.name), ["Cosmin", "Wendy", "Mario", "Lewis"])
+  assert.ok(caps.every((f) => f.detail.includes("not a site hire call")))
+  for (const s of SNAPSHOT_SITES) {
+    const u = snapshotSiteUtilisation(s)
+    assert.equal(u.band, "below-watch")
+    assert.equal(hireCallFor(u, previewSeed().candidates), null)
+  }
+  // exactly 80% is not "over 80"
+  assert.equal(capacityFlags([barberUtilisation({ ref: "e", name: "E", siteId: 1, availableMinutes: 600, bookedMinutes: 480, appointments: 1 })]).length, 0)
+})
+
+test("Logan Woodseats low-utilisation flag (5.4% now, 0% next week); short 4h shifts are not outliers", () => {
+  const low = snapshotFlags().filter((f) => f.kind === "low-utilisation")
+  assert.equal(low.length, 1)
+  assert.equal(low[0].kind === "low-utilisation" && low[0].siteId, 3)
+  assert.match(low[0].detail, /Logan 5\.4% on 28h available; next week 0%/)
+  assert.equal(lowUtilisationFlags(allBarberUtilisation().filter((r) => r.siteId === 1)).length, 0)
+})
+
+test("Time Reservations are excluded from booked and listed separately", () => {
+  const cosmin = CHESTERFIELD.rows.find((r) => r.person === "cosmin")!
+  assert.equal(cosmin.bookedMinutes, 20 * 60 + 35)
+  assert.equal(cosmin.timeReservationMinutes, 3 * 60 + 15)
+  const ravi = allBarberUtilisation().find((r) => r.siteId === 1 && r.ref === "ravi")!
+  assert.equal(ravi.bookedMinutes, 13 * 60 + 20) // 15h of reservations not added
+  assert.equal(CHESTERFIELD.timeReservationTotalMinutes, 47 * 60 + 45)
+  assert.equal(WOODSEATS.timeReservationTotalMinutes, 7 * 60 + 10)
+  const sumBooked = CHESTERFIELD.rows.filter((r) => r.kind === "barber").reduce((s, r) => s + r.bookedMinutes, 0)
+  assert.equal(sumBooked, CHESTERFIELD.stated.bookedMinutes)
+  const tr = snapshotFlags().filter((f) => f.kind === "time-reservations-excluded")
+  assert.equal(tr.length, 2)
+  assert.ok(tr.every((f) => f.detail.includes("Martin to decide")))
+})
+
+test("cross-site overlap: Luke and Logan 28h unique, not 32h", () => {
+  for (const p of ["luke", "logan"]) {
+    const a = personAvailableMinutes(p)
+    assert.equal(a.grossMinutes, 32 * 60)
+    assert.equal(a.overlapMinutes, 4 * 60)
+    assert.equal(a.uniqueMinutes, 28 * 60)
+  }
+  assert.equal(personAvailableMinutes("cosmin").uniqueMinutes, 22 * 60)
+  const ov = snapshotFlags().filter((f) => f.kind === "cross-site-overlap")
+  assert.deepEqual(ov.map((f) => f.name), ["Luke", "Logan"])
+  assert.ok(ov.every((f) => /28h unique \(gross 32h − 4h overlap\)/.test(f.detail)))
+})
+
+test("bookings outside shifts are flagged and booked is not capped", () => {
+  const f = snapshotFlags().filter((x) => x.kind === "outside-shift")
+  assert.equal(f.length, 1)
+  assert.match(f[0].detail, /Cosmin Mon 21 Dec: 2h shift, 2h40m booked/)
+  const cosmin = allBarberUtilisation().find((r) => r.ref === "cosmin")!
+  assert.equal(cosmin.bookedMinutes, 1235)
+})
+
+test("Chesterfield 4h reconciliation gap = LTZ Academy row; nothing adjusted", () => {
+  const r = reconcile(CHESTERFIELD)
+  assert.equal(r.barberRowsAvailableMinutes, 153 * 60 + 55)
+  assert.equal(r.statedAvailableMinutes, 157 * 60 + 55)
+  assert.equal(r.gapMinutes, 240)
+  assert.deepEqual(r.explainedBy, ["LTZ Academy"])
+  assert.equal(r.bookedGapMinutes, 0)
+  assert.equal(snapshotSiteUtilisation(CHESTERFIELD).availableHours * 60, CHESTERFIELD.stated.availableMinutes)
+  assert.equal(reconcile(WOODSEATS).gapMinutes, 0)
+  const gaps = snapshotFlags().filter((f) => f.kind === "reconciliation-gap")
+  assert.equal(gaps.length, 1)
+  assert.match(gaps[0].detail, /153h55m, 4h short of the stated site total 157h55m — exactly the LTZ Academy 4h row/)
+})
+
+test("snapshot utilisation facts are citable with source 'Booksy snapshot 21 Dec 2026'", () => {
+  const pack = buildFactPack(
+    [
+      ...utilisationFactInputs(SNAPSHOT_SITES.map(snapshotSiteUtilisation), snapSrc),
+      ...barberUtilisationFactInputs(
+        allBarberUtilisation(),
+        { weekCommencing: BOOKSY_SNAPSHOT_WEEK, siteName: (id) => (id === 1 ? "Chesterfield" : "Woodseats"), refFor: (r) => personRef(r.siteId === 1 ? CHESTERFIELD : WOODSEATS, r.ref) },
+        snapSrc,
+      ),
+    ],
+    { weekEnding: "2026-12-26", generatedAt: "2026-12-21" },
+  )
+  const site = (id: number) => pack.facts.find((f) => f.key === `capacity.utilisation.site-${id}`)!
+  assert.equal(site(1).actual, 65.5)
+  assert.equal(site(3).actual, 52.8)
+  assert.equal(site(1).missing, false)
+  assert.ok(site(1).source.startsWith("Booksy snapshot 21 Dec 2026"))
+  assert.ok(site(1).recordIds.length > 0)
+  const cos = pack.facts.find((f) => f.key === "capacity.utilisation.barber.site-1.cosmin")!
+  assert.equal(cos.actual, 93.6)
+  assert.match(cos.note ?? "", /per-barber capacity flag/)
+  assert.ok(pack.facts.every((f) => !/mock/i.test(f.source)))
+  // the same rows from an unreal source stay missing
+  const off = buildFactPack(utilisationFactInputs([snapshotSiteUtilisation(CHESTERFIELD)], { real: false, reason: "not live" }), { weekEnding: "2026-12-26", generatedAt: "2026-12-21" })
+  assert.equal(off.facts[0].actual, null)
 })

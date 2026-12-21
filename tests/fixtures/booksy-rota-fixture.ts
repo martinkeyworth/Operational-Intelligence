@@ -1,9 +1,11 @@
-// MOCK / SAMPLE Booksy availability for the preview only. Not read from Booksy,
-// not real staff, not a real rota. Placeholder names are used so mock data can
-// never be mistaken for a real person's hours.
+// TEST FIXTURE ONLY for the generic daily-shift rota conflict rule (deriveRota)
+// and the RotaDay utilisation arithmetic. Never imported by app code and never
+// displayed as utilisation. Not read from Booksy, not real staff; placeholder
+// names so it can never be mistaken for a real person's hours. Real preview
+// utilisation lives in lib/rota/booksy-snapshot-21dec-shared.ts.
 
-import { addDaysIso } from "@/lib/dates-shared"
-import { dayName, type BooksyAvailability, type ManualRotaEntry, type RotaException, type StaffMember } from "./booksy-rota-shared"
+import { addDaysIso } from "../../lib/dates-shared"
+import { dayName, type BooksyAvailability, type ManualRotaEntry, type RotaException, type StaffMember } from "../../lib/rota/booksy-rota-shared"
 
 export const BOOKSY_MOCK_LABEL = "MOCK / SAMPLE Booksy data"
 export const BOOKSY_MOCK_WEEK = "2026-12-14"
