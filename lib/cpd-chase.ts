@@ -5,10 +5,15 @@ import { barbers, emailLog, learningPlanItems, learningPlans, user } from "@/lib
 import { sendEmail } from "@/lib/email"
 import {
   CPD_KINDS,
+  CPD_WHAT_NEEDED,
   ALL_CPD_KINDS,
+  allCpdRecipients,
+  buildCpdDeliveryActions,
   detectCpdFindings,
   planCpdChase,
   routeCpdChase,
+  type CpdDeliveryAction,
+  type CpdDeliveryOwner,
   type CpdFinding,
   type CpdStage,
 } from "@/lib/cpd-chase-shared"
@@ -38,29 +43,78 @@ export async function loadCpdFindings(now = new Date()): Promise<CpdFinding[]> {
   return detectCpdFindings({ people, plans, items, now })
 }
 
-const subjectFor = (f: CpdFinding, stage: CpdStage) =>
-  `${stage === "escalation" ? "Escalation: " : ""}Development plan — ${f.name} [${f.ref}]`
+export interface CpdFindingHistory {
+  finding: CpdFinding
+  firstActorChaseAt: Date | null
+  lastActorChaseAt: Date | null
+  lastEscalationAt: Date | null
+  /** Any stage, for delivery actions. */
+  firstChaseAt: Date | null
+  lastChaseAt: Date | null
+}
 
-export interface CpdChasePlanRow { ref: string; type: string; name: string; stage: CpdStage; kind: string; recipients: string[]; detail: string }
-
-/** Compute (and, only when enabled, send) the CPD chases due now. */
-export async function runCpdChase(now = new Date()) {
+/** Live findings with their chase history from email_log (subject carries [ref]). */
+export async function loadCpdChaseHistory(now = new Date()): Promise<CpdFindingHistory[]> {
   const findings = await loadCpdFindings(now)
   const since = new Date(now.getTime() - 120 * 86_400_000)
   const sent = await db
     .select({ subject: emailLog.subject, kind: emailLog.kind, createdAt: emailLog.createdAt })
     .from(emailLog)
     .where(and(inArray(emailLog.kind, ALL_CPD_KINDS), eq(emailLog.status, "sent"), gte(emailLog.createdAt, since)))
-
-  const rows: CpdChasePlanRow[] = []
-  for (const f of findings) {
+  return findings.map((f) => {
     const mine = sent.filter((s) => s.subject.includes(`[${f.ref}]`))
-    const actor = mine.filter((s) => s.kind === CPD_KINDS[f.type].actor).map((s) => s.createdAt).sort((a, b) => +a - +b)
-    const esc = mine.filter((s) => s.kind === CPD_KINDS[f.type].escalation).map((s) => s.createdAt).sort((a, b) => +a - +b)
-    const stages = planCpdChase({ firstActorChaseAt: actor[0] ?? null, lastActorChaseAt: actor.at(-1) ?? null, lastEscalationAt: esc.at(-1) ?? null }, now)
+    const at = (kind?: string) =>
+      mine.filter((s) => !kind || s.kind === kind).map((s) => s.createdAt).sort((a, b) => +a - +b)
+    const actor = at(CPD_KINDS[f.type].actor)
+    const esc = at(CPD_KINDS[f.type].escalation)
+    const any = at()
+    return {
+      finding: f,
+      firstActorChaseAt: actor[0] ?? null,
+      lastActorChaseAt: actor.at(-1) ?? null,
+      lastEscalationAt: esc.at(-1) ?? null,
+      firstChaseAt: any[0] ?? null,
+      lastChaseAt: any.at(-1) ?? null,
+    }
+  })
+}
+
+/** Ravi + Luke delivery actions for every chased finding (read-only, derived). */
+export async function loadCpdDeliveryActions(
+  owners: { training: CpdDeliveryOwner | null; hr: CpdDeliveryOwner | null },
+  now = new Date(),
+): Promise<CpdDeliveryAction[]> {
+  const history = await loadCpdChaseHistory(now)
+  return buildCpdDeliveryActions(history, owners)
+}
+
+const subjectFor = (f: CpdFinding, stage: CpdStage) =>
+  `${stage === "escalation" ? "Escalation: " : ""}Development plan — ${f.name} [${f.ref}]`
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!)
+
+function bodyFor(f: CpdFinding, stage: CpdStage, since: Date | null, now: Date) {
+  const sinceText = (since ?? now).toISOString().slice(0, 10)
+  return [
+    `<p>${stage === "escalation" ? "Escalation — " : ""}<strong>${esc(f.name)}</strong>: ${esc(CPD_WHAT_NEEDED[f.type])}.</p>`,
+    `<p>${esc(f.detail)}. Outstanding since ${sinceText}.</p>`,
+    `<p>${esc(f.name)}: open your development plan in the app under Learning &rarr; Plans. Luke (HR) and Ravi (Training) own delivery of this requirement.</p>`,
+  ].join("")
+}
+
+export interface CpdChasePlanRow { ref: string; type: string; name: string; stage: CpdStage; kind: string; to: string; cc: string[]; recipients: string[]; detail: string }
+
+/** Compute (and, only when enabled, send) the CPD chases due now. One email per chase: To person, Cc Luke + Ravi + Cosmin. */
+export async function runCpdChase(now = new Date()) {
+  const history = await loadCpdChaseHistory(now)
+  const rows: (CpdChasePlanRow & { since: Date | null; finding: CpdFinding })[] = []
+  for (const h of history) {
+    const f = h.finding
+    const stages = planCpdChase(h, now)
     for (const stage of stages) {
-      const recipients = routeCpdChase(stage, f)
-      if (recipients.length) rows.push({ ref: f.ref, type: f.type, name: f.name, stage, kind: CPD_KINDS[f.type][stage], recipients, detail: f.detail })
+      const r = routeCpdChase(stage, f)
+      if (!r) continue
+      rows.push({ ref: f.ref, type: f.type, name: f.name, stage, kind: CPD_KINDS[f.type][stage], to: r.to, cc: r.cc, recipients: allCpdRecipients(r), detail: f.detail, since: h.firstChaseAt, finding: f })
     }
   }
 
@@ -68,17 +122,15 @@ export async function runCpdChase(now = new Date()) {
   let sentCount = 0
   if (send) {
     for (const r of rows) {
-      const f = findings.find((x) => x.ref === r.ref)!
-      for (const to of r.recipients) {
-        const res = await sendEmail({
-          to,
-          subject: subjectFor(f, r.stage),
-          kind: r.kind,
-          html: `<p>${r.stage === "escalation" ? `Escalation for <strong>${f.name}</strong>` : `Hi ${f.name}`}: ${r.detail}.</p><p>Open the development plan in the app under Learning &rarr; Plans.</p>`,
-        })
-        if (res.ok) sentCount++
-      }
+      const res = await sendEmail({ to: r.to, cc: r.cc, subject: subjectFor(r.finding, r.stage), kind: r.kind, html: bodyFor(r.finding, r.stage, r.since, now) })
+      if (res.ok) sentCount++
     }
   }
-  return { dryRun: !send, findings: findings.length, chases: rows.length, sent: sentCount, rows }
+  return {
+    dryRun: !send,
+    findings: history.length,
+    chases: rows.length,
+    sent: sentCount,
+    rows: rows.map(({ since: _s, finding: _f, ...r }) => r),
+  }
 }

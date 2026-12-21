@@ -6,7 +6,12 @@ import {
   detectCpdFindings,
   planCpdChase,
   routeCpdChase,
+  allCpdRecipients,
+  buildCpdDeliveryActions,
+  CPD_CHASE_CC,
+  CPD_DELIVERY_ACTIONS_FROM,
   type CpdFindingType,
+  type CpdStage,
 } from "../lib/cpd-chase-shared"
 import { KIND_POLICY } from "../lib/ceo-chase-policy-shared"
 
@@ -25,29 +30,91 @@ test("every CPD kind is classified no-ceo in KIND_POLICY", () => {
   for (const k of ALL_CPD_KINDS) assert.equal(KIND_POLICY[k]?.decision, "no-ceo", k)
 })
 
+const stages: CpdStage[] = ["actor", "escalation"]
+
 for (const t of types) {
-  test(`${t}: actor stage goes to the barber/apprentice only`, () => {
-    assert.deepEqual(routeCpdChase("actor", { actorEmail: JAKE, managerEmail: COSMIN }), [JAKE])
-  })
-  test(`${t}: escalation = Ravi + Luke + manager (Cosmin as manager), never Martin`, () => {
-    const r = routeCpdChase("escalation", { actorEmail: JAKE, managerEmail: COSMIN })
-    assert.deepEqual(r.sort(), [COSMIN, LUKE, RAVI].sort())
-    assert.ok(!r.includes(MARTIN))
-  })
-  test(`${t}: escalation includes Mario only when he is the manager`, () => {
-    assert.deepEqual(routeCpdChase("escalation", { actorEmail: ROSSCO, managerEmail: MARIO }).sort(), [LUKE, MARIO, RAVI].sort())
-    const notMario = routeCpdChase("escalation", { actorEmail: "logan@x.com", managerEmail: LUKE })
-    assert.ok(!notMario.includes(MARIO))
-    assert.ok(!notMario.includes(COSMIN), "Cosmin only as the person's manager")
-  })
-  test(`${t}: Martin is never a recipient (as manager or as actor)`, () => {
-    assert.ok(!routeCpdChase("escalation", { actorEmail: "cosmin@lessthanzerobarbers.com", managerEmail: MARTIN }).includes(MARTIN))
-    assert.deepEqual(routeCpdChase("actor", { actorEmail: MARTIN, managerEmail: null }), [])
-  })
+  for (const stage of stages) {
+    test(`${t}/${stage}: To = the person, Cc = Luke + Ravi + Cosmin, never Martin`, () => {
+      const r = routeCpdChase(stage, { actorEmail: JAKE })
+      assert.deepEqual(r, { to: JAKE, cc: [LUKE, RAVI, COSMIN] })
+      assert.ok(!allCpdRecipients(r).includes(MARTIN))
+    })
+    test(`${t}/${stage}: manager is not a recipient (Mario/Rossco only as the person)`, () => {
+      const r = routeCpdChase(stage, { actorEmail: ROSSCO })
+      assert.deepEqual(allCpdRecipients(r).sort(), [COSMIN, LUKE, RAVI, ROSSCO].sort())
+      assert.ok(!allCpdRecipients(r).includes(MARIO))
+    })
+  }
 }
 
-test("the actor is never their own escalation recipient", () => {
-  assert.ok(!routeCpdChase("escalation", { actorEmail: RAVI, managerEmail: COSMIN }).includes(RAVI))
+test("same recipients at every stage", () => {
+  assert.deepEqual(routeCpdChase("actor", { actorEmail: JAKE }), routeCpdChase("escalation", { actorEmail: JAKE }))
+})
+
+test("a Cc lead who is the person is not copied twice", () => {
+  assert.deepEqual(routeCpdChase("actor", { actorEmail: RAVI }), { to: RAVI, cc: [LUKE, COSMIN] })
+  assert.deepEqual(routeCpdChase("actor", { actorEmail: "Cosmin@LessThanZeroBarbers.com" }), { to: COSMIN, cc: [LUKE, RAVI] })
+})
+
+test("person with no email: Luke takes To, Ravi + Cosmin Cc", () => {
+  assert.deepEqual(routeCpdChase("escalation", { actorEmail: null }), { to: LUKE, cc: [RAVI, COSMIN] })
+})
+
+test("Martin is never To or Cc, even as the person", () => {
+  const r = routeCpdChase("actor", { actorEmail: MARTIN })
+  assert.ok(!allCpdRecipients(r).includes(MARTIN))
+  assert.ok(!CPD_CHASE_CC.includes(MARTIN))
+})
+
+const owners = {
+  training: { userId: "u-ravi", email: RAVI, name: "Ravi Bhachoo" },
+  hr: { userId: "u-luke", email: LUKE, name: "Luke Dilly" },
+}
+const finding = (type: CpdFindingType, extra = {}) => ({
+  type,
+  barberId: 17,
+  name: "Jake",
+  ref: `cpd:${type}:17`,
+  detail: "Never reviewed",
+  actorEmail: JAKE,
+  managerEmail: COSMIN,
+  ...extra,
+})
+
+test("delivery action: chase fired -> one action owned by BOTH Ravi and Luke, naming the person and need", () => {
+  const a = buildCpdDeliveryActions(
+    [{ finding: finding("plan-review-overdue"), firstChaseAt: new Date("2026-12-21T19:20:00Z"), lastChaseAt: new Date("2026-12-29T08:00:00Z") }],
+    owners,
+  )
+  assert.equal(a.length, 1)
+  assert.deepEqual(a[0].ownerUserIds, ["u-ravi", "u-luke"])
+  assert.equal(a[0].key, "cpd-delivery:cpd:plan-review-overdue:17")
+  assert.match(a[0].title, /Jake/)
+  assert.match(a[0].title, /review/)
+  assert.match(a[0].detail, /since 2026-12-21/)
+  assert.equal(a[0].dueDate, "2027-01-05", "due = last chase + 7 days (next chase)")
+})
+
+test("delivery action: none before a chase fires, none for today's pre-change chases", () => {
+  assert.equal(buildCpdDeliveryActions([{ finding: finding("plan-missing"), firstChaseAt: null, lastChaseAt: null }], owners).length, 0)
+  const today = new Date("2026-12-21T19:20:00Z")
+  assert.equal(buildCpdDeliveryActions([{ finding: finding("plan-missing"), firstChaseAt: today, lastChaseAt: today }], owners).length, 0)
+  assert.ok(new Date(CPD_DELIVERY_ACTIONS_FROM) > today)
+})
+
+test("delivery action: covers every finding type", () => {
+  const at = new Date("2026-12-22T08:00:00Z")
+  const a = buildCpdDeliveryActions(types.map((t) => ({ finding: finding(t), firstChaseAt: at, lastChaseAt: at })), owners)
+  assert.equal(a.length, types.length)
+})
+
+test("delivery action: never owned by Martin", () => {
+  const at = new Date("2026-12-22T08:00:00Z")
+  const a = buildCpdDeliveryActions(
+    [{ finding: finding("plan-missing"), firstChaseAt: at, lastChaseAt: at }],
+    { training: { userId: "u-martin", email: MARTIN, name: "Martin" }, hr: owners.hr },
+  )
+  assert.deepEqual(a[0].ownerUserIds, ["u-luke"])
 })
 
 const now = new Date("2026-12-21T09:00:00Z")

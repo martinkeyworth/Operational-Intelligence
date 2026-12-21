@@ -14,6 +14,7 @@ import { getSubmissionStatus, submissionHref } from "@/lib/submissions"
 import { getMyPayslipConfirmTasks, getPayslipConfirmFindings } from "@/lib/payslip-confirm"
 import { roleConfirmationsFor } from "@/lib/confirmation-store"
 import { loadPayTimelines } from "@/lib/pay-oversight"
+import { loadCpdDeliveryActions } from "@/lib/cpd-chase"
 import { routePayConfirmSide } from "@/lib/routing/routing-shared"
 import { ageOf, attachLinks, escalationItems, stampDates, type ActionRaidLink, type AgedItem } from "@/lib/routing/ageing-shared"
 import { loadActionRaidLinks, loadPayslipResolutions, loadStructuredSiteManagers } from "@/lib/routing/ageing-store"
@@ -302,6 +303,30 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
         dir,
       ).map((r) => ({ ...r, dueDate: a.dueDate })),
     )
+  }
+
+  // CPD delivery: whenever a CPD chase has fired, Ravi (Training) + Luke (HR)
+  // own delivering that person's requirement. Never Martin (filtered in the builder).
+  if (!opts.payslipsFor) {
+    const delivery = await loadCpdDeliveryActions({ training: dir.training, hr: dir.hr }).catch(() => [])
+    for (const d of delivery)
+      items.push({
+        key: d.key,
+        category: "Training",
+        title: d.title,
+        detail: d.detail,
+        href: "/learning/plans",
+        siteId: null,
+        ownerUserIds: d.ownerUserIds,
+        ownerLabel: d.ownerLabel,
+        rule: "training",
+        reason: "CPD chase fired: Ravi (Training) + Luke (HR) own delivery",
+        unrouted: false,
+        escalated: false,
+        overdue: d.dueDate < todayIso(),
+        dueDate: d.dueDate,
+        createdAt: d.createdAt,
+      })
   }
 
   // Stage 13: clock basis, RAID links, and 5/10-day escalation items. Links are
