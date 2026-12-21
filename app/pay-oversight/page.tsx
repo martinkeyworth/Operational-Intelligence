@@ -15,6 +15,9 @@ import {
   type SideState,
 } from "@/lib/pay-oversight-shared"
 import { Download } from "lucide-react"
+import { PayConfirmRequestButton } from "@/components/pay/pay-confirm-request-button"
+import { lastRequestsFor, loginPersonFor } from "@/lib/pay-confirm-request"
+import { maskEmail, requestWeeks } from "@/lib/pay-confirm-request-shared"
 
 export const dynamic = "force-dynamic"
 
@@ -86,6 +89,8 @@ export default async function PayOversightPage({ searchParams }: { searchParams:
           </section>
         )}
 
+        {user.isOwner && !halfOnly && <RequestPanel timelines={timelines} />}
+
         <DualTable timelines={timelines} halfOnly={halfOnly} />
 
         {groups.map((g) => (
@@ -93,6 +98,56 @@ export default async function PayOversightPage({ searchParams }: { searchParams:
         ))}
       </div>
     </AppShell>
+  )
+}
+
+/** Owner-only: one request button per person with individual confirmations outstanding. */
+async function RequestPanel({ timelines }: { timelines: PersonPayTimeline[] }) {
+  const people = timelines
+    .filter((t) => t.person.scope.kind !== "excluded")
+    .map((t) => ({ t, weeks: requestWeeks(t.weeks) }))
+    .filter((p) => p.weeks.length > 0)
+    .sort((a, b) => a.t.person.name.localeCompare(b.t.person.name))
+  const ids = people.map((p) => p.t.person.barberId)
+  const [last, logins] = await Promise.all([lastRequestsFor(ids), Promise.all(ids.map((id) => loginPersonFor(id)))])
+  return (
+    <section aria-labelledby="req-h" className="rounded-lg border border-border bg-card">
+      <header className="flex flex-col gap-1 border-b border-border px-4 py-3">
+        <h2 id="req-h" className="text-base font-semibold text-foreground">Individual confirmations outstanding</h2>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Owners only. Sends one email to that person&apos;s own login address listing their outstanding weeks. It never
+          confirms anything for them.
+        </p>
+      </header>
+      {people.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted-foreground">Nobody has individual confirmations outstanding.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border">
+          {people.map((p, i) => {
+            const email = logins[i]?.loginEmail ?? null
+            return (
+              <li key={p.t.person.barberId} className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-start md:justify-between">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <Link href={`/people/${p.t.person.barberId}#pay-timeline`} className="text-sm font-medium text-foreground hover:underline">
+                    {p.t.person.name}
+                  </Link>
+                  <span className="text-xs leading-relaxed text-muted-foreground">
+                    {p.weeks.length} {p.weeks.length === 1 ? "week" : "weeks"} outstanding: {p.weeks.join(", ")}
+                  </span>
+                </div>
+                <PayConfirmRequestButton
+                  personId={p.t.person.barberId}
+                  personName={p.t.person.name}
+                  outstanding={p.weeks.length}
+                  maskedRecipient={email ? maskEmail(email) : null}
+                  lastSent={last.get(p.t.person.barberId) ?? null}
+                />
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
 
