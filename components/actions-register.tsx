@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card"
 import { ActionsTable } from "@/components/actions-table"
 import { OperationsActionCard } from "@/components/operations-action-card"
 import { AddActionDialog } from "@/components/add-action-dialog"
+import { LogInstructionDialog } from "@/components/log-instruction-dialog"
 import { ProposedActionsPanel } from "@/components/proposed-actions-panel"
 import { RegisterToolbar, useRegisterFilter, matchesQuery } from "@/components/register-toolbar"
 import type { ActionRow, AssignableOwner, RiskRegister } from "@/lib/data"
@@ -154,7 +155,10 @@ export function ActionsRegister({
           </button>
         </div>
 
-        <AddActionDialog owners={owners} sites={sites} />
+        <div className="flex flex-wrap items-center gap-2">
+          <LogInstructionDialog owners={owners} />
+          <AddActionDialog owners={owners} sites={sites} />
+        </div>
       </div>
 
       <RegisterToolbar

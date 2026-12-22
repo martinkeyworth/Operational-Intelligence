@@ -16,11 +16,9 @@ import {
   type ChecklistItem,
 } from "@/lib/closed-loop-shared"
 
-export type ClosedLoopResult = { ok: boolean; error?: string; message?: string }
+import { londonToday } from "@/lib/dates-shared"
 
-function londonToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())
-}
+export type ClosedLoopResult = { ok: boolean; error?: string; message?: string }
 
 function revalidate() {
   revalidatePath("/governance")
