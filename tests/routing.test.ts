@@ -136,7 +136,7 @@ test("payslips: individual + period manager (Leland -> Cosmin, individual unable
   assert.equal(personalCount(martin.userId, [ind, mgr], dir), 0)
 })
 
-test("Martin's list: escalations to him and strategy decisions only (own payslips are oversight)", () => {
+test("Martin's list: strategy decisions only, no escalations (own payslips are oversight)", () => {
   const items: RoutedItem[] = [
     routePayslipTask({ key: "p", side: "individual", payslipId: 9, title: "My payslip", detail: "", href: "/p", confirmerUserId: martin.userId }, dir),
     ...routeAreaItem({ key: "raid:1", category: "Action", title: "Overdue ops", detail: "", href: null, siteId: 1, area: "Ops", ownerUserId: rossco.userId, ownerName: "Rossco", escalationLevel: 2, overdue: true }, dir),
@@ -144,7 +144,7 @@ test("Martin's list: escalations to him and strategy decisions only (own payslip
     ...martinsFifteen(),
   ]
   const mine = personalFor(martin.userId, items, dir)
-  assert.deepEqual(mine.map((i) => i.rule).sort(), ["escalation", "strategy"])
+  assert.deepEqual(mine.map((i) => i.rule).sort(), ["strategy"])
   assert.ok(mine.every((i) => CEO_ALLOWED_RULES.includes(i.rule)))
 })
 
@@ -153,13 +153,14 @@ test("CEO guard drops a mis-routed item even if it names Martin", () => {
   assert.equal(personalCount(martin.userId, [bad], dir), 0)
 })
 
-test("escalation: owner -> Cosmin at level 1 -> Martin only at level 2", () => {
+test("escalation: owner -> Cosmin (COO) at every level, never Martin", () => {
   const base = { key: "raid:9", category: "Action" as const, title: "x", detail: "", href: null, siteId: 1, area: "Ops", ownerUserId: rossco.userId, ownerName: "Rossco", overdue: true }
   assert.equal(routeAreaItem({ ...base, escalationLevel: 0 }, dir).length, 1)
   const l1 = routeAreaItem({ ...base, escalationLevel: 1 }, dir)
   assert.deepEqual(l1.map((r) => r.ownerUserIds[0]), [rossco.userId, cosmin.userId])
   const l2 = routeAreaItem({ ...base, escalationLevel: 2 }, dir)
-  assert.deepEqual(l2.map((r) => r.ownerUserIds[0]), [rossco.userId, martin.userId])
+  assert.deepEqual(l2.map((r) => r.ownerUserIds[0]), [rossco.userId, cosmin.userId])
+  assert.ok(l2.every((r) => !r.ownerUserIds.includes(martin.userId)))
 })
 
 test("visibility does not assign: oversight lists all, personal badges/digests do not", () => {

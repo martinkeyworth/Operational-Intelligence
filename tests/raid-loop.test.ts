@@ -242,7 +242,7 @@ test("loop proof: full loop done, then missing pack / minutes / approval / carry
   assert.equal(weeks.find((w) => w.weekOf === WEEK)!.minutes.status, "pending", "held Tuesday; minutes due by Thursday")
   const cur = loopProof(full, [meeting(prev), meeting(WEEK)], prev, NOW + 86_400_000).find((w) => w.weekOf === WEEK)!
   assert.equal(cur.minutes.status, "missing", "still no minutes on Friday")
-  assert.ok(cur.exceptions.some((e) => e.kind === "minutes-missing" && e.routeTo.includes("martin@lessthanzerobarbers.com") && e.routeTo.includes("cosmin@lessthanzerobarbers.com")))
+  assert.ok(cur.exceptions.some((e) => e.kind === "minutes-missing" && !e.routeTo.includes("martin@lessthanzerobarbers.com") && e.routeTo.includes("cosmin@lessthanzerobarbers.com")))
 
   const noPack = loopProof(emptyLoop(), [], WEEK, NOW)[0]
   assert.ok(noPack.exceptions.some((e) => e.kind === "pack-missing"))
