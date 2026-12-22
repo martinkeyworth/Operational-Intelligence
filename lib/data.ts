@@ -793,6 +793,11 @@ export type ActionRow = {
   overdue: boolean
   // Whole days past the due date (0 if not overdue / no due date).
   daysOverdue: number
+  coOwnerUserIds: string[]
+  coOwnerNames: string[]
+  externalReference: string | null
+  checklist: { label: string; done: boolean; doneBy?: string | null; doneAt?: string | null }[]
+  sourceNote: string | null
 }
 
 /**
@@ -974,6 +979,13 @@ export async function getActions(): Promise<ActionRow[]> {
         isRisk: a.isRisk,
         overdue,
         daysOverdue,
+        coOwnerUserIds: a.coOwnerUserIds ?? [],
+        coOwnerNames: (a.coOwnerUserIds ?? []).map(
+          (id) => userRows.find((u) => u.id === id)?.name ?? "Unknown user",
+        ),
+        externalReference: a.externalReference ?? null,
+        checklist: Array.isArray(a.checklist) ? a.checklist : [],
+        sourceNote: a.sourceNote ?? null,
       }
     })
     .sort((a, b) => {

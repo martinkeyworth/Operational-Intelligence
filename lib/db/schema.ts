@@ -420,6 +420,13 @@ export const actions = pgTable("actions", {
   nextReviewDate: date("next_review_date"),
   // Possible duplicate flagged for a human merge decision. Never auto-deleted.
   duplicateOfId: integer("duplicate_of_id"),
+  // Closed-loop (22 Dec 2026, scripts/closed-loop-actions.sql): joint owners,
+  // an external reference (e.g. police/Action Fraud number), a checklist and
+  // the instruction the action came from (e.g. "Email from Martin, 21 Dec").
+  coOwnerUserIds: text("co_owner_user_ids").array().notNull().default([]),
+  externalReference: text("external_reference"),
+  checklist: jsonb("checklist").$type<{ label: string; done: boolean; doneBy?: string | null; doneAt?: string | null }[]>().notNull().default([]),
+  sourceNote: text("source_note"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 })
