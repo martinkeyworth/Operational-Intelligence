@@ -44,6 +44,8 @@ export type RoutingRule =
   | "pay-received-individual"
   /** Weekly pay: their manager in force for that week confirms payment was made. */
   | "pay-made-manager"
+  /** An action explicitly owned by the CEO himself (e.g. his own banking task). Never an escalation. */
+  | "ceo-own"
 
 export type RoutedCategory =
   | "Training"
@@ -96,6 +98,7 @@ export const CEO_ALLOWED_RULES: readonly RoutingRule[] = [
   "escalation",
   "strategy",
   "holiday",
+  "ceo-own",
 ] as const
 
 export const UNROUTED_QUEUE_LABEL = "Unrouted queue (Cosmin, ops)"
@@ -406,6 +409,8 @@ export type AreaItemInput = {
   overdue: boolean
   /** A decision explicitly assigned to the CEO (strategy). */
   ceoDecision?: boolean
+  /** Additional accountable owners (e.g. Luke + Cosmin on a joint action). */
+  coOwnerUserIds?: string[]
 }
 
 export function areaOwner(area: AreaKey, dir: RoutingDirectory): Person | null {
@@ -439,8 +444,19 @@ export function routeAreaItem(i: AreaItemInput, dir: RoutingDirectory): RoutedIt
     return [to(base, [dir.ceo], "strategy", "Strategy decision assigned to the CEO", dir, "No CEO on record")]
   }
   const out: RoutedItem[] = []
+  const coOwners = (i.coOwnerUserIds ?? []).filter((id) => id && id !== i.ownerUserId)
   if (i.ownerUserId) {
-    out.push({ ...base, ownerUserIds: [i.ownerUserId], ownerLabel: i.ownerName ?? "Owner", rule: "item-owner", reason: "You own this item", unrouted: false })
+    const ceoOwn = !!dir.ceo && i.ownerUserId === dir.ceo.userId && coOwners.length === 0
+    out.push({
+      ...base,
+      ownerUserIds: [i.ownerUserId, ...coOwners],
+      ownerLabel: i.ownerName ?? "Owner",
+      rule: ceoOwn ? "ceo-own" : "item-owner",
+      reason: ceoOwn ? "Your own action" : coOwners.length ? "You own or co-own this item" : "You own this item",
+      unrouted: false,
+    })
+  } else if (coOwners.length) {
+    out.push({ ...base, ownerUserIds: coOwners, ownerLabel: "Co-owners", rule: "item-owner", reason: "You co-own this item", unrouted: false })
   } else {
     const owner = areaOwner(i.area, dir)
     const strategy = i.area === "Strategy"
