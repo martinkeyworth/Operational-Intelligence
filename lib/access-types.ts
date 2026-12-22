@@ -67,6 +67,11 @@ export const OPS_MEETING_CHAIR_EMAIL = "cosmin@lessthanzerobarbers.com"
 // outstanding group-KPI submissions escalate to the COO as their manager.
 export const COO_EMAIL = "cosmin@lessthanzerobarbers.com"
 
+// Martin's rule (22 Dec 2026): every escalation goes to the COO, never to the
+// CEO. Use this (not OWNER_EMAILS) for any escalation / overdue / exception
+// notification or routing target.
+export const ESCALATION_EMAILS: readonly string[] = [COO_EMAIL]
+
 // The CEO (Martin). He submits the weekly board narrative but is NOT a barber
 // and is not expected to submit weekly takings, so he is excluded from the
 // submission board's expected submitters.

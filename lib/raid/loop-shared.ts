@@ -701,7 +701,7 @@ export type LoopWeek = {
   exceptions: LoopException[]
 }
 
-const ROUTE = [COO.email, CEO.email]
+const ROUTE = [COO.email]
 
 function refsIn(a: Agenda) {
   const live = new Set<string>()

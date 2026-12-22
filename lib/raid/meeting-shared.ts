@@ -60,7 +60,7 @@ export type AgendaKey = "overdue" | "escalations" | "decisions" | "due-soon" | "
 
 export const AGENDA_SECTIONS: { key: AgendaKey; title: string; hint: string }[] = [
   { key: "overdue", title: "Overdue items, retests and reviews", hint: "Past their due, review or retest date." },
-  { key: "escalations", title: "Escalations", hint: "Owner to Cosmin to Martin, with the reason and how long it's been." },
+  { key: "escalations", title: "Escalations", hint: "Owner to Cosmin (COO), with the reason and how long it's been." },
   { key: "decisions", title: "Decisions needed", hint: "The decision, who makes it and by when." },
   { key: "due-soon", title: "Due before the next meeting", hint: "Due, review, retest or decision dates before next week's meeting." },
   { key: "gaps", title: "Undated items and zero-count checks", hint: "Missing dates, and areas, owners or types with nothing logged to confirm." },
@@ -163,7 +163,7 @@ export function generateAgenda(items: RaidItem[], input: AgendaInput): Agenda {
   for (const i of live) {
     const e = escalationFor(i, nowMs)
     if (!e.level) continue
-    const route = e.level === 2 ? `${i.ownerName} -> ${COO.name} -> ${CEO.name}` : `${i.ownerName} -> ${COO.name}`
+    const route = e.level === 2 ? `${i.ownerName} -> ${COO.name} (level 2)` : `${i.ownerName} -> ${COO.name}`
     const age = escalationAge(i, nowMs)
     escalations.push(entryOf("escalations", i, `${route}. ${e.reasons.map((r) => REASON_LABEL[r]).join(", ")}. ${plural(age, "day")} old.`, age))
   }
@@ -635,7 +635,7 @@ export type CadenceWeek = {
   exceptions: CadenceException[]
 }
 
-const ROUTE = [COO.email, CEO.email]
+const ROUTE = [COO.email]
 
 /** One row per week from `fromWeek` to this week, newest first, with every exception. */
 export function cadenceProof(meetings: RaidMeeting[], fromWeek: string, nowMs: number): CadenceWeek[] {

@@ -22,7 +22,7 @@ import {
 } from "@/lib/submissions"
 import { sweepAutoEscalations } from "@/lib/registers"
 import { sendChatDm, sendSpaceChat, sendAreaChat } from "@/lib/google-chat"
-import { OWNER_EMAILS, COO_EMAIL, CEO_EMAIL } from "@/lib/access-types"
+import { OWNER_EMAILS, COO_EMAIL, CEO_EMAIL, ESCALATION_EMAILS } from "@/lib/access-types"
 import { defaultOwnerEmailForArea } from "@/lib/area-owners"
 import { leadEmailForSubmission } from "@/lib/lead-routing-shared"
 import {
@@ -266,7 +266,7 @@ export async function submissionAlert(weekEnding = currentWeekEnding()) {
 //   1) confirmationPrompt  (18:00) — email the responsible SITE MANAGER (or
 //      area lead) an urgent "you must confirm/submit these items tonight".
 //   2) escalateUnconfirmed (19:00) — an hour later, anything STILL outstanding
-//      is escalated to the OWNERS (Martin + Cosmin) with instructions to
+//      is escalated to the COO (Cosmin) with instructions to
 //      resolve, plus a copy to the manager so they know it went up.
 // Both are idempotent (guarded by weekly_reports.confirm* timestamps).
 // ---------------------------------------------------------------------------
@@ -412,9 +412,9 @@ export async function dryRunConfirmationPlan(weekEnding = currentWeekEnding()) {
     outstandingCount: status.outstandingCount,
     prompt1800, // who gets the urgent "confirm now" email + their deep-links
     escalation1900: {
-      owners: OWNER_EMAILS, // escalated to owners after 1hr if still outstanding
+      owners: ESCALATION_EMAILS, // escalated to owners after 1hr if still outstanding
       managersChased: [...responsible].filter(
-        (e) => !OWNER_EMAILS.includes(e.toLowerCase()),
+        (e) => !ESCALATION_EMAILS.includes(e.toLowerCase()),
       ),
     },
     siteManagers: [...contacts.values()].map((c) => ({
@@ -451,7 +451,7 @@ export async function sendConfirmPromptTo(
        weekEnding,
      )}</strong> are still outstanding. <strong>Tap each item below</strong> to go straight to the exact page you need to update (enter the figures, then tick the weekly confirmation):</p>
      ${outstandingTable(items, weekEnding)}
-     <p style="margin:0;color:#6b7280;">If this isn't resolved within the hour it will be escalated to Martin and Cosmin.</p>`,
+     <p style="margin:0;color:#6b7280;">If this isn't resolved within the hour it will be escalated to Cosmin (COO).</p>`,
   )
   const res = await sendEmail({
     to: target,
@@ -509,7 +509,7 @@ export async function confirmationPrompt(weekEnding = currentWeekEnding()) {
          weekEnding,
        )}</strong> are still outstanding. <strong>Tap each item below</strong> to go straight to the exact page you need to update (enter the figures, and tick the weekly confirmation once your barbers' takings are in):</p>
        ${outstandingTable(items, weekEnding)}
-       <p style="margin:0;color:#6b7280;">If this isn't resolved within the hour it will be escalated to Martin and Cosmin.</p>`,
+       <p style="margin:0;color:#6b7280;">If this isn't resolved within the hour it will be escalated to Cosmin (COO).</p>`,
     )
     const res = await sendEmail({
       to: email,
@@ -547,7 +547,7 @@ export async function escalateUnconfirmed(weekEnding = currentWeekEnding()) {
 
   const companyUsers = await getCompanyRecipients()
   const owners = companyUsers.filter((r) =>
-    OWNER_EMAILS.includes(r.email.toLowerCase()),
+    ESCALATION_EMAILS.includes(r.email.toLowerCase()),
   )
 
   if (status.complete) {
@@ -631,7 +631,7 @@ export async function escalateUnconfirmed(weekEnding = currentWeekEnding()) {
   // Also nudge each responsible manager that it has now gone up to the owners.
   let managersNudged = 0
   for (const email of responsible) {
-    if (OWNER_EMAILS.includes(email.toLowerCase())) continue // owner already emailed
+    if (ESCALATION_EMAILS.includes(email.toLowerCase())) continue // owner already emailed
     const theirItems = status.outstanding.filter((i) =>
       responsibleEmailsFor(i, contacts).includes(email),
     )
@@ -642,7 +642,7 @@ export async function escalateUnconfirmed(weekEnding = currentWeekEnding()) {
         theirItems.length === 1 ? "" : "s"
       } for w/e ${fmtWeekLong(weekEnding)} ${
         theirItems.length === 1 ? "has" : "have"
-      } been escalated to Martin and Cosmin.</p>
+      } been escalated to Cosmin (COO).</p>
        <p style="margin:0 0 12px;"><strong>Tap each item below</strong> to open the exact page and resolve it immediately:</p>
        ${outstandingTable(theirItems, weekEnding)}`,
     )
@@ -1154,7 +1154,7 @@ export async function remindRedActionOwners() {
 
 // Daily — run the auto-escalation sweep so overdue / persistently-red actions
 // escalate on time without anyone having to open the Actions page. When new
-// items escalate, email the owners (Martin + Cosmin) a digest so the "AI timed
+// items escalate, email the COO (Cosmin) a digest so the "AI timed
 // actions" are visible, not silent.
 export async function runDailyEscalation() {
   const escalated = await sweepAutoEscalations()
@@ -1162,7 +1162,7 @@ export async function runDailyEscalation() {
 
   const recipients = await getCompanyRecipients()
   const owners = recipients.filter((r) =>
-    OWNER_EMAILS.includes(r.email.toLowerCase()),
+    ESCALATION_EMAILS.includes(r.email.toLowerCase()),
   )
   const url = appBaseUrl()
   const html = emailShell(
@@ -1239,7 +1239,7 @@ export async function runDailyEscalation() {
 // Idempotent per week via weekly_reports.raid_ai_sent_at.
 // ---------------------------------------------------------------------------
 
-const RAID_AI_CC = ["cosmin@lessthanzerobarbers.com", "martin@lessthanzerobarbers.com"]
+const RAID_AI_CC = [COO_EMAIL]
 
 function priorityRank(p: string): number {
   return p === "High" ? 0 : p === "Low" ? 2 : 1
@@ -1597,7 +1597,7 @@ async function escalateCollectionToOwners(weekEnding: string) {
   if (status.complete) return
   const recipients = await getCompanyRecipients()
   const owners = recipients.filter((r) =>
-    OWNER_EMAILS.includes(r.email.toLowerCase()),
+    ESCALATION_EMAILS.includes(r.email.toLowerCase()),
   )
   const url = appBaseUrl().replace(/\/+$/, "")
   const html = emailShell(
@@ -1834,7 +1834,7 @@ async function notifyStageAutoAdvanced(
   skippedEmail: string,
 ) {
   const url = appBaseUrl().replace(/\/+$/, "")
-  const to = [...new Set([...OWNER_EMAILS, skippedEmail.toLowerCase()])]
+  const to = [...new Set([...ESCALATION_EMAILS, skippedEmail.toLowerCase()])]
   const html = emailShell(
     `Board report proceeding without ${stageLabel} · w/e ${fmtWeekLong(weekEnding)}`,
     `<p style="margin:0 0 12px;">The <strong>${esc(stageLabel)}</strong> wasn't submitted within 24 hours, so the weekly board report is going ahead without it — an absent COO or CEO no longer holds the report.</p>
@@ -1892,7 +1892,7 @@ async function escalateStalledStageToOwners(
 ) {
   const recipients = await getCompanyRecipients()
   const owners = recipients.filter((r) =>
-    OWNER_EMAILS.includes(r.email.toLowerCase()),
+    ESCALATION_EMAILS.includes(r.email.toLowerCase()),
   )
   const url = appBaseUrl().replace(/\/+$/, "")
   const html = emailShell(
@@ -2152,7 +2152,7 @@ async function notifyOwnersOfStalledReports(blocked: StalledReport[]) {
      <p style="margin:0 0 12px;">You'll get this summary daily until each report is sent. Resolve the items below, or send the report now from its page.</p>
      ${sections}`,
   )
-  for (const email of OWNER_EMAILS) {
+  for (const email of ESCALATION_EMAILS) {
     await sendEmail({
       to: email,
       subject: `${n} board report${n === 1 ? "" : "s"} still blocked — action needed`,

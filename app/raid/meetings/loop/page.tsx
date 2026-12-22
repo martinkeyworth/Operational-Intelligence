@@ -111,7 +111,7 @@ export default async function RaidLoopPage() {
       </Section>
 
       {exceptions.length > 0 && (
-        <Section title="Loop exceptions" description="Routed to Cosmin and Martin.">
+        <Section title="Loop exceptions" description="Routed to Cosmin (COO).">
           <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
             {exceptions.map((e) => (
               <li key={`${e.weekOf}-${e.kind}`} className="flex flex-col gap-0.5 px-4 py-2 text-sm">
