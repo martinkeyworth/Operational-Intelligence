@@ -37,6 +37,7 @@ import { emailsSentSince, recordConfirmationAudit } from "@/lib/confirmation-aud
 import { canConfirmAreaWeek } from "@/lib/lead-routing-shared"
 import { currentSiteWeekValues, reattestSiteWeek, recordAttestationAudited } from "@/lib/reattestation"
 import { siteWeekKey } from "@/lib/reattestation-shared"
+import { kpiActionDueDate } from "@/lib/closed-loop-shared"
 
 /**
  * Resolve the default owner for an action into a { id, name } record, using the
@@ -86,8 +87,12 @@ async function syncKpiAction(opts: {
       opts.title,
       opts.description,
     )
+    // Weekly KPI actions fall due the following Monday so the overdue sweep
+    // (and its COO-only escalation) can fire.
+    const kpiDue = kpiActionDueDate(new Date().toISOString().slice(0, 10))
     if (existing.length === 0) {
       await db.insert(actions).values({
+        dueDate: kpiDue,
         title: opts.title,
         description: opts.description,
         functionArea: opts.functionArea,
@@ -105,7 +110,13 @@ async function syncKpiAction(opts: {
     } else {
       await db
         .update(actions)
-        .set({ description: opts.description, rag: "red", ragOverride: "red", status: "Open" })
+        .set({
+          description: opts.description,
+          rag: "red",
+          ragOverride: "red",
+          status: "Open",
+          dueDate: sql`coalesce(${actions.dueDate}, ${kpiDue}::date)`,
+        })
         .where(eq(actions.id, existing[0].id))
     }
   } else if (existing.length > 0) {
