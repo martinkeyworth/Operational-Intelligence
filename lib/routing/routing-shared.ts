@@ -451,7 +451,8 @@ export function routeAreaItem(i: AreaItemInput, dir: RoutingDirectory): RoutedIt
     )
   }
   if (i.escalationLevel >= 1) {
-    const target = i.escalationLevel >= 2 || out[0]?.ownerUserIds.includes(dir.coo?.userId ?? "") ? dir.ceo : dir.coo
+    // Martin's rule (22 Dec 2026): every escalation goes to the COO, never the CEO.
+    const target = dir.coo
     if (target && !out.some((r) => r.ownerUserIds.includes(target.userId))) {
       out.push({
         ...base,
@@ -459,7 +460,7 @@ export function routeAreaItem(i: AreaItemInput, dir: RoutingDirectory): RoutedIt
         ownerUserIds: [target.userId],
         ownerLabel: target.name,
         rule: "escalation",
-        reason: target === dir.ceo ? "Escalated past the COO to the CEO" : "Escalated to ops (Cosmin)",
+        reason: i.escalationLevel >= 2 ? "Escalated to the COO (level 2)" : "Escalated to ops (Cosmin)",
         unrouted: false,
       })
     }
