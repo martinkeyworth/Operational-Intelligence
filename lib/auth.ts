@@ -82,6 +82,10 @@ export const auth = betterAuth({
     // The live domain (no trailing slash) — required so self-serve reset is
     // trusted in production. Plus any extra comma-separated origins.
     ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL.replace(/\/+$/, "")] : []),
+    // v0 preview hosts (*.v0.build) are served by the workspace dev server and
+    // change per chat, so match the pattern rather than one host. Never trusted
+    // by the production deployment, where any v0 site could otherwise post here.
+    ...(process.env.VERCEL_ENV !== "production" ? ["https://*.v0.build"] : []),
     ...(process.env.ADDITIONAL_TRUSTED_ORIGINS
       ? process.env.ADDITIONAL_TRUSTED_ORIGINS.split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean)
       : []),
