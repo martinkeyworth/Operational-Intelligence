@@ -23,6 +23,7 @@ import { setActionStatus, assignActionOwner, setActionRisk, setActionDueDate, ed
 import type { ActionRow, AssignableOwner } from "@/lib/data"
 import { Flag, Clock } from "lucide-react"
 import { EditActionDialog } from "@/components/edit-action-dialog"
+import { ActionExtras } from "@/components/action-extras"
 
 const STATUSES = ["Open", "In Progress", "Blocked", "Closed"]
 
@@ -300,6 +301,7 @@ export function ActionsTable({
                         {a.daysOverdue} day{a.daysOverdue === 1 ? "" : "s"} overdue
                       </span>
                     )}
+                    <ActionExtras action={a} />
                   </div>
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">
