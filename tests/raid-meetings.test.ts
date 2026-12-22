@@ -252,7 +252,7 @@ test("cadence: held, late, missed, not-held-yet and missing-minutes exceptions",
   assert.equal(by(-1).status, "held")
   assert.ok(by(-1).exceptions.some((e) => e.kind === "outcomes-unconfirmed"))
   assert.equal(by(0).status, "not-held-yet")
-  assert.ok(weeks.flatMap((w) => w.exceptions).every((e) => e.routeTo.includes("cosmin@lessthanzerobarbers.com") && e.routeTo.includes("martin@lessthanzerobarbers.com")))
+  assert.ok(weeks.flatMap((w) => w.exceptions).every((e) => e.routeTo.includes("cosmin@lessthanzerobarbers.com") && !e.routeTo.includes("martin@lessthanzerobarbers.com")))
 })
 
 test("cadence: before Tuesday the week is upcoming with no exception", () => {

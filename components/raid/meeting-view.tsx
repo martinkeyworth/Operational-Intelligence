@@ -159,7 +159,7 @@ export function ExceptionList({ exceptions }: { exceptions: CadenceException[] }
           <span className="font-medium">
             {EXCEPTION_LABEL[e.kind]}: week of {fmtDay(e.weekOf)}
           </span>
-          <span>{e.detail} Raised to Cosmin and Martin.</span>
+          <span>{e.detail} Raised to Cosmin (COO).</span>
         </li>
       ))}
     </ul>

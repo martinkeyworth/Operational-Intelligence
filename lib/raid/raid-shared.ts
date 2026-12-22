@@ -277,7 +277,7 @@ export const consecutiveFails = (r: RaidRetest[]) => {
 }
 
 /**
- * Owner -> Cosmin (level 1) -> Martin (level 2). Escalation adds recipients and is shown
+ * Owner -> Cosmin (level 1) -> Cosmin, flagged level 2. Never the CEO (Martin, 22 Dec 2026). Escalation adds recipients and is shown
  * on the item; it never changes the owner.
  */
 export function escalationFor(item: RaidItem, nowMs: number): Escalation {
@@ -300,8 +300,8 @@ export function escalationFor(item: RaidItem, nowMs: number): Escalation {
   const toCeo =
     item.severity === "critical" || decisionLate > 0 || fails >= 3 || Math.max(reviewLate, dueLate, retestLate) > 14 || (item.area === "strategy" && reasons.length > 0)
   const level: 1 | 2 = toCeo ? 2 : 1
-  const routeTo = [...new Set([item.ownerEmail.toLowerCase(), COO.email, ...(level === 2 ? [CEO.email] : [])])]
-  return { level, reasons, routeTo, label: level === 2 ? `Escalated to ${COO.name} and ${CEO.name}` : `Escalated to ${COO.name}` }
+  const routeTo = [...new Set([item.ownerEmail.toLowerCase(), COO.email])]
+  return { level, reasons, routeTo, label: level === 2 ? `Escalated to ${COO.name} (level 2)` : `Escalated to ${COO.name}` }
 }
 
 // --- 5. decisions --------------------------------------------------------------

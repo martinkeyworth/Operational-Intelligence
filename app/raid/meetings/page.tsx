@@ -40,7 +40,7 @@ export default async function RaidMeetingsPage() {
       </div>
 
       {full && (
-        <Section title="Cadence exceptions" description="Missed, late or minutes-less weeks, and outcomes left unconfirmed. Shown to Cosmin and Martin.">
+        <Section title="Cadence exceptions" description="Missed, late or minutes-less weeks, and outcomes left unconfirmed. Escalated to Cosmin (COO).">
           <ExceptionList exceptions={visibleExceptions(user, ctx.weeks)} />
         </Section>
       )}

@@ -11,7 +11,7 @@ import {
   leaveRequests,
   sites,
 } from "@/lib/db/schema"
-import { OWNER_EMAILS } from "@/lib/access-types"
+import { ESCALATION_EMAILS } from "@/lib/access-types"
 import { emailShell, sendEmail } from "@/lib/email"
 import { appUrl } from "@/lib/hr-notify"
 import { logGovernanceEvent } from "@/lib/raid-enforcement"
@@ -162,7 +162,7 @@ export async function runDailyExceptionCheck(now = new Date()) {
       `${body}<h3 style="margin:16px 0 6px;font-size:14px">Email delivery</h3><p style="margin:0">${esc(failedEmailText)}</p><p style="margin-top:16px"><a href="${appUrl(`/governance?tab=cadence`)}">Record what was done</a></p>`,
     )
     const results = await Promise.all(
-      OWNER_EMAILS.map((to) =>
+      ESCALATION_EMAILS.map((to) =>
         sendEmail({ to, subject: `Daily exceptions (${exceptionCount}) – ${yesterday}`, html, kind: "daily_exceptions" }),
       ),
     )

@@ -142,8 +142,8 @@ export function raidDraftFor(item: RoutedItem, age: Age, ctx: AgeingContext): Ra
         by: (ctx.dir.hr ?? owner).name,
         byDate: reviewDate,
       }
-    : age.stage >= 2 && ctx.dir.ceo
-      ? { needed: true, what: `Outstanding ${age.days} days: decide how this is cleared`, by: ctx.dir.ceo.name, byDate: reviewDate }
+    : age.stage >= 2 && ctx.dir.coo
+      ? { needed: true, what: `Outstanding ${age.days} days: decide how this is cleared`, by: ctx.dir.coo.name, byDate: reviewDate }
       : { needed: false }
   return {
     type,
@@ -304,7 +304,7 @@ export function reopenForAction(item: RaidItem, actionKey: string, nowMs: number
 export function escalateForAge(item: RaidItem, to: Stage, days: number, nowMs: number, actor = AGEING_ACTOR): RaidItem {
   const at = new Date(nowMs).toISOString()
   const severity: Level = to >= 2 ? "critical" : item.severity === "critical" ? "critical" : "high"
-  const who = to >= 2 ? "Martin (CEO)" : "owner + Cosmin (ops)"
+  const who = to >= 2 ? "Cosmin (COO), level 2" : "owner + Cosmin (ops)"
   return {
     ...item,
     severity,
@@ -345,17 +345,7 @@ export function escalationItems(aged: AgedItem[], links: ActionRaidLink[], dir: 
         reason: `Escalated to ops after ${OUTSTANDING_DAYS} days outstanding`,
       })
     }
-    if (level >= 2 && dir.ceo && !item.ownerUserIds.includes(dir.ceo.userId)) {
-      out.push({
-        ...base,
-        key: `${item.key}:raid-escalation:ceo`,
-        title: `Escalated to CEO: ${item.title}`,
-        detail: `${item.ownerLabel} · outstanding ${age.days} days · RAID #${link.raidItemId}`,
-        ownerUserIds: [dir.ceo.userId],
-        ownerLabel: dir.ceo.name,
-        reason: `Escalated to the CEO after ${CEO_ESCALATION_DAYS} days outstanding`,
-      })
-    }
+    // Level 2 (CEO_ESCALATION_DAYS) stays with the COO: never routed to the CEO (Martin, 22 Dec 2026).
   }
   return out
 }
