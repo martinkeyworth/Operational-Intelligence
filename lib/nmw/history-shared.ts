@@ -13,7 +13,8 @@
  */
 
 /** "self-employed" and "officer" periods are recorded for context; NMW does not apply. */
-export type PeriodKind = "employed" | "apprentice" | "self-employed" | "officer"
+/** "apprentice-or-employed": on Martin's list, but which of the two was not stated. */
+export type PeriodKind = "employed" | "apprentice" | "apprentice-or-employed" | "self-employed" | "officer"
 
 export type PeriodStatus = "current" | "closed" | "unknown"
 
@@ -40,11 +41,11 @@ export type EmploymentPeriod = {
 }
 
 export function nmwApplies(kind: PeriodKind): boolean {
-  return kind === "employed" || kind === "apprentice"
+  return kind === "employed" || kind === "apprentice" || kind === "apprentice-or-employed"
 }
 
-const STATED = "Stated by Martin Wallis-Keyworth (CEO), 23 Dec 2026"
 const CORRECTED = "Stated by Martin Wallis-Keyworth (CEO), 23 Dec 2026 (correction)"
+const LISTED = "Apprentice/employed list from Martin Wallis-Keyworth (CEO), 23 Dec 2026"
 
 const base = {
   periodFrom: null,
@@ -65,9 +66,10 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Luke Dilly",
     kind: "apprentice",
     role: "Apprentice barber",
+    fromYear: 2019,
     status: "closed",
-    source: CORRECTED,
-    note: "Apprentice first; NMW record covers this period only.",
+    source: LISTED,
+    note: "Listed by Martin as 2019 to (end date unknown). Apprentice first; NMW record covers this period only.",
   },
   {
     ...base,
@@ -87,9 +89,10 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Ravi Bhachoo",
     kind: "apprentice",
     role: "Apprentice barber",
+    fromYear: 2020,
     status: "closed",
-    source: CORRECTED,
-    note: "Apprentice first; NMW record covers this period only.",
+    source: LISTED,
+    note: "Listed by Martin as 2020 to (end date unknown). Apprentice first; NMW record covers this period only.",
   },
   {
     ...base,
@@ -106,12 +109,83 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     ...base,
     key: "tom-woods-apprentice",
     barberId: null,
-    personName: "Tom Woods",
+    personName: "Tom Wood",
     kind: "apprentice",
     role: "Apprentice barber",
     status: "unknown",
-    source: CORRECTED,
-    note: "Not on the system. Shell record from Martin's statement; every date and pay figure is a gap.",
+    source: LISTED,
+    note: "Not on the system. Shell record from Martin's statement; every date and pay figure is a gap. Earlier statement spelt the surname \"Woods\"; spelling to confirm from payroll.",
+  },
+  {
+    ...base,
+    key: "martin-listed",
+    barberId: 14,
+    personName: "Martin Wallis-Keyworth",
+    kind: "apprentice-or-employed",
+    role: "Not stated",
+    fromYear: 2017,
+    status: "current",
+    source: LISTED,
+    note: "Listed by Martin as 2017 to date.",
+  },
+  {
+    ...base,
+    key: "brodie-best-listed",
+    barberId: null,
+    personName: "Brodie Best",
+    kind: "apprentice-or-employed",
+    role: "Not stated",
+    fromYear: 2017,
+    toYear: 2018,
+    status: "closed",
+    source: LISTED,
+    note: "Not on the system. Shell record from Martin's list (2017 to 2018); every exact date and pay figure is a gap.",
+  },
+  {
+    ...base,
+    key: "archie-listed",
+    barberId: null,
+    personName: "Archie (surname not recorded)",
+    kind: "apprentice-or-employed",
+    role: "Not stated",
+    status: "unknown",
+    source: LISTED,
+    note: "Not on the system. Shell record from Martin's list; surname, dates and pay figures are all gaps.",
+  },
+  {
+    ...base,
+    key: "leighton-listed",
+    barberId: 21,
+    personName: "Leighton Beaumont Linnett",
+    kind: "apprentice",
+    role: "Apprentice barber",
+    status: "unknown",
+    source: LISTED,
+    note: "On the system as an apprentice; dates unknown.",
+  },
+  {
+    ...base,
+    key: "finlay-listed",
+    barberId: 19,
+    personName: "Finlay Wattam",
+    kind: "apprentice",
+    role: "Apprentice barber",
+    status: "unknown",
+    source: LISTED,
+    note: "On the system as an apprentice; dates unknown.",
+  },
+  {
+    ...base,
+    key: "jake-current",
+    barberId: 17,
+    personName: "Jake Wright",
+    kind: "apprentice",
+    role: "Apprentice barber",
+    periodFrom: "2026-10-26",
+    status: "current",
+    datesEvidenced: true,
+    source: "App record (apprentice start date); listed by Martin 23 Dec 2026 as the current apprentice",
+    note: "Wage records show paid days from 20 Oct 2026, before this start date. HR to confirm which date is right.",
   },
   {
     ...base,
@@ -182,6 +256,7 @@ export function periodGaps(p: EmploymentPeriod, e: PeriodEvidence): string[] {
     return p.periodFrom || p.status !== "current" ? [] : ["date the move took effect"]
   }
   const g: string[] = []
+  if (p.kind === "apprentice-or-employed") g.push("whether apprentice or employed (sets the NMW rate)")
   if (!p.periodFrom) g.push(p.fromMonth ? `exact start date (stated ${monthLabel(p.fromMonth)})` : p.fromYear ? `exact start date (stated year ${p.fromYear})` : "start date")
   if (!p.periodTo && p.status !== "current") {
     g.push(p.toMonth ? `exact end date (stated ${monthLabel(p.toMonth)})` : p.toYear ? `exact end date (stated year ${p.toYear})` : "end date")
@@ -267,7 +342,7 @@ export function apprenticePopulation(barbers: BarberApprenticeFacts[], stated: E
     if (b.auditShowsApprentice) add(key, b.id, b.name, "audit-history")
   }
   for (const p of stated) {
-    if (p.kind !== "apprentice") continue
+    if (!nmwApplies(p.kind)) continue
     const key = p.barberId != null ? `b${p.barberId}` : `stated:${p.key}`
     const name = p.barberId != null ? (barbers.find((b) => b.id === p.barberId)?.name ?? p.personName) : p.personName
     add(key, p.barberId, p.barberId != null && name.split(" ").length < 2 ? p.personName : name, "stated-period")
@@ -280,20 +355,33 @@ export const POPULATION_CAVEAT =
 
 export const APPRENTICE_AUDIT_ACTION = {
   key: "nmw-apprentice-population-check",
-  title: "Identify every LTZ apprentice from the last 6 years from payroll/accountant records and confirm each has an NMW record",
+  /** Title before Martin widened the action on 23 Dec 2026; used to find the existing row. */
+  previousTitle: "Identify every LTZ apprentice from the last 6 years from payroll/accountant records and confirm each has an NMW record",
+  title:
+    "Complete the 6-year apprentice/employed list — add every person, even short stays, and fill in all missing start/end dates from payroll records",
   functionArea: "HR",
-  owners: ["luke", "cosmin"] as const,
+  /** First is the lead owner; all four leaders own it. */
+  owners: ["luke", "cosmin", "mario", "ravi"] as const,
+  accountable: ["luke", "cosmin"] as const,
   dueDate: "2027-01-09",
   priority: "High",
   entryType: "Action",
-  source: "Martin instruction 23 Dec 2026 (HMRC NMW extract)",
+  source: "Martin instruction 23 Dec 2026 (HMRC NMW extract; widened to all leaders)",
   description:
-    "The HMRC NMW extract includes anyone whose app record shows an apprenticeship, plus people Martin has stated. Martin is unsure of every apprentice there has been, so the definitive list must come from payroll / accountant records. For each apprentice found: make sure they have a record in the app, then supply dates, date of birth, hours and gross pay so their weeks can be checked. Escalation goes to Cosmin (COO) only.",
+    "Martin instructs ALL leaders (Cosmin, Luke, Mario, Ravi) to add to the apprentice/employed list and fill in the missing dates — including anyone who started and left quickly. Everyone who was ever employed or an apprentice belongs on the list. Luke and Cosmin are accountable for closing this action. The definitive list comes from payroll / accountant records. For each person: make sure they have a record in the app, then supply start and end dates, whether apprentice or employed, date of birth, hours and gross pay so their weeks can be checked. The HMRC extract carries a completeness note until this action is closed. Escalation goes to Cosmin (COO) only.",
   checklist: [
-    "Pull the payroll / accountant list of everyone paid as an apprentice since Dec 2020",
-    "Compare it with the apprentices in the NMW extract",
+    "Every leader: add anyone you know was employed or an apprentice, even for a short stay",
+    "Pull the payroll / accountant list of everyone paid since Dec 2020",
+    "Compare it with the apprentice/employed list in the NMW extract",
     "Add a record for anyone missing (no login needed)",
-    "For each apprentice: start and end dates, date of birth, weekly hours and gross pay",
-    "Confirm each apprentice now has an NMW record in the extract",
+    "For each person: start and end dates, apprentice or employed, date of birth, weekly hours and gross pay",
+    "Luke + Cosmin: confirm the list is complete and close this action",
   ],
+}
+
+/** Shown on the screen and in the extract until the action above is closed. */
+export function completenessNote(action: { id: number; status: string } | null): string | null {
+  if (action && /^(closed|done|complete)/i.test(action.status)) return null
+  const ref = action ? `HR action #${action.id}` : "the HR payroll check"
+  return `COMPLETENESS NOTE: this apprentice/employed list may be incomplete. Leaders are still adding people and missing start/end dates from payroll records (${ref}, due 9 Jan 2027, Luke + Cosmin accountable). Treat the population as provisional until that action is closed.`
 }
