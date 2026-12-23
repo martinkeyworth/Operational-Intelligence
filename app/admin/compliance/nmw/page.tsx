@@ -28,7 +28,7 @@ export default async function NmwPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <PageHeader
           title="National Minimum Wage check"
-          description={`Every pay period from ${report.windowStart} to ${report.generatedOn}, checked against the rate in force at the start of the period.`}
+          subtitle={`Every pay period from ${report.windowStart} to ${report.generatedOn}, checked against the rate in force at the start of the period.`}
         />
         <a href="/api/hr/hmrc-extract" className={buttonVariants({ className: "w-full sm:w-auto" })}>
           <Download className="size-4" aria-hidden />
