@@ -10,8 +10,10 @@ import {
   type WeekConfirmation,
 } from "@/lib/nmw/compute-shared"
 import {
+  APPRENTICE_AUDIT_ACTION,
   STATED_PERIODS,
   apprenticePopulation,
+  completenessNote,
   auditDetailShowsApprentice,
   periodGaps,
   periodInWindow,
@@ -36,12 +38,14 @@ export type NmwPersonReport = {
   apprenticeEvidence: ApprenticeRecord["evidence"]
   weeks: PersonWeek[]
   summary: PersonSummary
-  periods: { period: EmploymentPeriod; label: string; gaps: string[] }[]
+  periods: { period: EmploymentPeriod; label: string; gaps: string[]; inWindow: boolean }[]
 }
 
 export type NmwReport = {
   generatedOn: string
   windowStart: string
+  /** Set while the HR apprentice/employed list action is still open. */
+  completenessNote: string | null
   people: NmwPersonReport[]
   totals: { people: number; weeks: number; below: number; zeroHeadroom: number; insufficient: number; shortfall: number }
 }
@@ -99,6 +103,11 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
         `select barber_id, payslip_id, week_ending, reason from confirmation_exceptions where withdrawn_at is null`,
       )
     ).rows
+    const listAction = (
+      await client.query(`select id, status from actions where title = any($1) order by id limit 1`, [
+        [APPRENTICE_AUDIT_ACTION.title, APPRENTICE_AUDIT_ACTION.previousTitle],
+      ])
+    ).rows[0] as { id: number; status: string } | undefined
     await client.query("rollback")
 
     const population = apprenticePopulation(
@@ -187,11 +196,12 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
         apprenticeEvidence: pop?.evidence ?? [],
         weeks,
         summary: summarise(weeks),
-        periods: STATED_PERIODS.filter((p) => p.barberId === b.id && periodInWindow(p, windowStart)).map((p) => ({ period: p, label: periodLabel(p), gaps: periodGaps(p, evidence) })),
+        periods: STATED_PERIODS.filter((p) => p.barberId === b.id).map((p) => ({ period: p, label: periodLabel(p), gaps: periodGaps(p, evidence), inWindow: periodInWindow(p, windowStart) })),
       })
     }
-    // People stated by Martin who have no record in the app at all.
-    for (const p of STATED_PERIODS.filter((x) => x.barberId == null && periodInWindow(x, windowStart))) {
+    // People stated by Martin who have no record in the app at all. Periods ending
+    // before the six-year window are kept on the list, marked as outside it.
+    for (const p of STATED_PERIODS.filter((x) => x.barberId == null)) {
       const evidence = { dateOfBirth: null, apprenticeStartDate: null, payslips: 0, wageWeeks: 0 }
       const pop = population.find((r) => r.key === `stated:${p.key}`)
       people.push({
@@ -205,7 +215,7 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
         apprenticeEvidence: pop?.evidence ?? [],
         weeks: [],
         summary: summarise([]),
-        periods: [{ period: p, label: periodLabel(p), gaps: periodGaps(p, evidence) }],
+        periods: [{ period: p, label: periodLabel(p), gaps: periodGaps(p, evidence), inWindow: periodInWindow(p, windowStart) }],
       })
     }
     people.sort((a, z) => z.summary.below - a.summary.below || a.name.localeCompare(z.name))
@@ -221,7 +231,7 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
       }),
       { people: 0, weeks: 0, below: 0, zeroHeadroom: 0, insufficient: 0, shortfall: 0 },
     )
-    return { generatedOn: today, windowStart, people, totals }
+    return { generatedOn: today, windowStart, completenessNote: completenessNote(listAction ?? null), people, totals }
   } catch (e) {
     await client.query("rollback").catch(() => {})
     throw e
