@@ -13,6 +13,7 @@
  */
 
 import { ZERO_HEADROOM_PER_HOUR, tableOn } from "@/lib/nmw/nmw-shared"
+import { NMW_MIN_YEARS, subtractCalendar } from "@/lib/retention-shared"
 
 /** "self-employed" and "officer" periods are recorded for context; NMW does not apply. */
 /** "apprentice-or-employed": on Martin's list, but which of the two was not stated. */
@@ -55,6 +56,7 @@ export function nmwApplies(kind: PeriodKind): boolean {
 
 const CORRECTED = "Stated by Martin Wallis-Keyworth (CEO), 23 Dec 2026 (correction)"
 const LISTED = "Apprentice/employed list from Martin Wallis-Keyworth (CEO), 23 Dec 2026"
+const MARTIN_STATEMENT = "Martin statement 23 Dec 2026"
 const EVIDENCED = "Martin Wallis-Keyworth (CEO), 23 Dec 2026, from LTZ Barbers Ltd payslip screenshots (Aug 2022)"
 
 const base = {
@@ -75,11 +77,15 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     barberId: 4,
     personName: "Luke Dilly",
     kind: "apprentice",
-    role: "Apprentice barber",
+    role: "Apprentice Barber",
+    periodFrom: "2019-10-29",
+    periodTo: "2022-06-03",
     fromYear: 2019,
+    toYear: 2022,
     status: "closed",
-    source: LISTED,
-    note: "Listed by Martin as 2019 to (end date unknown). Apprentice first; NMW record covers this period only.",
+    datesEvidenced: true,
+    source: `${MARTIN_STATEMENT}; start from LTZ email 31 Oct 2019`,
+    note: "Apprentice/employed from 29 Oct 2019 (start rate £3.90/hr, the April 2019 apprentice rate) to 3 Jun 2022, then self-employed. Only the part from the start of the six-year window is checked.",
   },
   {
     ...base,
@@ -88,9 +94,12 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Luke Dilly",
     kind: "self-employed",
     role: "Self-employed barber",
+    periodFrom: "2022-06-04",
+    fromYear: 2022,
     status: "current",
-    source: CORRECTED,
-    note: "Moved to self-employed after the apprenticeship. NMW does not apply to this period.",
+    datesEvidenced: true,
+    source: MARTIN_STATEMENT,
+    note: "Self-employed from 4 Jun 2022. NMW does not apply to this period.",
   },
   {
     ...base,
@@ -143,24 +152,103 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     key: "brodie-best-listed",
     barberId: 30,
     personName: "Brodie Best",
-    kind: "apprentice-or-employed",
-    role: "Not stated",
+    kind: "apprentice",
+    role: "Apprentice barber",
+    periodFrom: "2017-09-16",
+    periodTo: "2018-03-04",
     fromYear: 2017,
     toYear: 2018,
     status: "closed",
-    source: LISTED,
-    note: "Historical record in the app (inactive, no login, LTZ Soresby), created 23 Dec 2026 from Martin's list (2017 to 2018); every exact date and pay figure is a gap.",
+    datesEvidenced: true,
+    source: MARTIN_STATEMENT,
+    note: "Apprentice barber 16 Sep 2017 to 4 Mar 2018. Historical record in the app (inactive, no login, LTZ Soresby).",
   },
   {
     ...base,
     key: "archie-listed",
     barberId: 31,
-    personName: "Archie (surname not recorded)",
+    personName: "Archie Barnes",
     kind: "apprentice-or-employed",
     role: "Not stated",
-    status: "unknown",
-    source: LISTED,
-    note: "Historical record in the app (inactive, no login, LTZ Soresby), created 23 Dec 2026 from Martin's list; surname, dates and pay figures are all gaps.",
+    periodTo: "2023-01-11",
+    toYear: 2023,
+    status: "closed",
+    source: MARTIN_STATEMENT,
+    note: "Left 11 Jan 2023. Start date and employment type (apprentice or employed) are unknown and flagged for HR. Historical record in the app (inactive, no login, LTZ Soresby).",
+  },
+  {
+    ...base,
+    key: "rowan-stancer-apprentice",
+    barberId: null,
+    personName: "Rowan Stancer",
+    kind: "apprentice",
+    role: "Apprentice – Chesterfield",
+    periodFrom: "2021-04-26",
+    fromYear: 2021,
+    fromMonth: "2021-04",
+    status: "closed",
+    datesEvidenced: true,
+    source: "Payslip 28 May 2021 via Martin 23 Dec 2026; exact start date from Martin statement 23 Dec 2026",
+    note: "Started 26 Apr 2021 (exact date stated by Martin 23 Dec 2026; replaces the approximate w/c 17 May 2021 estimate). Transferred from another business. End date unknown — take it from the accountants' extract. Historical record in the app (inactive, no login, LTZ Soresby / Chesterfield). A \"Rowan Stancer\" is also a 21 Dec 2026 recruitment crawl candidate; possibly the same person, not merged.",
+  },
+  {
+    ...base,
+    key: "adam-guest-apprentice",
+    barberId: null,
+    personName: "Adam Guest",
+    kind: "apprentice",
+    role: "Apprentice barber",
+    status: "closed",
+    source: MARTIN_STATEMENT,
+    note: "Former apprentice (alumni), LTZ Soresby. Start and end dates unknown — flagged for HR. Historical record in the app (inactive, no login).",
+  },
+  {
+    ...base,
+    key: "morgan-herring-listed",
+    barberId: null,
+    personName: "Morgan Herring",
+    kind: "apprentice",
+    role: "To be confirmed (understood to be a former apprentice)",
+    status: "closed",
+    source: MARTIN_STATEMENT,
+    note: "Understood to be a former apprentice; role to be confirmed. Site, start and end dates unknown — flagged for HR. Historical record in the app (inactive, no login; held under LTZ Soresby until the site is confirmed).",
+  },
+  {
+    ...base,
+    key: "james-collins-listed",
+    barberId: null,
+    personName: "James Collins",
+    kind: "apprentice-or-employed",
+    role: "Not stated",
+    periodTo: "2021-12-30",
+    toYear: 2021,
+    status: "closed",
+    source: MARTIN_STATEMENT,
+    note: "Left 30 Dec 2021. Role, site and start date unknown — flagged for HR. Historical record in the app (inactive, no login; held under LTZ Soresby until the site is confirmed).",
+  },
+  {
+    ...base,
+    key: "david-adrian-employed",
+    barberId: null,
+    personName: "David Adrian",
+    kind: "employed",
+    role: "Senior barber – Sheffield (shop since closed)",
+    status: "closed",
+    source: MARTIN_STATEMENT,
+    note: "Senior barber at the Sheffield shop, which has since closed (it has no site in the app). Start and end dates unknown — flagged for HR. Historical record in the app (inactive, no login; held under LTZ Soresby because the closed shop has no site row).",
+  },
+  {
+    ...base,
+    key: "james-ingram-listed",
+    barberId: null,
+    personName: "James Ingram",
+    kind: "apprentice-or-employed",
+    role: "Not stated",
+    periodTo: "2022-06-19",
+    toYear: 2022,
+    status: "closed",
+    source: MARTIN_STATEMENT,
+    note: "Left 19 Jun 2022. Role, site and start date unknown — flagged for HR. Historical record in the app (inactive, no login; held under LTZ Soresby until the site is confirmed).",
   },
   {
     ...base,
@@ -229,28 +317,27 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Cosmin Sustar",
     kind: "employed",
     role: "Senior barber / manager (on payroll)",
+    periodTo: "2022-10-25",
     fromYear: 2021,
     fromMonth: "2021-04",
     toYear: 2022,
-    toMonth: "2022-02",
     status: "closed",
-    source: EVIDENCED,
-    note: "On payroll from April 2021 (Martin, 23 Dec 2026) and employed up to February 2022 — Martin's correction 23 Dec 2026 (previously recorded as July 2025, which is when he became COO). The NMW-checked period ends Feb 2022. CONFLICT for HR: the Aug 2022 payslip (paid 12 Aug 2022) shows him still on payroll after Feb 2022 — payroll end date to confirm (flagged on action #191).",
+    source: `${EVIDENCED}; end date ${MARTIN_STATEMENT}`,
+    note: "On payroll from April 2021 (day not evidenced) to 25 Oct 2022, then self-employed from 26 Oct 2022 (Martin statement 23 Dec 2026). This replaces the earlier Feb 2022 payroll-end version; the Aug 2022 payslip is consistent with it, so the conflict is resolved.",
   },
   {
     ...base,
-    key: "cosmin-not-recorded",
+    key: "cosmin-self-employed",
     barberId: 1,
     personName: "Cosmin Sustar",
-    kind: "not-recorded",
-    role: "Not recorded",
+    kind: "self-employed",
+    role: "Self-employed barber",
+    periodFrom: "2022-10-26",
     fromYear: 2022,
-    fromMonth: "2022-03",
-    toYear: 2025,
-    toMonth: "2025-06",
-    status: "unknown",
-    source: CORRECTED,
-    note: "Between the end of payroll (Feb 2022) and COO (Jul 2025). Neither Martin's statement nor Cosmin's record in the app says what his status was here; nothing has been assumed.",
+    status: "current",
+    datesEvidenced: true,
+    source: MARTIN_STATEMENT,
+    note: "Self-employed from 26 Oct 2022. NMW does not apply to this period. COO from July 2025 is recorded separately.",
   },
   {
     ...base,
@@ -291,6 +378,8 @@ export type PayslipEvidencePoint = {
   gross: number
   net: number | null
   ytd: number | null
+  /** Why the YTD figure is not LTZ pay alone (e.g. carried forward from a previous employer). */
+  ytdNote?: string | null
   deductions: string | null
   /** Earlier payslip versions kept for audit; never used for the check. */
   versions: PayslipVersion[]
@@ -301,6 +390,50 @@ export type PayslipEvidencePoint = {
 const SCREENSHOTS = "Payslip screenshots supplied by Martin Wallis-Keyworth (CEO), 23 Dec 2026"
 
 export const PAYSLIP_EVIDENCE: PayslipEvidencePoint[] = [
+  {
+    key: "rowan-2021-w8",
+    periodKey: "rowan-stancer-apprentice",
+    barberId: null,
+    personName: "Rowan Stancer",
+    employer: "LTZ",
+    taxWeek: 8,
+    payDate: "2021-05-28",
+    role: "Apprentice – Chesterfield",
+    checkBand: "apprentice",
+    rate: 4.3,
+    hours: 37.5,
+    gross: 161.25,
+    net: 161.25,
+    ytd: 806.25,
+    ytdNote:
+      "Explained by Martin, 23 Dec 2026: Rowan transferred from another business, so the YTD figure includes earnings from his previous employer carried forward on his P45. It is not LTZ pay.",
+    deductions: "None",
+    versions: [],
+    correction: null,
+    source: "Payslip 28 May 2021 via Martin 23 Dec 2026",
+  },
+  {
+    key: "ravi-2021-w19",
+    periodKey: "ravi-apprentice",
+    barberId: 3,
+    personName: "Ravi Bhachoo",
+    employer: "LTZ",
+    taxWeek: 19,
+    payDate: "2021-08-13",
+    role: "Apprentice – Sheffield",
+    checkBand: "apprentice",
+    rate: 4.3,
+    hours: 37.5,
+    gross: 161.25,
+    net: 161.25,
+    ytd: 2775.65,
+    ytdNote:
+      "The YTD suggests he was on payroll from about the start of the 2021/22 tax year. His start and end dates are not taken from it; they stay flagged for the accountants.",
+    deductions: "None",
+    versions: [],
+    correction: null,
+    source: "Payslip 13 Aug 2021 via Martin 23 Dec 2026 (LTZ email 10 Aug 2021)",
+  },
   {
     key: "cosmin-2022-w19",
     periodKey: "cosmin-employed",
@@ -454,19 +587,84 @@ export function periodCheckable(p: EmploymentPeriod, e: PeriodEvidence): boolean
   return nmwApplies(p.kind) && !!p.periodFrom && !!e.dateOfBirth && (e.payslips > 0 || e.wageWeeks > 0)
 }
 
-/** The six-year HMRC window, measured back from the extract date. */
+/**
+ * The rolling six-year HMRC window, measured back from today. Uses the same
+ * calendar subtraction and the same 6-year line as the retention job.
+ */
 export function sixYearWindowStart(today: string): string {
-  const [y, m, d] = today.slice(0, 10).split("-").map(Number)
-  return `${y - 6}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+  return subtractCalendar(new Date(`${today.slice(0, 10)}T00:00:00Z`), NMW_MIN_YEARS * 12).toISOString().slice(0, 10)
 }
 
-/** Does a period overlap the window? Unknown dates are kept in (never silently dropped). */
+/** Latest possible end of a period; null when the end is open or unknown. */
+function latestEnd(p: EmploymentPeriod): string | null {
+  if (p.status === "current") return null
+  if (p.periodTo) return p.periodTo
+  if (p.toMonth) return `${p.toMonth}-31`
+  if (p.toYear) return `${p.toYear}-12-31`
+  return null
+}
+
+/** Earliest possible start of a period; null when unknown. */
+function earliestStart(p: EmploymentPeriod): string | null {
+  if (p.periodFrom) return p.periodFrom
+  if (p.fromMonth) return `${p.fromMonth}-01`
+  if (p.fromYear) return `${p.fromYear}-01-01`
+  return null
+}
+
+/**
+ * "outside": the whole period ended before the window — kept as a historical
+ * record only, with no NMW gaps, no extract rows and no open-issue counts.
+ * "partial": started before the window and runs into it — only the in-window
+ * part is in scope. Unknown dates stay "in" (never silently dropped).
+ */
+export type WindowScope = "in" | "partial" | "outside"
+
+export function windowScope(p: EmploymentPeriod, windowStart: string): WindowScope {
+  const end = latestEnd(p)
+  if (end != null && end < windowStart) return "outside"
+  const start = earliestStart(p)
+  return start != null && start < windowStart ? "partial" : "in"
+}
+
+/** Does a period overlap the window? */
 export function periodInWindow(p: EmploymentPeriod, windowStart: string): boolean {
-  if (p.status === "current") return true
-  if (p.periodTo) return p.periodTo >= windowStart
-  if (p.toMonth) return `${p.toMonth}-31` >= windowStart
-  if (p.toYear) return `${p.toYear}-12-31` >= windowStart
-  return true
+  return windowScope(p, windowStart) !== "outside"
+}
+
+export const OUTSIDE_WINDOW_LABEL = "Outside compliance window — historical record"
+
+export function windowScopeLabel(scope: WindowScope, windowStart: string): string | null {
+  if (scope === "outside") return OUTSIDE_WINDOW_LABEL
+  if (scope === "partial") return `Only the part from ${windowStart} is in the compliance window`
+  return null
+}
+
+/** Gaps that still matter for the window: none for an outside period; no start date for a partial one. */
+export function periodGapsInWindow(p: EmploymentPeriod, e: PeriodEvidence, windowStart: string): string[] {
+  const scope = windowScope(p, windowStart)
+  if (scope === "outside") return []
+  const g = periodGaps(p, e)
+  return scope === "partial" ? g.filter((x) => !/start date/.test(x)) : g
+}
+
+/** Payslip evidence dated before the window is historical and leaves the extract. */
+/** Stated people without an id are matched to a live record by exact name once one exists. */
+export function resolveStatedBarbers(stated: EmploymentPeriod[], barbers: { id: number; name: string }[]): EmploymentPeriod[] {
+  const byName = new Map(barbers.map((b) => [b.name.trim().toLowerCase(), b.id]))
+  return stated.map((p) => {
+    if (p.barberId != null) return p
+    const id = byName.get(p.personName.trim().toLowerCase())
+    return id == null ? p : { ...p, barberId: id }
+  })
+}
+
+/** Every stated period ended before the window and there are no pay records to check. */
+export const isHistoricalOnly = (p: { periods: { scope: WindowScope }[]; weeks: unknown[] }) =>
+  p.weeks.length === 0 && p.periods.length > 0 && p.periods.every((x) => x.scope === "outside")
+
+export function evidenceInWindow(e: PayslipEvidencePoint, windowStart: string): boolean {
+  return e.payDate >= windowStart
 }
 
 // ---------------------------------------------------------------------------

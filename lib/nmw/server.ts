@@ -18,10 +18,15 @@ import {
   apprenticePopulation,
   completenessNote,
   auditDetailShowsApprentice,
-  periodGaps,
-  periodInWindow,
+  evidenceInWindow,
+  isHistoricalOnly,
+  resolveStatedBarbers,
+  periodGapsInWindow,
   periodLabel,
   sixYearWindowStart,
+  windowScope,
+  windowScopeLabel,
+  type WindowScope,
   type ApprenticeRecord,
   type EmploymentPeriod,
   type PayslipEvidenceCheck,
@@ -43,13 +48,35 @@ export type NmwPersonReport = {
   apprenticeEvidence: ApprenticeRecord["evidence"]
   weeks: PersonWeek[]
   summary: PersonSummary
-  periods: { period: EmploymentPeriod; label: string; gaps: string[]; inWindow: boolean }[]
+  periods: { period: EmploymentPeriod; label: string; gaps: string[]; inWindow: boolean; scope: WindowScope; scopeLabel: string | null }[]
   /** Historical payslips supplied outside the app, each checked against its statutory table. */
-  evidencePoints: { point: PayslipEvidencePoint; check: PayslipEvidenceCheck }[]
+  evidencePoints: { point: PayslipEvidencePoint; check: PayslipEvidenceCheck; inWindow: boolean }[]
+  /** Every stated period ended before the window and there are no in-window pay records. */
+  historicalOnly: boolean
 }
 
-const evidenceFor = (periodKeys: string[]) =>
-  PAYSLIP_EVIDENCE.filter((e) => periodKeys.includes(e.periodKey)).map((point) => ({ point, check: checkPayslipEvidence(point) }))
+const evidenceFor = (periodKeys: string[], windowStart: string) =>
+  PAYSLIP_EVIDENCE.filter((e) => periodKeys.includes(e.periodKey)).map((point) => ({
+    point,
+    check: checkPayslipEvidence(point),
+    inWindow: evidenceInWindow(point, windowStart),
+  }))
+
+type PeriodEvidenceInput = { dateOfBirth: string | null; apprenticeStartDate: string | null; payslips: number; wageWeeks: number }
+
+function periodRow(p: EmploymentPeriod, e: PeriodEvidenceInput, windowStart: string) {
+  const scope = windowScope(p, windowStart)
+  return {
+    period: p,
+    label: periodLabel(p),
+    gaps: periodGapsInWindow(p, { ...e, evidenceWeeks: evidenceCount(p.key) }, windowStart),
+    inWindow: scope !== "outside",
+    scope,
+    scopeLabel: windowScopeLabel(scope, windowStart),
+  }
+}
+
+
 const evidenceCount = (periodKey: string) => PAYSLIP_EVIDENCE.filter((e) => e.periodKey === periodKey).length
 
 export type NmwReport = {
@@ -121,6 +148,7 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
     ).rows[0] as { id: number; status: string } | undefined
     await client.query("rollback")
 
+    const stated = resolveStatedBarbers(STATED_PERIODS, barbers)
     const population = apprenticePopulation(
       barbers.map((b) => ({
         id: b.id,
@@ -129,6 +157,7 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
         apprenticeStartDate: d(b.apprentice_start_date),
         auditShowsApprentice: auditIds.has(b.id),
       })),
+      stated,
     )
     const popById = new Map(population.filter((p) => p.barberId != null).map((p) => [p.barberId!, p]))
     const withPay = new Set<number>([...wages.map((w) => w.barber_id), ...payslips.map((s) => s.barber_id)])
@@ -196,6 +225,8 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
       }
       weeks.sort((a, z) => (a.periodEnd ?? a.payDate ?? "").localeCompare(z.periodEnd ?? z.payDate ?? ""))
       const evidence = { dateOfBirth: person.dateOfBirth, apprenticeStartDate: person.apprenticeStartDate, payslips: weeks.filter((w) => w.source === "payslip").length, wageWeeks: weeks.filter((w) => w.source === "wage-record").length }
+      const mine = stated.filter((p) => p.barberId === b.id)
+      const periods = mine.map((p) => periodRow(p, evidence, windowStart))
       people.push({
         barberId: b.id,
         name: b.name,
@@ -207,13 +238,14 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
         apprenticeEvidence: pop?.evidence ?? [],
         weeks,
         summary: summarise(weeks),
-        periods: STATED_PERIODS.filter((p) => p.barberId === b.id).map((p) => ({ period: p, label: periodLabel(p), gaps: periodGaps(p, { ...evidence, evidenceWeeks: evidenceCount(p.key) }), inWindow: periodInWindow(p, windowStart) })),
-        evidencePoints: evidenceFor(STATED_PERIODS.filter((p) => p.barberId === b.id).map((p) => p.key)),
+        periods,
+        evidencePoints: evidenceFor(mine.map((p) => p.key), windowStart),
+        historicalOnly: isHistoricalOnly({ periods, weeks }),
       })
     }
     // People stated by Martin who have no record in the app at all. Periods ending
-    // before the six-year window are kept on the list, marked as outside it.
-    for (const p of STATED_PERIODS.filter((x) => x.barberId == null)) {
+    // before the six-year window are kept on the list as historical records only.
+    for (const p of stated.filter((x) => x.barberId == null)) {
       const evidence = { dateOfBirth: null, apprenticeStartDate: null, payslips: 0, wageWeeks: 0 }
       const pop = population.find((r) => r.key === `stated:${p.key}`)
       people.push({
@@ -227,13 +259,14 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
         apprenticeEvidence: pop?.evidence ?? [],
         weeks: [],
         summary: summarise([]),
-        periods: [{ period: p, label: periodLabel(p), gaps: periodGaps(p, { ...evidence, evidenceWeeks: evidenceCount(p.key) }), inWindow: periodInWindow(p, windowStart) }],
-        evidencePoints: evidenceFor([p.key]),
+        periods: [periodRow(p, evidence, windowStart)],
+        evidencePoints: evidenceFor([p.key], windowStart),
+        historicalOnly: windowScope(p, windowStart) === "outside",
       })
     }
     people.sort((a, z) => z.summary.below - a.summary.below || a.name.localeCompare(z.name))
 
-    const totals = people.reduce(
+    const totals = people.filter((p) => !p.historicalOnly).reduce(
       (t, p) => ({
         people: t.people + 1,
         weeks: t.weeks + p.summary.weeks,

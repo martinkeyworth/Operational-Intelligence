@@ -38,7 +38,7 @@ test("evidence never carries NI numbers", () => {
 
 test("Cosmin and Daniel on payroll from April 2021; Connor is a shell apprentice record", () => {
   assert.equal(period("cosmin-employed").fromMonth, "2021-04")
-  assert.equal(period("cosmin-employed").toMonth, "2022-02")
+  assert.equal(period("cosmin-employed").periodTo, "2022-10-25")
   assert.equal(period("daniel-somerset-employed").fromMonth, "2021-04")
   const c = period("connor-breen-apprentice")
   assert.equal(c.barberId, 27)

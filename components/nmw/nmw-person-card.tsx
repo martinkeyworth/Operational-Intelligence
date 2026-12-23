@@ -52,7 +52,7 @@ export function NmwPersonCard({ person: p }: { person: NmwPersonReport }) {
               {p.periods.map((x) => (
                 <li key={x.period.key} className="leading-relaxed">
                   <span className="font-medium capitalize">{x.period.kind.replace(/-/g, " ")}</span> — {x.label}
-                  {x.inWindow ? null : <span className="text-muted-foreground"> · outside the six-year window (kept on the list)</span>}
+                  {x.scopeLabel ? <span className="text-muted-foreground"> · {x.scopeLabel}</span> : null}
                   {x.gaps.length ? <span className="text-muted-foreground"> · still needed: {x.gaps.join(", ")}</span> : null}
                 </li>
               ))}
