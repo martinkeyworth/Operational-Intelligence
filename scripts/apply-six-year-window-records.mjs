@@ -20,7 +20,7 @@
 //      node scripts/apply-six-year-window-records.mjs                      (dry run)
 //      node scripts/apply-six-year-window-records.mjs --apply --hr-approval="Martin instruction 23 Dec 2026 (PR #79)" --approved-by=martin@lessthanzerobarbers.com
 import pg from "pg"
-import { requireHrApproval, auditRecord } from "./lib/script-gate.mjs"
+import { requireHrApproval, auditRecord, requireMergedOnMain } from "./lib/script-gate.mjs"
 
 const SCRIPT = "apply-six-year-window-records"
 const ACTOR = "martin-instruction"
@@ -60,6 +60,8 @@ const HISTORY = [
   { who: "James Ingram", attr: "employmentType", value: null, from: "2022-06-20", evidenced: true, evidence: `${H} Left 19 Jun 2022. ${STMT}` },
   { who: 31, attr: "employmentType", value: null, from: "2023-01-12", evidenced: true, evidence: `${H} Archie Barnes left 11 Jan 2023. Start date and employment type unknown. ${STMT}` },
 ]
+
+if (process.argv.includes("--apply")) requireMergedOnMain("scripts/apply-six-year-window-records.mjs")
 
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL })
 await client.connect()
