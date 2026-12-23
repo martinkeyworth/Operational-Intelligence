@@ -100,6 +100,7 @@ export default async function PeoplePage() {
             isSelf: p.level === "self" || p.id === own?.id,
             employmentLabel: employmentLabelFor(p),
             employmentUnevidenced: (p.employment?.kind ?? "unevidenced") === "unevidenced",
+            employmentKind: p.employment?.kind ?? null,
           }))}
         />
       </div>

@@ -127,3 +127,29 @@ export function rotaPageMode(opts: {
   if (opts.ownIsApprentice) return "individual"
   return "none"
 }
+
+// ---- People page status tabs (a view only — never separate records) --------------
+
+export type PeopleTab = "all" | "apprentice" | "employed" | "self-employed" | "sublet"
+
+export const PEOPLE_TABS: { key: PeopleTab; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "apprentice", label: "Apprentices" },
+  { key: "employed", label: "Employed" },
+  { key: "self-employed", label: "Self-employed" },
+  { key: "sublet", label: "Sublet" },
+]
+
+/**
+ * The tab a person sits under, from their CURRENT status only (history stays on
+ * the record). Apprentice is the is_apprentice flag and wins over the employment
+ * type; an unevidenced type sits under "All" only, never guessed into a tab.
+ */
+export function currentStatusTab(p: { isApprentice: boolean; employmentKind: string | null }): Exclude<PeopleTab, "all"> | null {
+  if (p.isApprentice) return "apprentice"
+  if (p.employmentKind === "employed" || p.employmentKind === "self-employed" || p.employmentKind === "sublet") return p.employmentKind
+  return null
+}
+
+export const inPeopleTab = (tab: PeopleTab, p: { isApprentice: boolean; employmentKind: string | null }): boolean =>
+  tab === "all" || currentStatusTab(p) === tab

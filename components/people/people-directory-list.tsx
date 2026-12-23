@@ -6,7 +6,7 @@ import { ChevronRight, Search } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
-import type { PersonStatus } from "@/lib/people-tab-shared"
+import { PEOPLE_TABS, inPeopleTab, type PeopleTab, type PersonStatus } from "@/lib/people-tab-shared"
 
 export type DirectoryRow = {
   id: number
@@ -19,18 +19,24 @@ export type DirectoryRow = {
   isSelf: boolean
   employmentLabel: string
   employmentUnevidenced: boolean
+  employmentKind: string | null
 }
 
 export function PeopleDirectoryList({ people }: { people: DirectoryRow[] }) {
   const [query, setQuery] = useState("")
   const [site, setSite] = useState("all")
   const [showInactive, setShowInactive] = useState(false)
+  const [tab, setTab] = useState<PeopleTab>("all")
 
   const sitesList = useMemo(() => Array.from(new Set(people.map((p) => p.siteName))).sort(), [people])
   const inactiveCount = people.filter((p) => p.status !== "Active").length
 
+  const inScope = (p: DirectoryRow) => showInactive || p.status === "Active"
+  const tabCount = (t: PeopleTab) => people.filter((p) => inScope(p) && inPeopleTab(t, p)).length
+
   const shown = people.filter((p) => {
-    if (!showInactive && p.status !== "Active") return false
+    if (!inScope(p)) return false
+    if (!inPeopleTab(tab, p)) return false
     if (site !== "all" && p.siteName !== site) return false
     const q = query.trim().toLowerCase()
     if (!q) return true
@@ -39,6 +45,29 @@ export function PeopleDirectoryList({ people }: { people: DirectoryRow[] }) {
 
   return (
     <section aria-labelledby="directory-heading" className="flex flex-col gap-3">
+      <div role="tablist" aria-label="Filter by current status" className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-muted p-1">
+        {PEOPLE_TABS.map((t) => {
+          const selected = tab === t.key
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setTab(t.key)}
+              className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium ${
+                selected ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t.label}
+              <span className="text-xs text-muted-foreground">{tabCount(t.key)}</span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Tabs filter by each person&apos;s current status. Earlier statuses stay in the history on their record.
+      </p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <h2 id="directory-heading" className="text-sm font-semibold text-foreground">
           {shown.length} {shown.length === 1 ? "person" : "people"}
