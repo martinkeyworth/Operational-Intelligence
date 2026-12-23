@@ -6,6 +6,7 @@ import { buildNavSections, canSeeHolidayApprovals } from "@/lib/nav"
 import { getMyWork } from "@/lib/my-work"
 import { getStaffLinksForUser } from "@/lib/staff-links"
 import { StaffTools } from "@/components/staff-tools"
+import { PersonalTimeCards } from "@/components/personal-time-cards"
 
 export const metadata = {
   title: "Home · LTZ",
@@ -54,6 +55,8 @@ export default async function StartPage() {
             Pick up where you need to be.
           </p>
         </header>
+
+        <PersonalTimeCards />
 
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {sections.map((section) => {

@@ -38,6 +38,24 @@ export async function getMyHolidayRequests(barberId: number): Promise<MyRequestR
   return rows.map((r) => ({ ...r, startDate: String(r.startDate), endDate: String(r.endDate) }))
 }
 
+/** The person's OWN sickness records (this year and last) for /my-sickness. */
+export async function getMySicknessRecords(barberId: number) {
+  const from = `${new Date().getFullYear() - 1}-01-01`
+  const rows = await db
+    .select({
+      id: leaveRequests.id,
+      startDate: leaveRequests.startDate,
+      endDate: leaveRequests.endDate,
+      days: leaveRequests.days,
+      status: leaveRequests.status,
+      reason: leaveRequests.reason,
+    })
+    .from(leaveRequests)
+    .where(and(eq(leaveRequests.barberId, barberId), eq(leaveRequests.kind, "sickness"), gte(leaveRequests.startDate, from)))
+    .orderBy(asc(leaveRequests.startDate))
+  return rows.map((r) => ({ ...r, startDate: String(r.startDate), endDate: String(r.endDate) }))
+}
+
 // ---------------------------------------------------------------------------
 // TEAM AREA  —  self-service HR + performance hub for barbers & apprentices.
 // ---------------------------------------------------------------------------

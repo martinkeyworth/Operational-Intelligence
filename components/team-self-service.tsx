@@ -345,7 +345,7 @@ function HolidayBookingRow({
   )
 }
 
-function SicknessCard({ self, readOnly }: { self: SelfView; readOnly: boolean }) {
+export function SicknessCard({ self, readOnly }: { self: SelfView; readOnly: boolean }) {
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
   const [done, setDone] = useState(false)
