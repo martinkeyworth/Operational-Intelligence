@@ -81,6 +81,14 @@ async function handleCron(req: Request) {
 
   // --- Retention. Daily 03:30 UK. Dry run unless live=1 AND Martin's approval
   // is recorded in RETENTION_PURGE_APPROVAL on production. Sends no email.
+  // --- Contract register sweep. Monday 07:00 UK. Missing-contract HR actions +
+  // potential-breach flags (never a confirmed breach). Sends no email.
+  // dry=1 computes the plan without writing.
+  if (step === "contract-sweep") {
+    const { runContractSweep } = await import("@/lib/contracts/contract-register")
+    return NextResponse.json({ ok: true, step, result: await runContractSweep({ apply: searchParams.get("dry") !== "1" }) })
+  }
+
   if (step === "retention") {
     const { runRetention } = await import("@/lib/retention")
     return NextResponse.json({ ok: true, step, result: await runRetention({ requestedLive: searchParams.get("live") === "1" }) })

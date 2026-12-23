@@ -233,6 +233,17 @@ export const CRON_REGISTER: CronEntry[] = [
     owner: "HR",
     purpose: "Retention job. Dry run: records what WOULD be purged; NMW evidence never purged.",
   },
+  {
+    id: "contract-sweep",
+    route: "/api/cron/team",
+    step: "contract-sweep",
+    // Monday 07:00 UK = 06:00 UTC (BST) or 07:00 UTC (GMT).
+    schedules: ["0 6,7 * * 1"],
+    uk: { kind: "at", hour: 7, minute: 0, days: [1] },
+    ukTime: "Monday 07:00",
+    owner: "HR",
+    purpose: "Contract register sweep: raises/re-raises missing-contract HR actions and flags POTENTIAL breaches for HR review. Sends no email.",
+  },
 ]
 
 /** London wall-clock parts for an instant. */

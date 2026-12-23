@@ -41,6 +41,10 @@ import { personLevel, personStatus } from "@/lib/people-tab-shared"
 import { EmploymentTypeCard } from "@/components/people/employment-type-card"
 import { PersonalDetailsCard } from "@/components/people/personal-details-card"
 import { loadPersonalDetails } from "@/lib/personal-details"
+import { ContractCard } from "@/components/people/contract-card"
+import { contractSchemaReady, contractWriteBlock, loadBreachFlags, loadContractHistory, loadOpenContractActions } from "@/lib/contracts/contract-register"
+import { contractGaps } from "@/lib/contracts/contract-register-shared"
+import type { EmploymentType } from "@/lib/people/types"
 import { completionState } from "@/lib/personal-details-shared"
 import { employmentWriteBlock } from "@/lib/people/employment-type"
 import { HistoryEditorCard } from "@/components/people/history-editor-card"
@@ -126,6 +130,14 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
   ])
   const timeline = timelines[0] ?? null
   const personal = isHr ? await loadPersonalDetails(barberId).catch(() => null) : null
+  const contractReady = isHr ? await contractSchemaReady().catch(() => false) : false
+  const [contractHistory, contractActions, contractFlags] = contractReady
+    ? await Promise.all([
+        loadContractHistory(barberId).catch(() => []),
+        loadOpenContractActions(barberId).catch(() => []),
+        loadBreachFlags(barberId).catch(() => []),
+      ])
+    : [[], [], []]
   const ownerRequestWeeks = user.isOwner && timeline ? requestWeeks(timeline.weeks) : []
   const requestInfo =
     user.isOwner && timeline
@@ -299,6 +311,23 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
               active: Boolean(person.active),
               details: personal.details,
             })}
+          />
+        )}
+
+        {isHr && (
+          <ContractCard
+            barberId={barberId}
+            name={person.name}
+            contract={contractHistory[0] ?? null}
+            historyCount={contractHistory.length}
+            gaps={contractGaps(
+              contractHistory[0] ?? null,
+              !employment || employment.kind === "unevidenced" ? null : (employment.kind as EmploymentType),
+            )}
+            openActions={contractActions}
+            flags={contractFlags}
+            ready={contractReady}
+            writeBlock={contractWriteBlock()}
           />
         )}
 

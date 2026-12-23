@@ -62,6 +62,14 @@ export default async function PeoplePage() {
             <FileText className="size-4" aria-hidden="true" /> HR Report
           </Link>
         )}
+        {canManagePayslips(user) && (
+          <Link
+            href="/people/contracts"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-secondary sm:w-auto sm:self-start"
+          >
+            <FileText className="size-4" aria-hidden="true" /> Contract register
+          </Link>
+        )}
 
         {canManagePayslips(user) && <PersonalDetailsCompletion />}
 
