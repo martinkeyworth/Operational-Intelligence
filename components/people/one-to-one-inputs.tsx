@@ -105,7 +105,7 @@ export function OneToOneInputsSection({ inputs, isSelf }: { inputs: OneToOneInpu
           reviews.rows.map((r) => (
             <div key={r.siteId} className="flex flex-col gap-2">
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {r.siteName} · {r.periodLabel} · read {r.readOn} from {r.source}
+                {r.siteName} · {r.periodLabel} · Booksy reviews as of {r.readOn} (snapshot, not live) · {r.source}
               </p>
               <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
                 <Stat label="Rating" value={r.rating === null ? "Not shown" : r.rating.toFixed(1)} />

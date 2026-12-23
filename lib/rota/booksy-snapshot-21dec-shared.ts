@@ -26,7 +26,10 @@ import {
   type SiteUtilisation,
 } from "./booksy-rota-shared"
 
-export const BOOKSY_SNAPSHOT_LABEL = "Booksy snapshot 21 Dec 2026"
+/** No Booksy API exists (no credentials), so every Booksy figure is this dated snapshot — never live. */
+export const BOOKSY_IS_LIVE = false as const
+export const BOOKSY_AS_OF = "as of 21 Dec 2026 (snapshot, not live)"
+export const BOOKSY_SNAPSHOT_LABEL = `Booksy snapshot 21 Dec 2026 — ${BOOKSY_AS_OF}`
 export const BOOKSY_SNAPSHOT_SOURCE_DATE = "2026-12-21"
 export const BOOKSY_SNAPSHOT_EXTRACTED = "21 Dec 2026 ~16:06–16:23 GMT, read-only"
 export const BOOKSY_SNAPSHOT_ID = "BOOKSY-SNAP-2026-12-21"
