@@ -111,7 +111,8 @@ export type BreachFlag = {
   lastWeek: string
   weeks: number
   totalShortfallPence: number
-  evidence: { reason: string; weeks: EvidenceWeek[] }
+  /** Older flags carry `weeks`; arrangement-based flags carry `rows` + basis. */
+  evidence: { reason: string; weeks?: EvidenceWeek[]; rows?: PeriodRow[]; basis?: "fixed" | "percentage"; frequency?: string }
   actionId: number | null
   raisedAt: string
   status: "open" | "dismissed"

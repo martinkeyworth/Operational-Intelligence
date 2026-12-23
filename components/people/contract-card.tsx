@@ -264,16 +264,35 @@ function FlagReview({ flag, writeBlock }: { flag: BreachFlag; writeBlock: string
         <table className="w-full text-left text-xs">
           <thead className="text-muted-foreground">
             <tr>
-              <th className="py-1 pr-3 font-medium">Week ending</th>
+              <th className="py-1 pr-3 font-medium">Period ending</th>
+              {flag.evidence.basis === "percentage" && <th className="py-1 pr-3 font-medium">Confirmed takings</th>}
               <th className="py-1 pr-3 font-medium">Due</th>
               <th className="py-1 pr-3 font-medium">Received</th>
               <th className="py-1 font-medium">Running total</th>
             </tr>
           </thead>
           <tbody>
-            {flag.evidence.weeks.map((w) => (
+            {(flag.evidence.rows ?? []).map((r) => (
+              <tr key={r.periodEnd} className="border-t border-border">
+                <td className="py-1 pr-3">{r.periodEnd}</td>
+                {flag.evidence.basis === "percentage" && (
+                  <td className="py-1 pr-3">{r.takingsPence == null ? "Not confirmed" : fmtPence(r.takingsPence)}</td>
+                )}
+                <td className="py-1 pr-3">{r.expectedPence == null ? (r.gapReason ?? "Insufficient data") : fmtPence(r.expectedPence)}</td>
+                <td className="py-1 pr-3">{r.receivedPence == null ? "—" : fmtPence(r.receivedPence)}</td>
+                <td className="py-1">
+                  {r.status === "insufficient-data"
+                    ? "Not assessed"
+                    : r.outstandingBeyondTerms && r.runningPence != null
+                      ? fmtPence(r.runningPence)
+                      : "Not yet past terms"}
+                </td>
+              </tr>
+            ))}
+            {(flag.evidence.weeks ?? []).map((w) => (
               <tr key={w.weekEnding} className="border-t border-border">
                 <td className="py-1 pr-3">{w.weekEnding}</td>
+                {flag.evidence.basis === "percentage" && <td className="py-1 pr-3">—</td>}
                 <td className="py-1 pr-3">{fmtPence(w.expectedPence)}</td>
                 <td className="py-1 pr-3">{fmtPence(w.receivedPence)}</td>
                 <td className="py-1">{w.outstandingBeyondTerms ? fmtPence(w.runningPence) : "Not yet past terms"}</td>

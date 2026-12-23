@@ -8,7 +8,7 @@ import {
   actions,
   sublettingTakings,
 } from "@/lib/db/schema"
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm"
 import {
   type Rag,
   rollUpRag,
@@ -1567,14 +1567,15 @@ export async function getDataEntrySites(
   onlyBarberId?: number,
 ): Promise<DataEntrySite[]> {
   const siteRows = await db.select().from(sites).orderBy(sites.name)
+  // Percentage-arrangement people (e.g. sublet holders not flagged active) are
+  // captured exactly like barbers: the % is applied to their confirmed takings.
+  const { percentageCaptureBarberIds } = await import("@/lib/contracts/arrangements")
+  const pctIds = await percentageCaptureBarberIds(week).catch(() => [] as number[])
+  const inScope = pctIds.length ? or(eq(barbers.active, true), inArray(barbers.id, pctIds)) : eq(barbers.active, true)
   const barberRows = await db
     .select()
     .from(barbers)
-    .where(
-      onlyBarberId
-        ? and(eq(barbers.active, true), eq(barbers.id, onlyBarberId))
-        : eq(barbers.active, true),
-    )
+    .where(onlyBarberId ? and(inScope, eq(barbers.id, onlyBarberId)) : inScope)
     .orderBy(asc(barbers.name))
   const takingRows = await db
     .select()
