@@ -68,7 +68,7 @@ export function isScheduledSlot(now: Date): boolean {
 // Inputs (built read-only from live data by lib/taxassist/inputs.ts)
 // ---------------------------------------------------------------------------
 
-export type EmploymentValue = "employed" | "self-employed" | null
+export type EmploymentValue = "employed" | "self-employed" | "sublet" | null
 export type PayBasisValue = { kind: "hourly"; rate: number } | { kind: "profit-split"; pct: number } | null
 export type Dated<T> = { value: T; effectiveFrom: string }
 
@@ -194,7 +194,8 @@ export function employmentOn(p: PersonInput, date: string): DayEmployment {
   if (p.leavingDate && date > p.leavingDate) return "unknown"
   const e = asOf(p.employment, date)?.value ?? null
   if (e === "employed") return "employed"
-  if (e === "self-employed") return "self-employed"
+  // Sublet holders are never on payroll: same not-employed treatment as self-employed.
+  if (e === "self-employed" || e === "sublet") return "self-employed"
   if (asOf(p.payBasis, date)?.value?.kind === "profit-split") return "self-employed"
   return "unknown"
 }

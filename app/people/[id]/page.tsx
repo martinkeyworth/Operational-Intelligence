@@ -39,6 +39,9 @@ import { chargeFor, termsInForce } from "@/lib/breach-routes-shared"
 import { canPlaceBreach } from "@/lib/breach-shared"
 import { personLevel, personStatus } from "@/lib/people-tab-shared"
 import { EmploymentTypeCard } from "@/components/people/employment-type-card"
+import { PersonalDetailsCard } from "@/components/people/personal-details-card"
+import { loadPersonalDetails } from "@/lib/personal-details"
+import { completionState } from "@/lib/personal-details-shared"
 import { employmentWriteBlock } from "@/lib/people/employment-type"
 import { HistoryEditorCard } from "@/components/people/history-editor-card"
 import { historyWriteBlock, loadHistoryEditor } from "@/lib/people/history-editor"
@@ -122,6 +125,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
       : Promise.resolve(null),
   ])
   const timeline = timelines[0] ?? null
+  const personal = isHr ? await loadPersonalDetails(barberId).catch(() => null) : null
   const ownerRequestWeeks = user.isOwner && timeline ? requestWeeks(timeline.weeks) : []
   const requestInfo =
     user.isOwner && timeline
@@ -282,6 +286,19 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
                 : null
             }
             today={today}
+          />
+        )}
+
+        {personal && (
+          <PersonalDetailsCard
+            barberId={barberId}
+            details={personal.details}
+            ready={personal.ready}
+            state={completionState({
+              hasLogin: person.userId != null,
+              active: Boolean(person.active),
+              details: personal.details,
+            })}
           />
         )}
 

@@ -50,7 +50,7 @@ export type LifecycleEvent = {
 
 // --- Effective-dated attributes ---------------------------------------------
 
-export type EmploymentType = "employed" | "self-employed"
+export type EmploymentType = "employed" | "self-employed" | "sublet"
 export type PayBasis = { kind: "hourly"; rate: number } | { kind: "profit-split"; pct: number }
 
 export type AttrValues = {

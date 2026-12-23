@@ -1,4 +1,6 @@
-// Employment type on the person record: Employed / Self-employed.
+// Employment type on the person record: Employed / Self-employed / Sublet.
+// Apprentice is the separate is_apprentice flag on the record.
+// Sublet = rents a chair/room from LTZ; never on payroll, never treated as employed.
 // Pure rules shared by the People tab, server actions and tests.
 // Stored in the existing effective-dated, append-only person_attribute_history
 // (attr = 'employmentType'); validation reuses validateAttrChange so the
@@ -15,9 +17,10 @@ export const UNEVIDENCED_LABEL = "Assumed — not evidenced"
 export const EMPLOYMENT_LABEL: Record<EmploymentType, string> = {
   employed: "Employed",
   "self-employed": "Self-employed",
+  sublet: "Sublet",
 }
 
-export const EMPLOYMENT_OPTIONS: EmploymentType[] = ["employed", "self-employed"]
+export const EMPLOYMENT_OPTIONS: EmploymentType[] = ["employed", "self-employed", "sublet"]
 
 /** Barber 10 (Logan Stead): raised by Luke Dilly (HR lead) on 21 Dec 2026 — first record needing HR input. */
 export const FIRST_HR_INPUT_BARBER_ID = 10
@@ -69,7 +72,7 @@ export function employmentStatus(
   const inForce = history.filter((r) => r.effectiveFrom <= today)
   const current = inForce.at(-1) ?? null
   const scheduled = history.filter((r) => r.effectiveFrom > today)
-  if (current?.value === "employed" || current?.value === "self-employed")
+  if (current?.value === "employed" || current?.value === "self-employed" || current?.value === "sublet")
     return { kind: current.value, label: EMPLOYMENT_LABEL[current.value], source: "history", current, history, scheduled }
   if (opts.profitSplitInForce)
     return { kind: "self-employed", label: "Self-employed (from profit split)", source: "profit-split", current, history, scheduled }

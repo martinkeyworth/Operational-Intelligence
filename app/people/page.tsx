@@ -9,6 +9,7 @@ import { AccessNotice } from "@/components/access-notice"
 import { PeopleDirectoryList } from "@/components/people/people-directory-list"
 import { PeoplePayIndicators } from "@/components/pay/people-pay-indicators"
 import { RunSchedulerButton } from "@/components/run-scheduler-button"
+import { PersonalDetailsCompletion } from "@/components/people/personal-details-completion"
 import { isCalendarConfigured } from "@/lib/google-calendar"
 import { canManagePayslips, canSeeApprenticeRota, canUsePayAdmin, isAdminUser } from "@/lib/access-rules"
 import { getBarberForUser } from "@/lib/team"
@@ -62,6 +63,8 @@ export default async function PeoplePage() {
           </Link>
         )}
 
+        {canManagePayslips(user) && <PersonalDetailsCompletion />}
+
         {teamAdmin && (
           <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -100,6 +103,7 @@ export default async function PeoplePage() {
             isSelf: p.level === "self" || p.id === own?.id,
             employmentLabel: employmentLabelFor(p),
             employmentUnevidenced: (p.employment?.kind ?? "unevidenced") === "unevidenced",
+            employmentKind: p.employment?.kind ?? null,
           }))}
         />
       </div>

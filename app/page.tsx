@@ -3,6 +3,7 @@ import { AppShell } from "@/components/app-shell"
 import { GroupDashboard } from "@/components/group-dashboard"
 import { RoadmapSummaryCard } from "@/components/roadmap-summary-card"
 import { PersonalTimeCards } from "@/components/personal-time-cards"
+import { PersonalDetailsPrompt } from "@/components/personal-details-prompt"
 import {
   getSelectableWeeks,
   getLeadershipDefaultWeek,
@@ -51,6 +52,9 @@ export default async function Page({
 
   return (
     <AppShell user={user}>
+      <div className="px-5 pt-6 md:px-8">
+        <PersonalDetailsPrompt />
+      </div>
       <PersonalTimeCards className="px-5 pt-6 md:px-8" />
       <GroupDashboard
         summary={summary}
