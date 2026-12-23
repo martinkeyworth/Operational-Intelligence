@@ -235,7 +235,7 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     toMonth: "2022-02",
     status: "closed",
     source: EVIDENCED,
-    note: "On payroll from April 2021 (Martin, 23 Dec 2026) and employed up to February 2022 — Martin's correction 23 Dec 2026 (previously recorded as July 2025, which is when he became COO). The NMW-checked period ends Feb 2022.",
+    note: "On payroll from April 2021 (Martin, 23 Dec 2026) and employed up to February 2022 — Martin's correction 23 Dec 2026 (previously recorded as July 2025, which is when he became COO). The NMW-checked period ends Feb 2022. CONFLICT for HR: the Aug 2022 payslip (paid 12 Aug 2022) shows him still on payroll after Feb 2022 — payroll end date to confirm (flagged on action #191).",
   },
   {
     ...base,
