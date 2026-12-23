@@ -11,26 +11,35 @@ import {
   CONTRACT_FIELDS,
   FIELD_LABEL,
   addDaysIso,
-  ascertainBreach,
   breachActionRef,
   breachActionTitle,
   changedContractFields,
   contractActionDescription,
   contractActionRef,
   contractActionTitle,
-  evidenceSummary,
   fmtPence,
   mergeContractUpdate,
   planContractActions,
   validateContractInput,
-  type Ascertainment,
   type ContractInput,
   type ContractRecord,
   type ContractSourceKind,
   type EvidenceWeek,
-  type RtbWeek,
   type SweepPerson,
 } from "./contract-register-shared"
+import {
+  TAKINGS_GAP_DUE_DAYS,
+  TAKINGS_GAP_SOURCE,
+  arrangementEvidence,
+  gapOwner,
+  planGapActions,
+  takingsGapActionRef,
+  takingsGapActionTitle,
+  takingsGapDescription,
+  type ArrangementResult,
+  type PeriodRow,
+} from "./arrangement-shared"
+import { ascertainFor } from "./arrangements"
 
 type Row = Record<string, unknown>
 const rowsOf = (res: unknown) => ((res as { rows?: Row[] }).rows ?? (res as Row[])) as Row[]
@@ -242,7 +251,16 @@ export type SweepResult = {
   people: number
   created: { actionId: number | null; barberId: number; name: string; reraised: boolean }[]
   closed: { actionId: number; barberId: number; name: string }[]
-  breach: { barberId: number; name: string; result: Ascertainment["kind"]; flagged?: { flagId: number | null; actionId: number | null; totalPence: number; weeks: number } ; reason?: string }[]
+  breach: {
+    barberId: number
+    name: string
+    result: ArrangementResult["kind"]
+    basis?: "fixed" | "percentage"
+    gapWeeks?: number
+    flagged?: { flagId: number | null; actionId: number | null; totalPence: number; weeks: number }
+    reason?: string
+  }[]
+  gapActions: { kind: "create" | "update" | "close"; actionId: number | null; barberId: number; weeks: number; owner: string | null }[]
 }
 
 async function loadSweepPeople(today: string): Promise<SweepPerson[]> {
@@ -265,7 +283,7 @@ async function loadSweepPeople(today: string): Promise<SweepPerson[]> {
 export async function runContractSweep({ apply }: { apply: boolean }): Promise<SweepResult> {
   const today = londonToday()
   const blocked = !(await contractSchemaReady()) ? "Contract register migration not applied." : contractWriteBlock()
-  const result: SweepResult = { mode: apply && !blocked ? "apply" : "dry-run", blocked, todayIso: today, people: 0, created: [], closed: [], breach: [] }
+  const result: SweepResult = { mode: apply && !blocked ? "apply" : "dry-run", blocked, todayIso: today, people: 0, created: [], closed: [], breach: [], gapActions: [] }
   if (!(await contractSchemaReady())) return result
   const write = result.mode === "apply"
 
@@ -321,27 +339,29 @@ export async function runContractSweep({ apply }: { apply: boolean }): Promise<S
     }
   }
 
-  // Breach ascertainment — only for people with recorded terms.
+  // Breach ascertainment by arrangement basis — only for people with recorded terms.
   const existing = new Set((await loadBreachFlags()).map((f) => f.flagKey))
+  const leaving = new Map(
+    rowsOf(await db.execute(sql`select id, leaving_date::text as ld from barbers`)).map((r) => [Number(r.id), (r.ld as string | null) ?? null]),
+  )
+  const gapPeople: { barberId: number; name: string; gaps: PeriodRow[] }[] = []
   for (const p of people) {
     const c = p.contract as ContractRecord | null
     if (!c || c.status !== "on-file" || (c.splitPercent == null && c.fixedAmountPence == null)) continue
-    const weekRows = rowsOf(
-      await db.execute(sql`
-        select week_ending::text as week_ending, round((cash_rent + card_rent) * 100)::int as expected, transfer_completed
-        from weekly_takings where barber_id = ${p.barberId}`),
-    )
-    const weeks: RtbWeek[] = weekRows.map((w) => ({
-      weekEnding: String(w.week_ending),
-      expectedPence: Number(w.expected),
-      transferCompleted: !!w.transfer_completed,
-    }))
-    const a = ascertainBreach(p.barberId, c, weeks, today)
+    const a = await ascertainFor(p.barberId, c, leaving.get(p.barberId) ?? null)
+    if (a.kind !== "not-assessed" && a.basis === "percentage") gapPeople.push({ barberId: p.barberId, name: p.name, gaps: a.gaps })
     if (a.kind !== "potential") {
-      result.breach.push({ barberId: p.barberId, name: p.name, result: a.kind, reason: a.kind === "not-assessed" ? a.reason : undefined })
+      result.breach.push({
+        barberId: p.barberId,
+        name: p.name,
+        result: a.kind,
+        basis: a.kind === "not-assessed" ? undefined : a.basis,
+        gapWeeks: a.kind === "not-assessed" ? undefined : a.gaps.length,
+        reason: a.reason,
+      })
       continue
     }
-    if (existing.has(a.flagKey)) {
+    if (existing.has(a.flagKey!)) {
       result.breach.push({ barberId: p.barberId, name: p.name, result: a.kind, reason: "Already flagged." })
       continue
     }
@@ -352,10 +372,14 @@ export async function runContractSweep({ apply }: { apply: boolean }): Promise<S
         await db.execute(sql`
           insert into actions (title, description, function_area, owner, owner_user_id, co_owner_user_ids, priority, status, rag,
             due_date, entry_type, external_reference, checklist, source_note)
-          values (${breachActionTitle(p.name)}, ${evidenceSummary(p.name, c, a)}, 'HR', 'Luke Dilly', ${LUKE_USER_ID},
-            ${sql`array[${COSMIN_USER_ID}]::text[]`}, 'High', 'Open', 'amber', ${addDaysIso(today, 7)}, 'Action', ${breachActionRef(a.flagKey)},
+          values (${breachActionTitle(p.name)}, ${arrangementEvidence(p.name, c, a)}, 'HR', 'Luke Dilly', ${LUKE_USER_ID},
+            ${sql`array[${COSMIN_USER_ID}]::text[]`}, 'High', 'Open', 'amber', ${addDaysIso(today, 7)}, 'Action', ${breachActionRef(a.flagKey!)},
             ${JSON.stringify(
-              ["Evidence checked against the RTB records", "Spoken to the person", "Decision: dismiss the flag, or start the two-step breach confirmation on the People record"].map((label) => ({ label, done: false })),
+              [
+                a.basis === "fixed" ? "Evidence checked against the payments recorded" : "Evidence checked against confirmed takings, RTB and payments recorded",
+                "Spoken to the person",
+                "Decision: dismiss the flag, or start the two-step breach confirmation on the People record",
+              ].map((label) => ({ label, done: false })),
             )}::jsonb, 'Automatic: weekly contract sweep (potential breach, not confirmed)')
           returning id`),
       )
@@ -363,8 +387,8 @@ export async function runContractSweep({ apply }: { apply: boolean }): Promise<S
       const fl = rowsOf(
         await db.execute(sql`
           insert into contract_breach_flags (barber_id, flag_key, contract_id, first_week, last_week, weeks, total_shortfall_pence, evidence, action_id)
-          values (${p.barberId}, ${a.flagKey}, ${c.id}, ${a.firstWeek}, ${a.lastWeek}, ${a.outstandingWeeks}, ${a.totalShortfallPence},
-            ${JSON.stringify({ reason: a.reason, weeks: a.weeks })}::jsonb, ${actionId})
+          values (${p.barberId}, ${a.flagKey}, ${c.id}, ${a.firstPeriod}, ${a.lastPeriod}, ${a.outstandingPeriods}, ${a.totalShortfallPence},
+            ${JSON.stringify({ reason: a.reason, basis: a.basis, frequency: a.frequency, rows: a.rows })}::jsonb, ${actionId})
           on conflict (flag_key) do nothing returning id`),
       )
       flagId = fl[0] ? Number(fl[0].id) : null
@@ -373,14 +397,108 @@ export async function runContractSweep({ apply }: { apply: boolean }): Promise<S
         entity: "contract-breach-flag",
         entityId: flagId,
         action: "potential-raised",
-        summary: `POTENTIAL contract breach flagged for ${p.name} (not confirmed): ${a.outstandingWeeks} week(s), ${fmtPence(a.totalShortfallPence)} outstanding. HR action #${actionId}.`,
-        detail: { flagKey: a.flagKey, actionId, reason: a.reason },
+        summary: `POTENTIAL contract breach flagged for ${p.name} (not confirmed, ${a.basis} basis): ${a.outstandingPeriods} period(s), ${fmtPence(a.totalShortfallPence)} outstanding. HR action #${actionId}.`,
+        detail: { flagKey: a.flagKey, actionId, reason: a.reason, basis: a.basis },
         actor: SYSTEM_ACTOR,
       })
     }
-    result.breach.push({ barberId: p.barberId, name: p.name, result: a.kind, flagged: { flagId, actionId, totalPence: a.totalShortfallPence, weeks: a.outstandingWeeks } })
+    result.breach.push({
+      barberId: p.barberId,
+      name: p.name,
+      result: a.kind,
+      basis: a.basis,
+      gapWeeks: a.gaps.length,
+      flagged: { flagId, actionId, totalPence: a.totalShortfallPence, weeks: a.outstandingPeriods },
+    })
   }
+
+  // Data-completion actions for percentage arrangements with missing/unconfirmed takings.
+  await syncTakingsGapActions(gapPeople, write, today, result)
   return result
+}
+
+async function syncTakingsGapActions(
+  gapPeople: { barberId: number; name: string; gaps: PeriodRow[] }[],
+  write: boolean,
+  today: string,
+  result: SweepResult,
+) {
+  const label = (g: PeriodRow) => `W/E ${g.periodEnd}: ${g.gapReason}`
+  const openRows = rowsOf(
+    await db.execute(sql`
+      select id, external_reference, checklist from actions
+      where external_reference like 'contract-takings-gap:%' and status <> 'Closed'`),
+  )
+  const open = openRows.map((a) => ({
+    id: Number(a.id),
+    barberId: Number(String(a.external_reference).split(":")[1]),
+    weeks: ((a.checklist as { label: string }[] | null) ?? []).map((x) => x.label),
+  }))
+  const ids = gapPeople.map((p) => p.barberId)
+  const info = new Map<number, Record<string, unknown>>()
+  if (ids.length) {
+    for (const r of rowsOf(
+      await db.execute(sql`
+        select b.id, b.name, b.user_id, b.site_id, u.name as uname, (u.id is not null and u.suspended_at is null) as login_ok,
+          coalesce(s.manager_user_ids, '{}') as mgr_ids
+        from barbers b left join "user" u on u.id = b.user_id left join sites s on s.id = b.site_id
+        where b.id = any(${sql`array[${sql.join(ids.map((i) => sql`${i}`), sql`, `)}]::int[]`})`),
+    ))
+      info.set(Number(r.id), r)
+  }
+  const userNames = new Map(rowsOf(await db.execute(sql`select id, name from "user"`)).map((u) => [String(u.id), String(u.name)]))
+  const people = gapPeople.map((p) => {
+    const r = info.get(p.barberId)
+    const mgrIds = ((r?.mgr_ids as string[] | null) ?? []).filter((id) => userNames.has(id))
+    const owner = gapOwner({
+      individual: { userId: (r?.user_id as string | null) ?? null, name: p.name, active: !!r?.login_ok },
+      siteManagers: mgrIds.map((id) => ({ userId: id, name: userNames.get(id)! })),
+      hr: { userId: LUKE_USER_ID, name: "Luke Dilly" },
+    })
+    return { ...p, owner, labels: p.gaps.map(label) }
+  })
+  const ops = planGapActions(
+    people.map((p) => ({ barberId: p.barberId, gaps: p.labels, owner: p.owner })),
+    open,
+  )
+  for (const op of ops) {
+    const p = people.find((x) => x.barberId === op.barberId)
+    let actionId: number | null = op.kind === "create" ? null : op.actionId
+    if (write) {
+      if (op.kind === "create" && p) {
+        const ins = rowsOf(
+          await db.execute(sql`
+            insert into actions (title, description, function_area, owner, owner_user_id, priority, status, rag,
+              due_date, entry_type, external_reference, checklist, source_note)
+            values (${takingsGapActionTitle(p.name)}, ${takingsGapDescription(p.name, p.gaps, op.owner)}, 'RTB', ${op.owner.name}, ${op.owner.userId},
+              'High', 'Open', 'amber', ${addDaysIso(today, TAKINGS_GAP_DUE_DAYS)}, 'Action', ${takingsGapActionRef(p.barberId)},
+              ${JSON.stringify(p.labels.map((l) => ({ label: l, done: false })))}::jsonb, ${TAKINGS_GAP_SOURCE})
+            returning id`),
+        )
+        actionId = Number(ins[0].id)
+      } else if (op.kind === "update" && p) {
+        await db.execute(sql`
+          update actions set description = ${takingsGapDescription(p.name, p.gaps, p.owner)},
+            checklist = ${JSON.stringify(p.labels.map((l) => ({ label: l, done: false })))}::jsonb, updated_at = now()
+          where id = ${op.actionId} and status <> 'Closed'`)
+      } else if (op.kind === "close") {
+        await db.execute(sql`update actions set status = 'Closed', updated_at = now() where id = ${op.actionId} and status <> 'Closed'`)
+      }
+      await audit({
+        barberId: op.barberId,
+        entity: "action",
+        entityId: actionId,
+        action: `takings-gap-action-${op.kind === "create" ? "raised" : op.kind === "update" ? "updated" : "closed"}`,
+        summary:
+          op.kind === "close"
+            ? `Closed data-completion action #${actionId}: all takings for the percentage arrangement are entered and confirmed.`
+            : `${op.kind === "create" ? "Raised" : "Updated"} data-completion action #${actionId} for ${p?.name}: ${op.weeks.length} week(s) of takings missing or unconfirmed (owner ${p?.owner.name}).`,
+        detail: { ref: takingsGapActionRef(op.barberId), weeks: op.kind === "close" ? [] : op.weeks },
+        actor: SYSTEM_ACTOR,
+      })
+    }
+    result.gapActions.push({ kind: op.kind, actionId, barberId: op.barberId, weeks: op.kind === "close" ? 0 : op.weeks.length, owner: p?.owner.name ?? null })
+  }
 }
 
 // ---------------------------------------------------------------------------
