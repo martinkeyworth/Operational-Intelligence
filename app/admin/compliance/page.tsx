@@ -47,6 +47,10 @@ export default async function CompliancePage({
         title="HR Compliance"
         subtitle="Apprentice hours, wages, cash, declarations and minimum wage, checked automatically every morning. Each issue needs a person to check it and record what was done."
       >
+        <Link href="/admin/compliance/nmw" className={buttonVariants({ variant: "outline" })}>
+          Minimum wage check
+          <ChevronRight className="size-4" aria-hidden />
+        </Link>
         <RunChecksButton />
       </PageHeader>
 
