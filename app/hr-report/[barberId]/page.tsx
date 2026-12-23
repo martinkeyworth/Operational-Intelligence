@@ -11,6 +11,9 @@ import { londonToday } from "@/lib/pay-rates"
 import { fmtDay, fmtMoney } from "@/lib/pay-shared"
 import { PrintButton } from "@/components/print-button"
 import { getHrReportSubject } from "@/lib/hr-report"
+import { STANDING_STATEMENT, loadStanding, standingWriteBlock } from "@/lib/nmw/standing"
+import { StandingConfirmationsCard } from "@/components/nmw/standing-confirmations-card"
+import { isHrUser } from "@/lib/access-rules"
 import { getPayslipsFor } from "@/lib/payslips"
 import { getConfirmStatuses } from "@/lib/payslip-confirm"
 import { type SideStatus } from "@/lib/payslip-confirm-shared"
@@ -46,6 +49,7 @@ export default async function HrReportPage({ params }: { params: Promise<{ barbe
   const person = await getHrReportSubject(barberId)
   if (!person) notFound()
 
+  const standing = await loadStanding(barberId).catch(() => null)
   const [slips, timelines, breaches] = await Promise.all([
     getPayslipsFor(hr, barberId),
     loadPayTimelines([barberId]).catch(() => []),
@@ -198,6 +202,21 @@ export default async function HrReportPage({ params }: { params: Promise<{ barbe
             ))}
           </ul>
         </section>
+      )}
+
+      {standing && (
+        <div className="break-inside-avoid">
+          <StandingConfirmationsCard
+            barberId={standing.barberId}
+            kinds={standing.kinds}
+            mode="hr"
+            statements={STANDING_STATEMENT}
+            canHr={isHrUser(hr)}
+            canIndividual={false}
+            writeBlock={standingWriteBlock()}
+            schemaReady={standing.schemaReady}
+          />
+        </div>
       )}
 
       <section className="flex flex-col gap-2 break-inside-avoid">

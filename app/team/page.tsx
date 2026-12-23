@@ -22,6 +22,8 @@ import { MyDetailsCard } from "@/components/my-details-card"
 import { PayslipsCard } from "@/components/payslips-card"
 import { HolidayEntitlementCard } from "@/components/holiday-entitlement-card"
 import { getHolidayRecord } from "@/lib/holiday"
+import { STANDING_STATEMENT, loadStanding, standingWriteBlock } from "@/lib/nmw/standing"
+import { StandingConfirmationsCard } from "@/components/nmw/standing-confirmations-card"
 import { londonToday } from "@/lib/pay-rates"
 import { getPayslipsFor } from "@/lib/payslips"
 import { canManagePayslips } from "@/lib/access-rules"
@@ -61,6 +63,7 @@ export default async function TeamHomePage({
 
   const self = await getBarberSelfView(isPreview ? previewId : barber!.id)
   if (!self) redirect(user.canViewDashboard ? "/people" : "/no-access")
+  const standing = await loadStanding(self.barber.id).catch(() => null)
 
   const submitted = self.submission.submitted
   // The barber's own development area (1-2-1 self-prep, plan, PBC history).
@@ -162,6 +165,19 @@ export default async function TeamHomePage({
         {myPay && <MyPayCard pay={myPay} readOnly={isPreview} />}
 
         {holidayRecord && <HolidayEntitlementCard record={holidayRecord} />}
+
+        {standing && (
+          <StandingConfirmationsCard
+            barberId={standing.barberId}
+            kinds={standing.kinds}
+            mode="self"
+            statements={STANDING_STATEMENT}
+            canHr={false}
+            canIndividual={!isPreview && standing.subjectUserId === user.id}
+            writeBlock={standingWriteBlock()}
+            schemaReady={standing.schemaReady}
+          />
+        )}
 
         {payslips && (
           <PayslipsCard
