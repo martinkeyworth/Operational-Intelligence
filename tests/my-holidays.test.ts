@@ -74,3 +74,25 @@ test("holiday actions refresh the personal area and send no new email kinds", ()
   const page = readFileSync("app/my-holidays/page.tsx", "utf8")
   assert.doesNotMatch(page, /sendEmail|resend/i)
 })
+
+import { holidayYearLabel, spansLeaveYears, ONE_YEAR_AT_A_TIME_ERROR } from "../lib/my-holidays-shared"
+import { leaveYearOf } from "../lib/holiday-shared"
+
+test("holiday year is the calendar year for everyone and runs to 31 December", () => {
+  assert.equal(holidayYearLabel(2026), "2026 holiday year — runs 1 January to 31 December 2026")
+  assert.equal(leaveYearOf("2026-12-31"), 2026)
+  assert.equal(leaveYearOf("2027-01-01"), 2027)
+})
+
+test("a booking may not cross 31 December into the next holiday year", () => {
+  assert.equal(spansLeaveYears("2026-12-28", "2027-01-04"), true)
+  assert.equal(spansLeaveYears("2026-12-28", "2026-12-31"), false)
+  assert.equal(spansLeaveYears("2027-01-02", "2027-01-08"), false)
+  assert.match(ONE_YEAR_AT_A_TIME_ERROR, /resets on 1 January/)
+})
+
+test("requestHoliday and changeHoliday both apply the one-year rule to every person", async () => {
+  const { readFileSync } = await import("node:fs")
+  const src = readFileSync(new URL("../app/team/actions.ts", import.meta.url), "utf8")
+  assert.equal(src.match(/spansLeaveYears\((start, end|newStart, newEnd)\)/g)?.length, 2)
+})

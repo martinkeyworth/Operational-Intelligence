@@ -9,7 +9,7 @@ import { getHolidayRecord } from "@/lib/holiday"
 import { londonToday } from "@/lib/pay-rates"
 import { resolveBarberForUser, getBarberSelfView, getMyHolidayRequests } from "@/lib/team"
 import { canSeeHolidayApprovals } from "@/lib/nav"
-import { entitlementUnit, groupMyRequests, type MyRequestRow } from "@/lib/my-holidays-shared"
+import { entitlementUnit, groupMyRequests, holidayYearLabel, type MyRequestRow } from "@/lib/my-holidays-shared"
 import { fmtDate } from "@/lib/format"
 
 export const dynamic = "force-dynamic"
@@ -41,6 +41,7 @@ export default async function MyHolidaysPage() {
   ])
   const groups = groupMyRequests(requests)
   const unit = entitlementUnit(isApprentice)
+  const year = Number(londonToday().slice(0, 4))
 
   return (
     <AppShell user={user}>
@@ -54,6 +55,14 @@ export default async function MyHolidaysPage() {
         }
       />
       <div className="flex flex-col gap-4 px-5 py-6 md:px-8">
+        <p className="text-sm font-medium text-foreground">
+          {holidayYearLabel(year)}
+          <span className="font-normal text-muted-foreground">
+            {unit === "hours"
+              ? " · your hours accrue from 1 January and the balance resets each year."
+              : " · your balance resets on 1 January."}
+          </span>
+        </p>
         {canSeeHolidayApprovals(user) && (
           <p className="text-sm leading-relaxed text-muted-foreground">
             This page is for your own holiday only. Requests from people you approve are in{" "}

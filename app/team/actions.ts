@@ -31,6 +31,7 @@ import { syncLeaveToCalendar } from "@/lib/leave-calendar"
 import { holidayApprovalGate, recordHolidayApprovalAttestation } from "@/lib/holiday-approval"
 import { reattestIfChanged } from "@/lib/reattestation"
 import { holidayValues, leaveKey } from "@/lib/reattestation-shared"
+import { ONE_YEAR_AT_A_TIME_ERROR, spansLeaveYears } from "@/lib/my-holidays-shared"
 
 /** Human-readable date for messages, e.g. "3 Aug 2026". */
 function fmtDay(iso: string): string {
@@ -176,10 +177,11 @@ export async function requestHoliday(formData: FormData) {
   // negative (the "-6 / 28 days left" bug).
   const leaveYear = leaveYearForDate(start)
   let entitlementWarning: string | null = null
+  // Everyone's holiday year is the calendar year (resets 1 January), so a
+  // booking may not cross 31 December.
+  if (spansLeaveYears(start, end)) return { ok: false, error: ONE_YEAR_AT_A_TIME_ERROR }
   if (barber.isApprentice) {
     // Apprentices: statutory entitlement, rostered days only, checked against accrual.
-    if (leaveYearForDate(end) !== leaveYear)
-      return { ok: false, error: "Book holiday in one leave year at a time (the year resets on 1 January)." }
     const check = await apprenticeHolidayCheck(barber.id, start, end)
     if (check.error) return { ok: false, error: check.error }
     entitlementWarning = check.warning
@@ -630,6 +632,8 @@ export async function changeHoliday(formData: FormData) {
 
   const rangeError = invalidRangeError(newStart, newEnd)
   if (rangeError) return { ok: false, error: rangeError }
+
+  if (spansLeaveYears(newStart, newEnd)) return { ok: false, error: ONE_YEAR_AT_A_TIME_ERROR }
 
   const newDays = daysBetween(newStart, newEnd)
   const noticeDays = noticeDaysUntil(newStart)
