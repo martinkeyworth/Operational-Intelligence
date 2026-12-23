@@ -104,8 +104,11 @@ export function breachNoticeText(n: {
   periodLabel: string
   amountOwingPence: number
   reason: string
+  /** Contract-based charge; omitted = app default (10% of amount owing). */
+  charge?: { pence: number; label: string }
 }): string {
-  const charge = lateCharge(n.amountOwingPence)
+  const charge = n.charge?.pence ?? lateCharge(n.amountOwingPence)
+  const chargeCopy = n.charge?.label ?? LATE_CHARGE_COPY
   return [
     `BREACH OF CONTRACT NOTICE`,
     `Reference: ${n.ref}`,
@@ -116,12 +119,12 @@ export function breachNoticeText(n: {
     `You confirmed that ${n.relatesTo === "rtb" ? "RTB (house rent)" : "pay"} was due for ${n.periodLabel}, but the money has not been paid over. This is a breach of your contract.`,
     ``,
     `Amount owing: ${fmtPence(n.amountOwingPence)}`,
-    `Late payment charge (${LATE_CHARGE_COPY}): ${fmtPence(charge)}`,
+    `Late payment charge (${chargeCopy}): ${fmtPence(charge)}`,
     `Total outstanding: ${fmtPence(n.amountOwingPence + charge)}`,
     ``,
     `Reason / evidence: ${n.reason}`,
     ``,
-    `Part payments reduce the outstanding balance. The late payment charge is fixed at ${LATE_CHARGE_COPY} and does not change with part payments. Any overpayment is held as a credit against your other outstanding breaches, oldest first. This breach is cleared only when its balance reaches £0.00.`,
+    `Part payments reduce the outstanding balance. The late payment charge is fixed at placement (${chargeCopy}) and does not change with part payments. Any overpayment is held as a credit against your other outstanding breaches, oldest first. This breach is cleared only when its balance reaches £0.00.`,
   ].join("\n")
 }
 

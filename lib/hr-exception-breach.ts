@@ -38,6 +38,15 @@ export async function hrExceptionBreachSchemaReady(): Promise<boolean> {
 export async function hrWriteBlock(): Promise<string | null> {
   if (process.env.VERCEL_ENV === "preview") return "Preview deployments are read-only for HR exceptions and breaches."
   if (!(await hrExceptionBreachSchemaReady())) return "The HR exception / breach tables have not been created yet."
+  try {
+    const res = await db.execute(sql`
+      select to_regclass('public.breach_routes') is not null
+         and exists (select 1 from information_schema.columns where table_name = 'breaches' and column_name = 'breach_type') as ready
+    `)
+    if (!rowsOf(res)[0]?.ready) return "The breach automation tables have not been created yet."
+  } catch {
+    return "The breach automation tables have not been created yet."
+  }
   return null
 }
 
@@ -117,6 +126,8 @@ export type BreachRow = BreachRecord & {
   noticeText: string
   placedByName: string
   noticeSentAt: string | null
+  breachType: "fraud" | "non-fraud" | null
+  chargeLabel: string | null
 }
 
 export type BreachPaymentRow = BreachPaymentRecord & { note: string | null; recordedByName: string }
@@ -136,7 +147,8 @@ export async function loadBreaches(barberIds?: number[]): Promise<Map<number, Pe
   const [bRes, pRes] = await Promise.all([
     db.execute(sql`
       select id, barber_id, relates_to, period_label, to_char(week_ending, 'YYYY-MM-DD') as week_ending,
-             amount_owing_pence, charge_pence, reason, notice_ref, notice_text, placed_by_name, placed_at, notice_sent_at
+             amount_owing_pence, charge_pence, reason, notice_ref, notice_text, placed_by_name, placed_at, notice_sent_at,
+             to_jsonb(breaches)->>'breach_type' as breach_type, to_jsonb(breaches)->>'charge_label' as charge_label
       from breaches ${filter} order by placed_at, id
     `),
     db.execute(sql`
@@ -166,6 +178,8 @@ export async function loadBreaches(barberIds?: number[]): Promise<Map<number, Pe
       noticeText: String(r.notice_text),
       placedByName: String(r.placed_by_name),
       noticeSentAt: r.notice_sent_at ? iso(r.notice_sent_at) : null,
+      breachType: (r.breach_type as "fraud" | "non-fraud" | null) ?? null,
+      chargeLabel: (r.charge_label as string | null) ?? null,
     })
   for (const r of rowsOf(pRes))
     slot(Number(r.barber_id)).payments.push({
@@ -187,6 +201,8 @@ export async function placeBreach(input: {
   barberId: number
   personName: string
   value: PlaceBreachInput
+  breachType: "fraud" | "non-fraud"
+  charge: { pence: number; basis: "contract" | "app-default"; label: string }
   placedOn: string
   actor: { id: string; name: string }
 }): Promise<{ id: number; noticeRef: string }> {
@@ -203,12 +219,15 @@ export async function placeBreach(input: {
     periodLabel: v.periodLabel,
     amountOwingPence: v.amountOwingPence,
     reason: v.reason,
+    charge: input.charge.basis === "contract" ? input.charge : undefined,
   })
+  const chargePence = input.charge.basis === "contract" ? input.charge.pence : lateCharge(v.amountOwingPence)
   const res = await db.execute(sql`
     insert into breaches (barber_id, relates_to, period_label, week_ending, amount_owing_pence, charge_pence, reason,
-                          notice_ref, notice_text, placed_by_user_id, placed_by_name)
+                          notice_ref, notice_text, placed_by_user_id, placed_by_name, breach_type, charge_basis, charge_label)
     values (${input.barberId}, ${v.relatesTo}, ${v.periodLabel}, ${v.weekEnding}::date, ${v.amountOwingPence},
-            ${lateCharge(v.amountOwingPence)}, ${v.reason}, ${ref}, ${text}, ${input.actor.id}, ${input.actor.name})
+            ${chargePence}, ${v.reason}, ${ref}, ${text}, ${input.actor.id}, ${input.actor.name},
+            ${input.breachType}, ${input.charge.basis}, ${input.charge.label})
     returning id
   `)
   return { id: Number(rowsOf(res)[0].id), noticeRef: ref }
@@ -259,6 +278,8 @@ export function breachPanelProps(p: PersonBreaches | undefined) {
         placedByName: b.placedByName,
         placedAt: b.placedAt,
         noticeSentAt: b.noticeSentAt,
+        breachType: b.breachType,
+        chargeLabel: b.chargeLabel,
         balance: balanceById.get(b.id)!,
         payments: p.payments
           .filter((x) => x.breachId === b.id)

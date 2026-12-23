@@ -31,6 +31,8 @@ import { hrReportLinkFor } from "@/lib/hr-report-shared"
 import { getReportableIds } from "@/lib/hr-report"
 import { breachExcludedBarberIds, breachPanelProps, hrWriteBlock, loadBreaches } from "@/lib/hr-exception-breach"
 import { BreachPanel } from "@/components/hr/breach-panel"
+import { loadContractTerms, loadRoutes } from "@/lib/breach-routes"
+import { chargeFor, termsInForce } from "@/lib/breach-routes-shared"
 import { canPlaceBreach } from "@/lib/breach-shared"
 import { personLevel, personStatus } from "@/lib/people-tab-shared"
 import { EmploymentTypeCard } from "@/components/people/employment-type-card"
@@ -130,6 +132,18 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
   const breachExcluded = isHr ? (await breachExcludedBarberIds()).has(barberId) : true
   const breachData = isHr && !breachExcluded ? await loadBreaches([barberId]).catch(() => null) : null
   const breachBlock = isHr && canPlaceBreach(user) ? await hrWriteBlock() : null
+  const [breachRoutes, termsRows] = breachData
+    ? await Promise.all([loadRoutes(barberId).catch(() => new Map()), loadContractTerms(barberId).catch(() => [])])
+    : [new Map(), []]
+  const termsNow = termsInForce(termsRows, today)
+  const contractTerms = termsNow
+    ? {
+        effectiveFrom: termsNow.effectiveFrom,
+        chargeLabel: chargeFor(0, termsNow, today, today).label,
+        sourceNote: termsNow.sourceNote,
+        recordedByName: termsNow.recordedByName,
+      }
+    : null
   const canEditEmployment = canEditEmploymentType(user)
   const historyEditor = isHr ? await loadHistoryEditor(barberId).catch(() => null) : null
   const canPlan = canRatePbc(user, person.managerUserId)
@@ -275,6 +289,8 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
             canPlace={canPlaceBreach(user)}
             writeBlock={breachBlock}
             {...breachPanelProps(breachData.get(barberId))}
+            routes={Object.fromEntries(breachRoutes)}
+            contractTerms={contractTerms}
           />
         )}
 

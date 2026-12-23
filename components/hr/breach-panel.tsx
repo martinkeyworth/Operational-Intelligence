@@ -7,14 +7,25 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import {
+  generateRouteAction,
   markNoticeSentAction,
+  markRouteSubmittedAction,
   placeInBreachAction,
   recordBreachPaymentAction,
+  recordContractTermsAction,
+  recordPoliceReferenceAction,
+  recordTerminationIssuedAction,
   type HrActionState,
 } from "@/app/hr/breach-actions"
 import { LATE_CHARGE_COPY, fmtPence, type BreachBalance } from "@/lib/breach-shared"
+import { BREACH_TYPE_LABEL, ESCALATION_COPY, NO_SEND_STATEMENT, NO_SUBMIT_STATEMENT, ROUTE_LABEL } from "@/lib/breach-routes-shared"
+import type { RouteView } from "@/lib/breach-routes"
+
+export type ContractTermsSummary = { effectiveFrom: string; chargeLabel: string; sourceNote: string; recordedByName: string }
 
 export type BreachView = {
+  breachType: "fraud" | "non-fraud" | null
+  chargeLabel: string | null
   id: number
   relatesTo: "pay" | "rtb"
   periodLabel: string
@@ -36,14 +47,19 @@ function Msg({ state }: { state: HrActionState }) {
   return null
 }
 
-function PlaceForm({ barberId, defaultPeriod }: { barberId: number; defaultPeriod?: string }) {
+function useHrAction(fn: (p: HrActionState, f: FormData) => Promise<HrActionState>) {
   const router = useRouter()
-  const [state, action, pending] = useActionState(async (p: HrActionState, f: FormData) => {
-    const r = await placeInBreachAction(p, f)
+  return useActionState(async (p: HrActionState, f: FormData) => {
+    const r = await fn(p, f)
     if (r.ok) router.refresh()
     return r
   }, initial)
+}
+
+function PlaceForm({ barberId, defaultPeriod, contractTerms }: { barberId: number; defaultPeriod?: string; contractTerms: ContractTermsSummary | null }) {
+  const [state, action, pending] = useHrAction(placeInBreachAction)
   const [amount, setAmount] = useState("")
+  const [type, setType] = useState<"fraud" | "non-fraud" | "">("")
   const pence = Math.round(Number(amount) * 100)
   const valid = Number.isFinite(pence) && pence > 0
   const charge = valid ? Math.round(pence / 10) : 0
@@ -51,6 +67,22 @@ function PlaceForm({ barberId, defaultPeriod }: { barberId: number; defaultPerio
   return (
     <form action={action} className="flex flex-col gap-3 rounded-md border border-border p-4">
       <input type="hidden" name="barberId" value={barberId} />
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium text-foreground">Breach type</legend>
+        {(["fraud", "non-fraud"] as const).map((t) => (
+          <label key={t} className="flex items-start gap-2 text-sm text-foreground">
+            <input type="radio" name="breachType" value={t} required checked={type === t} onChange={() => setType(t)} className="mt-1" />
+            <span>
+              <span className="font-medium">{BREACH_TYPE_LABEL[t]}</span>
+              <span className="block text-muted-foreground">
+                {t === "fraud"
+                  ? "Builds a police / Action Fraud report pack and an action for Luke + Cosmin to review and submit it themselves."
+                  : "Builds a termination route by employment type: final pay + P45 request (employed) or termination notice + statement of monies (self-employed)."}
+              </span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`amt-${barberId}`}>Amount owing (£)</Label>
@@ -76,16 +108,27 @@ function PlaceForm({ barberId, defaultPeriod }: { barberId: number; defaultPerio
         <Label htmlFor={`rsn-${barberId}`}>Reason / evidence</Label>
         <Textarea id={`rsn-${barberId}`} name="reason" required minLength={10} maxLength={1000} rows={3} />
       </div>
-      {valid && (
-        <dl className="grid grid-cols-3 gap-2 text-sm">
-          <div><dt className="text-muted-foreground">Amount owing</dt><dd className="font-medium">{fmtPence(pence)}</dd></div>
-          <div><dt className="text-muted-foreground">Charge ({LATE_CHARGE_COPY})</dt><dd className="font-medium">{fmtPence(charge)}</dd></div>
-          <div><dt className="text-muted-foreground">Total outstanding</dt><dd className="font-medium">{fmtPence(pence + charge)}</dd></div>
-        </dl>
+      {type === "fraud" && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`bank-${barberId}`}>Bank evidence references (optional)</Label>
+          <Textarea id={`bank-${barberId}`} name="bankEvidence" maxLength={1000} rows={2} placeholder="e.g. statement dates, transaction references" />
+        </div>
       )}
+      {valid &&
+        (contractTerms ? (
+          <p className="text-sm text-foreground">
+            Charge will be set from this person&apos;s recorded contract terms: <span className="font-medium">{contractTerms.chargeLabel}</span>.
+          </p>
+        ) : (
+          <dl className="grid grid-cols-3 gap-2 text-sm">
+            <div><dt className="text-muted-foreground">Amount owing</dt><dd className="font-medium">{fmtPence(pence)}</dd></div>
+            <div><dt className="text-muted-foreground">Charge (app default, {LATE_CHARGE_COPY})</dt><dd className="font-medium">{fmtPence(charge)}</dd></div>
+            <div><dt className="text-muted-foreground">Total outstanding</dt><dd className="font-medium">{fmtPence(pence + charge)}</dd></div>
+          </dl>
+        ))}
       <label className="flex items-start gap-2 text-sm text-foreground">
         <input type="checkbox" name="confirm" required className="mt-1" />
-        <span>Place this person in breach of contract. A notice is generated and stored in the app; it is not emailed.</span>
+        <span>Place this person in breach of contract. A notice and the route documents are generated and stored in the app. Nothing is emailed, sent or submitted.</span>
       </label>
       <Msg state={state} />
       <Button type="submit" variant="destructive" disabled={pending} className="w-full sm:w-auto sm:self-start">
@@ -141,6 +184,192 @@ function NoticeSentForm({ barberId, breachId }: { barberId: number; breachId: nu
   )
 }
 
+function RouteHidden({ barberId, routeId }: { barberId: number; routeId: number }) {
+  return (
+    <>
+      <input type="hidden" name="barberId" value={barberId} />
+      <input type="hidden" name="routeId" value={routeId} />
+    </>
+  )
+}
+
+function RouteSteps({ barberId, route }: { barberId: number; route: RouteView }) {
+  const [subState, subAction, subPending] = useHrAction(markRouteSubmittedAction)
+  const [refState, refAction, refPending] = useHrAction(recordPoliceReferenceAction)
+  const [issState, issAction, issPending] = useHrAction(recordTerminationIssuedAction)
+  if (route.route === "police" && route.status === "pack-ready")
+    return (
+      <form action={subAction} className="flex flex-col gap-2">
+        <RouteHidden barberId={barberId} routeId={route.id} />
+        <label className="flex items-start gap-2 text-sm text-foreground">
+          <input type="checkbox" name="confirm" required className="mt-1" />
+          <span>I have submitted this report myself on the police / Action Fraud site.</span>
+        </label>
+        <Msg state={subState} />
+        <Button type="submit" variant="outline" size="sm" disabled={subPending} className="w-full sm:w-auto sm:self-start">Mark as submitted</Button>
+      </form>
+    )
+  if (route.route === "police" && route.status === "submitted")
+    return (
+      <form action={refAction} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <RouteHidden barberId={barberId} routeId={route.id} />
+        <div className="flex flex-1 flex-col gap-1">
+          <Label htmlFor={`ref-${route.id}`} className="text-xs">Police / Action Fraud reference number</Label>
+          <Input id={`ref-${route.id}`} name="reference" required maxLength={60} />
+        </div>
+        <Button type="submit" variant="outline" size="sm" disabled={refPending}>Record reference</Button>
+        <Msg state={refState} />
+      </form>
+    )
+  if (route.route !== "police" && route.status === "drafted")
+    return (
+      <form action={issAction} className="flex flex-col gap-2">
+        <RouteHidden barberId={barberId} routeId={route.id} />
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`nd-${route.id}`} className="text-xs">Date HR issued it</Label>
+            <Input id={`nd-${route.id}`} name="noticeDate" type="date" required />
+          </div>
+          {route.route === "termination-employed" && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`td-${route.id}`} className="text-xs">Termination date (defaults to issue date)</Label>
+              <Input id={`td-${route.id}`} name="terminationDate" type="date" />
+            </div>
+          )}
+        </div>
+        <label className="flex items-start gap-2 text-sm text-foreground">
+          <input type="checkbox" name="confirm" required className="mt-1" />
+          <span>HR issued these documents themselves. The app did not send them.</span>
+        </label>
+        <Msg state={issState} />
+        <Button type="submit" variant="outline" size="sm" disabled={issPending} className="w-full sm:w-auto sm:self-start">Record as issued</Button>
+      </form>
+    )
+  return null
+}
+
+function RouteBlock({ barberId, route, canAct }: { barberId: number; route: RouteView; canAct: boolean }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-md bg-muted p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm font-medium text-foreground">{ROUTE_LABEL[route.route]}</p>
+        <span className="text-xs text-muted-foreground">Status: {route.statusLabel}</span>
+      </div>
+      <ol aria-label="Route progress" className="flex flex-wrap gap-1.5 text-xs">
+        {route.flow.map((s) => (
+          <li key={s.status} className={`rounded border px-2 py-0.5 ${s.done ? "border-foreground text-foreground" : "border-border text-muted-foreground"}`}>
+            {s.label}
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-muted-foreground">
+        {route.route === "police" ? NO_SUBMIT_STATEMENT : NO_SEND_STATEMENT} {ESCALATION_COPY} Actions:{" "}
+        {route.actionIds.map((id) => `#${id}`).join(", ") || "none yet"}
+      </p>
+      {route.policeReference && <p className="text-sm text-foreground">Reference: <span className="font-medium">{route.policeReference}</span></p>}
+      {route.issuedAt && (
+        <p className="text-xs text-muted-foreground">
+          Issued by {route.issuedByName} {route.noticeDate ? `on ${route.noticeDate}` : ""}
+          {route.terminationDate ? ` · termination date ${route.terminationDate}` : ""}
+        </p>
+      )}
+      {route.gaps.length > 0 && (
+        <div className="text-xs text-foreground">
+          <p className="font-medium">Missing from the app — add by hand:</p>
+          <ul className="list-disc pl-4">{route.gaps.map((g) => <li key={g}>{g}</li>)}</ul>
+        </div>
+      )}
+      {(route.issuedText ? [{ title: "Issued documents (final dates)", text: route.issuedText }] : route.documents).map((d) => (
+        <details key={d.title}>
+          <summary className="cursor-pointer text-xs text-foreground underline-offset-4 hover:underline">{d.title}</summary>
+          <pre className="mt-2 whitespace-pre-wrap rounded bg-background p-3 font-sans text-xs leading-relaxed text-foreground">{d.text}</pre>
+        </details>
+      ))}
+      {canAct && <RouteSteps barberId={barberId} route={route} />}
+    </div>
+  )
+}
+
+function GenerateRouteForm({ barberId, breachId }: { barberId: number; breachId: number }) {
+  const [state, action, pending] = useHrAction(generateRouteAction)
+  return (
+    <form action={action} className="flex items-center gap-2">
+      <input type="hidden" name="barberId" value={barberId} />
+      <input type="hidden" name="breachId" value={breachId} />
+      <Button type="submit" variant="outline" size="sm" disabled={pending}>Generate route</Button>
+      <Msg state={state} />
+    </form>
+  )
+}
+
+function ContractTermsForm({ barberId }: { barberId: number }) {
+  const [state, action, pending] = useHrAction(recordContractTermsAction)
+  const [basis, setBasis] = useState("none")
+  return (
+    <form action={action} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <input type="hidden" name="barberId" value={barberId} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`ctf-${barberId}`}>Applies from</Label>
+          <Input id={`ctf-${barberId}`} name="effectiveFrom" type="date" required />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`ctn-${barberId}`}>Notice period (days, optional)</Label>
+          <Input id={`ctn-${barberId}`} name="noticePeriodDays" inputMode="numeric" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`ctb-${barberId}`}>Late charge / interest basis</Label>
+          <select id={`ctb-${barberId}`} name="interestBasis" value={basis} onChange={(e) => setBasis(e.target.value)} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
+            <option value="none">Not stated (app default 10%)</option>
+            <option value="fixed-percent">Fixed % of amount owing</option>
+            <option value="annual-over-base">% a year over a base rate</option>
+          </select>
+        </div>
+        {basis !== "none" && (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`ctp-${barberId}`}>{basis === "fixed-percent" ? "Percent of amount owing" : "Percent a year over base"}</Label>
+            <Input id={`ctp-${barberId}`} name="interestPercent" inputMode="decimal" required />
+          </div>
+        )}
+        {basis === "annual-over-base" && (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`ctl-${barberId}`}>Base rate name</Label>
+              <Input id={`ctl-${barberId}`} name="baseRateLabel" required placeholder="e.g. Lloyds Bank base rate" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`ctr-${barberId}`}>Base rate in force (%)</Label>
+              <Input id={`ctr-${barberId}`} name="baseRatePercent" inputMode="decimal" required />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`cta-${barberId}`}>Interest starts after (days)</Label>
+              <Input id={`cta-${barberId}`} name="interestAfterDays" inputMode="numeric" required />
+            </div>
+          </>
+        )}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`ctt-${barberId}`}>Termination clause (wording as on the contract, optional)</Label>
+        <Textarea id={`ctt-${barberId}`} name="terminationClause" maxLength={2000} rows={2} />
+      </div>
+      <label className="flex items-start gap-2 text-sm text-foreground">
+        <input type="checkbox" name="immediateTerminationUnpaidFees" className="mt-1" />
+        <span>The contract allows immediate termination for unpaid fees.</span>
+      </label>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`ctd-${barberId}`}>Deductions clause (optional)</Label>
+        <Textarea id={`ctd-${barberId}`} name="deductionsClause" maxLength={2000} rows={2} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`cts-${barberId}`}>Source (contract, clause numbers)</Label>
+        <Input id={`cts-${barberId}`} name="sourceNote" required minLength={5} maxLength={500} />
+      </div>
+      <Msg state={state} />
+      <Button type="submit" variant="outline" disabled={pending} className="w-full sm:w-auto sm:self-start">Save contract terms</Button>
+    </form>
+  )
+}
+
 export function BreachPanel({
   barberId,
   personName,
@@ -149,6 +378,8 @@ export function BreachPanel({
   outstandingPence,
   canPlace,
   writeBlock,
+  routes = {},
+  contractTerms = null,
 }: {
   barberId: number
   personName: string
@@ -157,7 +388,10 @@ export function BreachPanel({
   outstandingPence: number
   canPlace: boolean
   writeBlock: string | null
+  routes?: Record<number, RouteView>
+  contractTerms?: ContractTermsSummary | null
 }) {
+  const [termsOpen, setTermsOpen] = useState(false)
   const [open, setOpen] = useState(false)
   return (
     <section id="breach" aria-labelledby="breach-title" className="flex scroll-mt-24 flex-col gap-3 rounded-lg border border-border bg-card p-4">
@@ -170,10 +404,31 @@ export function BreachPanel({
         )}
       </div>
       <p className="text-sm text-muted-foreground">
-        Use when pay or RTB was confirmed as due but not paid over. Late payment charge = {LATE_CHARGE_COPY}. A breach clears only when its balance reaches £0.
+        Use when pay or RTB was confirmed as due but not paid over. Late charge uses this person&apos;s recorded contract terms, else the app default ({LATE_CHARGE_COPY}). A breach clears only when its balance reaches £0.
       </p>
       {canPlace && writeBlock && <p className="text-sm text-muted-foreground">{writeBlock}</p>}
-      {open && canPlace && !writeBlock && <PlaceForm barberId={barberId} />}
+      {open && canPlace && !writeBlock && <PlaceForm barberId={barberId} contractTerms={contractTerms} />}
+
+      <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-foreground">
+            Contract terms:{" "}
+            {contractTerms ? (
+              <span>
+                {contractTerms.chargeLabel} · from {contractTerms.effectiveFrom} · {contractTerms.sourceNote} (recorded by {contractTerms.recordedByName})
+              </span>
+            ) : (
+              <span className="text-muted-foreground">none recorded — app default applies</span>
+            )}
+          </p>
+          {canPlace && !writeBlock && (
+            <Button variant="ghost" size="sm" onClick={() => setTermsOpen((o) => !o)} aria-expanded={termsOpen}>
+              {termsOpen ? "Cancel" : "Record contract terms"}
+            </Button>
+          )}
+        </div>
+        {termsOpen && canPlace && !writeBlock && <ContractTermsForm barberId={barberId} />}
+      </div>
 
       <p className="text-sm text-foreground">
         Outstanding {fmtPence(outstandingPence)}
@@ -187,7 +442,7 @@ export function BreachPanel({
             <li key={b.id} className="flex flex-col gap-2 rounded-md border border-border p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-sm font-medium text-foreground">
-                  {b.noticeRef} · {b.relatesTo === "rtb" ? "RTB" : "Pay"} · {b.periodLabel}
+                  {b.noticeRef} · {b.breachType ? BREACH_TYPE_LABEL[b.breachType] : "Type not set"} · {b.relatesTo === "rtb" ? "RTB" : "Pay"} · {b.periodLabel}
                 </p>
                 <span className="rounded border border-border px-2 py-0.5 text-xs text-foreground">
                   {b.balance.cleared ? `Cleared${b.balance.clearedOn ? ` ${b.balance.clearedOn}` : ""}` : "Open"}
@@ -195,7 +450,7 @@ export function BreachPanel({
               </div>
               <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
                 <div><dt className="text-muted-foreground">Amount owing</dt><dd>{fmtPence(b.balance.amountOwingPence)}</dd></div>
-                <div><dt className="text-muted-foreground">Charge (10% of amount owing)</dt><dd>{fmtPence(b.balance.chargePence)}</dd></div>
+                <div><dt className="text-muted-foreground">Charge ({b.chargeLabel ?? LATE_CHARGE_COPY})</dt><dd>{fmtPence(b.balance.chargePence)}</dd></div>
                 <div><dt className="text-muted-foreground">Total</dt><dd>{fmtPence(b.balance.totalPence)}</dd></div>
                 <div><dt className="text-muted-foreground">Paid</dt><dd>{fmtPence(b.balance.paidPence)}</dd></div>
                 <div><dt className="text-muted-foreground">Balance</dt><dd className="font-medium">{fmtPence(b.balance.balancePence)}</dd></div>
@@ -221,6 +476,11 @@ export function BreachPanel({
                 <summary className="cursor-pointer text-xs text-foreground underline-offset-4 hover:underline">View stored notice</summary>
                 <pre className="mt-2 whitespace-pre-wrap rounded bg-muted p-3 font-sans text-xs leading-relaxed text-foreground">{b.noticeText}</pre>
               </details>
+              {routes[b.id] ? (
+                <RouteBlock barberId={barberId} route={routes[b.id]} canAct={canPlace && !writeBlock} />
+              ) : (
+                b.breachType && canPlace && !writeBlock && <GenerateRouteForm barberId={barberId} breachId={b.id} />
+              )}
               {canPlace && !writeBlock && (
                 <div className="flex flex-col gap-2">
                   {!b.balance.cleared && <PaymentForm barberId={barberId} breachId={b.id} />}
