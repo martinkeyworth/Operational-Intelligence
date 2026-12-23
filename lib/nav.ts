@@ -330,6 +330,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
       { href: "/raid", label: "RAID register", icon: ShieldAlert, group: "RAID" },
       { href: "/raid/review", label: "RAID review cadence", icon: CalendarCheck, group: "RAID" },
       { href: "/raid/meetings", label: "Weekly RAID meeting", icon: CalendarCheck, group: "RAID" },
+      ...(user.canViewDashboard ? [{ href: "/leaders-meeting", label: "Leaders meeting", icon: CalendarCheck, group: "RAID" }] : []),
       { href: "/raid/new", label: "Raise a RAID item", icon: ClipboardCheck, group: "RAID" },
     )
   }
