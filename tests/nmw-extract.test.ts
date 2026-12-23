@@ -26,6 +26,7 @@ function report(): NmwReport {
   return {
     generatedOn: "2026-12-23",
     windowStart: "2020-12-23",
+    completenessNote: null,
     people: [
       {
         barberId: 17,

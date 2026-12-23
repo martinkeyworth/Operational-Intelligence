@@ -5,6 +5,7 @@ import {
   STATED_PERIODS,
   apprenticePopulation,
   auditDetailShowsApprentice,
+  completenessNote,
   nmwApplies,
   periodCheckable,
   periodGaps,
@@ -84,21 +85,41 @@ test("population is evidence-based, not a fixed list, and merges stated periods"
   assert.ok(names.includes("Someone New"), "unknown flagged apprentice included")
   assert.ok(names.includes("Leland Procter"), "audit history included")
   assert.ok(!names.includes("Plain Barber"))
-  assert.ok(names.includes("Tom Woods"))
+  assert.ok(names.includes("Tom Wood"))
   assert.ok(names.includes("Ravi Bhachoo"), "short app name replaced by stated full name")
   assert.ok(names.includes("Luke Dilly"))
-  assert.deepEqual(pop.find((p) => p.personName === "Jake Wright")!.evidence, ["apprentice-flag", "apprentice-start-date"])
-  assert.equal(pop.find((p) => p.personName === "Tom Woods")!.onSystem, false)
-  assert.ok(!names.includes("Cosmin Sustar"), "employed (not apprentice) periods are not in the apprentice list")
+  const jakeEvidence = pop.find((p) => p.personName === "Jake Wright")!.evidence as string[]
+  assert.ok(jakeEvidence.includes("apprentice-flag") && jakeEvidence.includes("apprentice-start-date"))
+  assert.equal(pop.find((p) => p.personName === "Tom Wood")!.onSystem, false)
+  for (const n of ["Brodie Best", "Archie (surname not recorded)", "Martin Wallis-Keyworth", "Cosmin Sustar", "Finlay Wattam", "Leighton Beaumont Linnett"]) {
+    assert.ok(names.includes(n), `${n} on the apprentice/employed list`)
+  }
+  assert.equal(pop.find((p) => p.personName === "Brodie Best")!.onSystem, false)
   assert.equal(new Set(pop.map((p) => p.key)).size, pop.length)
 })
 
-test("HR action: Luke + Cosmin, due 9 Jan 2027, exact title", () => {
-  assert.deepEqual([...APPRENTICE_AUDIT_ACTION.owners], ["luke", "cosmin"])
+test("Martin's list: years recorded, unstated type flagged, Brodie closed 2018", () => {
+  const by = (k: string) => STATED_PERIODS.find((p) => p.key === k)!
+  assert.equal(by("luke-apprentice").fromYear, 2019)
+  assert.equal(by("ravi-apprentice").fromYear, 2020)
+  assert.equal(by("martin-listed").fromYear, 2017)
+  assert.deepEqual([by("brodie-best-listed").fromYear, by("brodie-best-listed").toYear], [2017, 2018])
+  assert.ok(nmwApplies("apprentice-or-employed"))
+  assert.ok(periodGaps(by("archie-listed"), { dateOfBirth: null, apprenticeStartDate: null, payslips: 0, wageWeeks: 0 }).some((g) => /apprentice or employed/.test(g)))
+})
+
+test("HR action widened: all four leaders, Luke + Cosmin accountable, due 9 Jan 2027", () => {
+  assert.deepEqual([...APPRENTICE_AUDIT_ACTION.owners], ["luke", "cosmin", "mario", "ravi"])
+  assert.deepEqual([...APPRENTICE_AUDIT_ACTION.accountable], ["luke", "cosmin"])
   assert.equal(APPRENTICE_AUDIT_ACTION.dueDate, "2027-01-09")
-  assert.equal(
-    APPRENTICE_AUDIT_ACTION.title,
-    "Identify every LTZ apprentice from the last 6 years from payroll/accountant records and confirm each has an NMW record",
-  )
+  assert.match(APPRENTICE_AUDIT_ACTION.title, /even short stays/)
+  assert.match(APPRENTICE_AUDIT_ACTION.previousTitle, /^Identify every LTZ apprentice/)
   assert.doesNotMatch(APPRENTICE_AUDIT_ACTION.description, /martin@/i)
+  assert.ok(!(APPRENTICE_AUDIT_ACTION.owners as readonly string[]).includes("martin"))
+})
+
+test("completeness note shows until the action is closed", () => {
+  assert.match(completenessNote(null)!, /may be incomplete/)
+  assert.match(completenessNote({ id: 191, status: "Open" })!, /HR action #191/)
+  assert.equal(completenessNote({ id: 191, status: "Closed" }), null)
 })
