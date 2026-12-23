@@ -192,6 +192,16 @@ export const CRON_REGISTER: CronEntry[] = [
     purpose: "Polls connected data feeds (sends no email).",
   },
   {
+    id: "leaders-meeting",
+    route: "/api/cron/team",
+    step: "leaders-meeting",
+    schedules: ["25 * * * *"],
+    uk: { kind: "hourly", minute: 25 },
+    ukTime: "Hourly at :25",
+    owner: "Cosmin",
+    purpose: "Weekly leaders meeting: creates the next instance, refreshes its agenda until start, freezes it at start (sends no email).",
+  },
+  {
     id: "my-actions-ageing",
     route: "/api/cron/team",
     step: "my-actions-ageing",

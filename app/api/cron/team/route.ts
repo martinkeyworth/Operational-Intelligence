@@ -156,6 +156,13 @@ async function handleCron(req: Request) {
 
   // --- Stage 11 data feeds: adapter polls, queue retries, exception sync.
   // Blocked in preview and until the Stage 11 migration exists. Sends no email.
+  // --- Weekly leaders meeting lifecycle. Never sends email: Cosmin's Muse
+  // distributes the agenda from Drive. Blocked on preview / before migration.
+  if (step === "leaders-meeting") {
+    const { runLeadersMeetingJob } = await import("@/lib/leaders-meeting/store")
+    return NextResponse.json({ ok: true, step, result: await runLeadersMeetingJob() })
+  }
+
   if (step === "feeds-poll") {
     const { runFeedsPoll } = await import("@/lib/feeds/poll")
     return NextResponse.json({ ok: true, step, result: await runFeedsPoll() })
