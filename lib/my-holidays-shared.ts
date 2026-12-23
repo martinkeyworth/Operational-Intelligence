@@ -11,6 +11,20 @@ export function hasMyHolidays(u: { isBarber?: boolean; hasBarberRecord?: boolean
   return Boolean(u.isBarber || u.hasBarberRecord)
 }
 
+/** Everyone's holiday year is the calendar year: it resets on 1 January. */
+export function holidayYearLabel(year: number): string {
+  return `${year} holiday year — runs 1 January to 31 December ${year}`
+}
+
+/** A booking that crosses 31 December would charge next year's days to this
+ *  year's balance, so it must be booked as one request per year. */
+export function spansLeaveYears(startISO: string, endISO: string): boolean {
+  return startISO.slice(0, 4) !== endISO.slice(0, 4)
+}
+
+export const ONE_YEAR_AT_A_TIME_ERROR =
+  "Book holiday in one leave year at a time (the year resets on 1 January). Split it into a request up to 31 December and one from 1 January."
+
 export type MyRequestStatus = "pending" | "approved" | "declined" | "cancelled"
 
 export function requestStatus(stored: string): MyRequestStatus {
