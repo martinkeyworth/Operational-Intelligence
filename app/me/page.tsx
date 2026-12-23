@@ -9,6 +9,7 @@ import { isHrUser } from "@/lib/access-rules"
 import { PayOversightCard } from "@/components/pay/pay-oversight-card"
 import { MyWeeklyPay } from "@/components/pay/my-weekly-pay"
 import { PersonalTimeCards } from "@/components/personal-time-cards"
+import { PersonalDetailsPrompt } from "@/components/personal-details-prompt"
 
 export const metadata = {
   title: "Me · LTZ Governance",
@@ -35,6 +36,7 @@ export default async function MeHubPage() {
       />
       <div className="grid grid-cols-1 gap-4 px-5 py-6 md:grid-cols-2 md:px-8 xl:grid-cols-3">
         <MyWeeklyPay user={{ id: user.id, name: user.name }} />
+        <PersonalDetailsPrompt className="md:col-span-2 xl:col-span-3" />
         <PersonalTimeCards className="md:col-span-2 xl:col-span-3" />
         {cards.map((c) => (
           <HubCard key={c.key} card={c} />

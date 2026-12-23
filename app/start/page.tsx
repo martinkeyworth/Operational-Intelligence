@@ -7,6 +7,7 @@ import { getMyWork } from "@/lib/my-work"
 import { getStaffLinksForUser } from "@/lib/staff-links"
 import { StaffTools } from "@/components/staff-tools"
 import { PersonalTimeCards } from "@/components/personal-time-cards"
+import { PersonalDetailsPrompt } from "@/components/personal-details-prompt"
 
 export const metadata = {
   title: "Home · LTZ",
@@ -56,6 +57,7 @@ export default async function StartPage() {
           </p>
         </header>
 
+        <PersonalDetailsPrompt />
         <PersonalTimeCards />
 
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">

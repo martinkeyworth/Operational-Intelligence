@@ -9,6 +9,7 @@ import { AccessNotice } from "@/components/access-notice"
 import { PeopleDirectoryList } from "@/components/people/people-directory-list"
 import { PeoplePayIndicators } from "@/components/pay/people-pay-indicators"
 import { RunSchedulerButton } from "@/components/run-scheduler-button"
+import { PersonalDetailsCompletion } from "@/components/people/personal-details-completion"
 import { isCalendarConfigured } from "@/lib/google-calendar"
 import { canManagePayslips, canSeeApprenticeRota, canUsePayAdmin, isAdminUser } from "@/lib/access-rules"
 import { getBarberForUser } from "@/lib/team"
@@ -61,6 +62,8 @@ export default async function PeoplePage() {
             <FileText className="size-4" aria-hidden="true" /> HR Report
           </Link>
         )}
+
+        {canManagePayslips(user) && <PersonalDetailsCompletion />}
 
         {teamAdmin && (
           <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
