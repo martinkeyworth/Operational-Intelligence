@@ -100,6 +100,36 @@ export function buildExtractFiles(report: NmwReport): ExtractFile[] {
     ),
   )
 
+  const evidence = csv(
+    ["Person", "Employer", "Tax week", "Pay date", "Role", "Rate checked", "Hours", "Gross", "Net", "YTD", "Deductions", "Statutory table", "Band", "Minimum rate", "Minimum pay", "Result", "Zero headroom", "Shortfall", "Correction", "Earlier payslip versions", "Check note", "Source"],
+    report.people.flatMap((p) =>
+      p.evidencePoints.map(({ point: e, check: c }) => [
+        p.name,
+        e.employer,
+        e.taxWeek,
+        e.payDate,
+        e.role,
+        e.rate.toFixed(2),
+        e.hours,
+        e.gross.toFixed(2),
+        e.net?.toFixed(2) ?? "",
+        e.ytd?.toFixed(2) ?? "",
+        e.deductions ?? "",
+        c.tableLabel ?? "",
+        c.bandName,
+        c.minRate?.toFixed(2) ?? "",
+        c.minPay?.toFixed(2) ?? "",
+        c.result === "PASS" ? "Pass" : NMW_RESULT_LABEL[c.result],
+        c.zeroHeadroom ? "Yes" : "No",
+        c.shortfall.toFixed(2),
+        e.correction ?? "",
+        e.versions.map((v) => `${v.label}: ${v.rate.toFixed(2)}/h x ${v.hours}h = ${v.gross.toFixed(2)}`).join(" | "),
+        c.note,
+        e.source,
+      ]),
+    ),
+  )
+
   const t = report.totals
   const readme = [
     "Less Than Zero Barbers - National Minimum Wage extract",
@@ -116,6 +146,8 @@ export function buildExtractFiles(report: NmwReport): ExtractFile[] {
     "  summary.csv  one row per person",
     "  weeks.csv    one row per pay period with the rate, hours, pay and result",
     "  periods.csv  employment / apprenticeship periods as stated, and what is still needed",
+    "  evidence.csv historical payslips supplied outside the app, each checked, with any rate correction and earlier versions",
+    "  (NI numbers are not recorded in this extract.)",
     "",
     "Rules applied",
     "  The rate is fixed on the first day of the pay reference period (or the first day employed).",
@@ -132,5 +164,6 @@ export function buildExtractFiles(report: NmwReport): ExtractFile[] {
     { name: "summary.csv", content: summary },
     { name: "weeks.csv", content: weeks },
     { name: "periods.csv", content: periods },
+    { name: "evidence.csv", content: evidence },
   ]
 }

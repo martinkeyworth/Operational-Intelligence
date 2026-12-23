@@ -11,7 +11,9 @@ import {
 } from "@/lib/nmw/compute-shared"
 import {
   APPRENTICE_AUDIT_ACTION,
+  PAYSLIP_EVIDENCE,
   STATED_PERIODS,
+  checkPayslipEvidence,
   apprenticePopulation,
   completenessNote,
   auditDetailShowsApprentice,
@@ -21,6 +23,8 @@ import {
   sixYearWindowStart,
   type ApprenticeRecord,
   type EmploymentPeriod,
+  type PayslipEvidenceCheck,
+  type PayslipEvidencePoint,
 } from "@/lib/nmw/history-shared"
 
 const d = (v: unknown): string | null =>
@@ -39,7 +43,13 @@ export type NmwPersonReport = {
   weeks: PersonWeek[]
   summary: PersonSummary
   periods: { period: EmploymentPeriod; label: string; gaps: string[]; inWindow: boolean }[]
+  /** Historical payslips supplied outside the app, each checked against its statutory table. */
+  evidencePoints: { point: PayslipEvidencePoint; check: PayslipEvidenceCheck }[]
 }
+
+const evidenceFor = (periodKeys: string[]) =>
+  PAYSLIP_EVIDENCE.filter((e) => periodKeys.includes(e.periodKey)).map((point) => ({ point, check: checkPayslipEvidence(point) }))
+const evidenceCount = (periodKey: string) => PAYSLIP_EVIDENCE.filter((e) => e.periodKey === periodKey).length
 
 export type NmwReport = {
   generatedOn: string
@@ -196,7 +206,8 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
         apprenticeEvidence: pop?.evidence ?? [],
         weeks,
         summary: summarise(weeks),
-        periods: STATED_PERIODS.filter((p) => p.barberId === b.id).map((p) => ({ period: p, label: periodLabel(p), gaps: periodGaps(p, evidence), inWindow: periodInWindow(p, windowStart) })),
+        periods: STATED_PERIODS.filter((p) => p.barberId === b.id).map((p) => ({ period: p, label: periodLabel(p), gaps: periodGaps(p, { ...evidence, evidenceWeeks: evidenceCount(p.key) }), inWindow: periodInWindow(p, windowStart) })),
+        evidencePoints: evidenceFor(STATED_PERIODS.filter((p) => p.barberId === b.id).map((p) => p.key)),
       })
     }
     // People stated by Martin who have no record in the app at all. Periods ending
@@ -215,7 +226,8 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
         apprenticeEvidence: pop?.evidence ?? [],
         weeks: [],
         summary: summarise([]),
-        periods: [{ period: p, label: periodLabel(p), gaps: periodGaps(p, evidence), inWindow: periodInWindow(p, windowStart) }],
+        periods: [{ period: p, label: periodLabel(p), gaps: periodGaps(p, { ...evidence, evidenceWeeks: evidenceCount(p.key) }), inWindow: periodInWindow(p, windowStart) }],
+        evidencePoints: evidenceFor([p.key]),
       })
     }
     people.sort((a, z) => z.summary.below - a.summary.below || a.name.localeCompare(z.name))

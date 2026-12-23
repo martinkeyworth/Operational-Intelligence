@@ -40,14 +40,15 @@ function report(): NmwReport {
         weeks,
         summary: summarise(weeks),
         periods: [],
+        evidencePoints: [],
       },
     ],
     totals: { people: 1, weeks: 1, below: 1, zeroHeadroom: 0, insufficient: 0, shortfall: summarise(weeks).shortfall },
   }
 }
 
-test("extract has the four files", () => {
-  assert.deepEqual(buildExtractFiles(report()).map((f) => f.name), ["README.txt", "summary.csv", "weeks.csv", "periods.csv"])
+test("extract has the five files", () => {
+  assert.deepEqual(buildExtractFiles(report()).map((f) => f.name), ["README.txt", "summary.csv", "weeks.csv", "periods.csv", "evidence.csv"])
 })
 
 test("week before the apprenticeship starts is checked at the 18-20 rate and shows the shortfall", () => {

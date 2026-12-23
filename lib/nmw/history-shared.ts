@@ -12,6 +12,8 @@
  * check closes — the definitive list sits in payroll history.
  */
 
+import { ZERO_HEADROOM_PER_HOUR, tableOn } from "@/lib/nmw/nmw-shared"
+
 /** "self-employed" and "officer" periods are recorded for context; NMW does not apply. */
 /** "apprentice-or-employed": on Martin's list, but which of the two was not stated. */
 /** "not-recorded": a stretch between two stated periods that neither the statement nor the record covers. */
@@ -53,6 +55,7 @@ export function nmwApplies(kind: PeriodKind): boolean {
 
 const CORRECTED = "Stated by Martin Wallis-Keyworth (CEO), 23 Dec 2026 (correction)"
 const LISTED = "Apprentice/employed list from Martin Wallis-Keyworth (CEO), 23 Dec 2026"
+const EVIDENCED = "Martin Wallis-Keyworth (CEO), 23 Dec 2026, from LTZ Barbers Ltd payslip screenshots (Aug 2022)"
 
 const base = {
   periodFrom: null,
@@ -202,10 +205,22 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     kind: "employed",
     role: "Senior barber / manager (on payroll)",
     fromYear: 2021,
+    fromMonth: "2021-04",
     toYear: 2024,
     status: "closed",
-    source: CORRECTED,
-    note: "Left the business (alumni). Employed period closed.",
+    source: EVIDENCED,
+    note: "On payroll from April 2021 (Martin, 23 Dec 2026, from Aug 2022 payroll). Left the business (alumni) in 2024. Employed period closed.",
+  },
+  {
+    ...base,
+    key: "connor-breen-apprentice",
+    barberId: null,
+    personName: "Connor Breen",
+    kind: "apprentice",
+    role: "Apprentice barber",
+    status: "unknown",
+    source: EVIDENCED,
+    note: "Not on the system. On LTZ Barbers Ltd payroll in Aug 2022 (week 19 payslip) at the apprentice rate. Start and end dates, DOB and other payslips are gaps.",
   },
   {
     ...base,
@@ -214,11 +229,13 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Cosmin Sustar",
     kind: "employed",
     role: "Senior barber / manager (on payroll)",
+    fromYear: 2021,
+    fromMonth: "2021-04",
     toYear: 2022,
     toMonth: "2022-02",
     status: "closed",
-    source: CORRECTED,
-    note: "On payroll (employed) up to February 2022 — Martin's correction 23 Dec 2026 (previously recorded as July 2025, which is when he became COO). The NMW-checked period ends Feb 2022.",
+    source: EVIDENCED,
+    note: "On payroll from April 2021 (Martin, 23 Dec 2026) and employed up to February 2022 — Martin's correction 23 Dec 2026 (previously recorded as July 2025, which is when he became COO). The NMW-checked period ends Feb 2022.",
   },
   {
     ...base,
@@ -250,11 +267,146 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
   },
 ]
 
+// ---------------------------------------------------------------------------
+// Historical payslip evidence points (supplied outside the app)
+// NI numbers on the source screenshots are deliberately NOT recorded here.
+// ---------------------------------------------------------------------------
+
+export type PayslipVersion = { label: string; rate: number; hours: number; gross: number }
+
+export type PayslipEvidencePoint = {
+  key: string
+  periodKey: string
+  barberId: number | null
+  personName: string
+  employer: string
+  taxWeek: number
+  payDate: string
+  role: string
+  /** Band the rate is checked against. "21plus" is the top rate, so a pass holds at any age. */
+  checkBand: "apprentice" | "21plus"
+  /** Rate the NMW check runs at (after any recorded correction). */
+  rate: number
+  hours: number
+  gross: number
+  net: number | null
+  ytd: number | null
+  deductions: string | null
+  /** Earlier payslip versions kept for audit; never used for the check. */
+  versions: PayslipVersion[]
+  correction: string | null
+  source: string
+}
+
+const SCREENSHOTS = "Payslip screenshots supplied by Martin Wallis-Keyworth (CEO), 23 Dec 2026"
+
+export const PAYSLIP_EVIDENCE: PayslipEvidencePoint[] = [
+  {
+    key: "cosmin-2022-w19",
+    periodKey: "cosmin-employed",
+    barberId: 1,
+    personName: "Cosmin Sustar",
+    employer: "LTZ Barbers Ltd",
+    taxWeek: 19,
+    payDate: "2022-08-12",
+    role: "Manager – Chesterfield",
+    checkBand: "21plus",
+    rate: 14.3,
+    hours: 42,
+    gross: 600.6,
+    net: 457.46,
+    ytd: 11364.36,
+    deductions: "Tax and NI (do not reduce NMW pay)",
+    versions: [],
+    correction: null,
+    source: SCREENSHOTS,
+  },
+  {
+    key: "ravi-2022-w19",
+    periodKey: "ravi-apprentice",
+    barberId: 3,
+    personName: "Ravi Bhachoo",
+    employer: "LTZ Barbers Ltd",
+    taxWeek: 19,
+    payDate: "2022-08-12",
+    role: "Apprentice – Sheffield",
+    checkBand: "apprentice",
+    rate: 4.81,
+    hours: 37.5,
+    gross: 180.38,
+    net: null,
+    ytd: 3427.22,
+    deductions: "None",
+    versions: [],
+    correction: null,
+    source: SCREENSHOTS,
+  },
+  {
+    key: "connor-2022-w19",
+    periodKey: "connor-breen-apprentice",
+    barberId: null,
+    personName: "Connor Breen",
+    employer: "LTZ Barbers Ltd",
+    taxWeek: 19,
+    payDate: "2022-08-12",
+    role: "Apprentice",
+    checkBand: "apprentice",
+    rate: 4.81,
+    hours: 37.5,
+    gross: 180.38,
+    net: null,
+    ytd: null,
+    deductions: null,
+    versions: [
+      { label: "Original payslip (superseded)", rate: 4.3, hours: 39.5, gross: 169.85 },
+      { label: "Revised payslip after breaks adjustment (15 min morning + 15 min afternoon unpaid)", rate: 4.3, hours: 37.5, gross: 161.25 },
+    ],
+    correction:
+      "The payslip showed £4.30/hr in error (the Apr 2021–Mar 2022 apprentice rate). Connor was put on £4.81/hr, the same rate as Ravi Bhachoo (the apprentice rate from Apr 2022) — Martin Wallis-Keyworth, 23 Dec 2026. The check runs at £4.81; both £4.30 versions are kept for audit.",
+    source: SCREENSHOTS,
+  },
+]
+
+export type PayslipEvidenceCheck = {
+  tableLabel: string | null
+  bandName: string
+  minRate: number | null
+  minPay: number | null
+  result: "PASS" | "BELOW_NMW" | "INSUFFICIENT_DATA"
+  zeroHeadroom: boolean
+  shortfall: number
+  note: string
+}
+
+const round2 = (v: number) => Math.round(v * 100) / 100
+// Pence first: 4.81 * 37.5 in floating point is 180.37499…, which would round the wrong way.
+const payFor = (rate: number, hours: number) => Math.round(Math.round(rate * 100) * hours) / 100
+
+export function checkPayslipEvidence(e: PayslipEvidencePoint): PayslipEvidenceCheck {
+  const t = tableOn(e.payDate)
+  const bandName = e.checkBand === "apprentice" ? "Apprentice" : `${t?.topAge ?? 23} and over (top rate)`
+  if (!t) return { tableLabel: null, bandName, minRate: null, minPay: null, result: "INSUFFICIENT_DATA", zeroHeadroom: false, shortfall: 0, note: "No statutory table for this date." }
+  const minRate = t.rates[e.checkBand] ?? null
+  if (minRate == null) return { tableLabel: t.label, bandName, minRate: null, minPay: null, result: "INSUFFICIENT_DATA", zeroHeadroom: false, shortfall: 0, note: "Band not in table." }
+  const minPay = payFor(minRate, e.hours)
+  const pay = payFor(e.rate, e.hours)
+  const shortfall = Math.max(0, round2(minPay - pay))
+  const result = shortfall > 0 ? "BELOW_NMW" : "PASS"
+  const zeroHeadroom = result === "PASS" && e.rate - minRate <= ZERO_HEADROOM_PER_HOUR
+  const note =
+    e.checkBand === "21plus"
+      ? "Checked against the highest statutory rate, so this passes whatever the person's age."
+      : "Checked at the apprentice rate. DOB and apprenticeship start date are still needed to confirm the apprentice rate applied."
+  return { tableLabel: t.label, bandName, minRate, minPay, result, zeroHeadroom, shortfall, note }
+}
+
 export type PeriodEvidence = {
   dateOfBirth: string | null
   apprenticeStartDate: string | null
   payslips: number
   wageWeeks: number
+  /** Historical payslip evidence points held for this period. */
+  evidenceWeeks?: number
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -289,9 +441,11 @@ export function periodGaps(p: EmploymentPeriod, e: PeriodEvidence): string[] {
   if (!e.dateOfBirth) g.push("date of birth")
   if (p.kind === "apprentice" && !e.apprenticeStartDate && !p.periodFrom) g.push("apprenticeship start date")
   if (p.barberId == null) g.push("personnel record in the app (no login, no site)")
-  if (e.payslips === 0) g.push("payslips for the period (from accountant / payroll)")
-  if (e.wageWeeks === 0) g.push("weekly hours worked for the period")
-  if (e.wageWeeks === 0 && e.payslips === 0) g.push("weekly gross pay for the period")
+  const ev = e.evidenceWeeks ?? 0
+  const held = ev ? ` (${ev} week${ev === 1 ? "" : "s"} on file as payslip evidence)` : ""
+  if (e.payslips === 0) g.push(`payslips for ${ev ? "the rest of " : ""}the period (from accountant / payroll)${held}`)
+  if (e.wageWeeks === 0) g.push(`weekly hours worked for ${ev ? "the rest of " : ""}the period`)
+  if (e.wageWeeks === 0 && e.payslips === 0) g.push(`weekly gross pay for ${ev ? "the rest of " : ""}the period`)
   return g
 }
 

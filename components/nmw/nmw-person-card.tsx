@@ -57,6 +57,46 @@ export function NmwPersonCard({ person: p }: { person: NmwPersonReport }) {
               ))}
             </ul>
           ) : null}
+          {p.evidencePoints.length ? (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Payslip evidence held outside the app</h3>
+              <ul className="flex flex-col gap-2 text-sm">
+                {p.evidencePoints.map(({ point: e, check: c }) => (
+                  <li key={e.key} className="flex flex-col gap-1 rounded-md border p-3 leading-relaxed">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">
+                        {e.employer} · week {e.taxWeek}, paid {e.payDate}
+                      </span>
+                      <Badge className={c.result === "PASS" ? (c.zeroHeadroom ? TONE.ZERO_HEADROOM : TONE.PASS) : TONE[c.result]}>
+                        {c.result === "PASS" ? (c.zeroHeadroom ? "Pass · zero headroom" : "Pass") : NMW_RESULT_LABEL[c.result]}
+                        {c.result === "BELOW_NMW" ? ` ${fmtMoney(c.shortfall)}` : ""}
+                      </Badge>
+                      {e.correction ? <Badge variant="outline">Rate corrected</Badge> : null}
+                    </div>
+                    <p className="text-muted-foreground">
+                      {e.role} · {fmtMoney(e.rate)}/h × {e.hours}h = {fmtMoney(e.gross)}
+                      {e.net != null ? ` · net ${fmtMoney(e.net)}` : ""}
+                      {e.ytd != null ? ` · YTD ${fmtMoney(e.ytd)}` : ""}
+                      {c.minRate != null ? ` · minimum ${c.bandName} ${fmtMoney(c.minRate)}/h (${c.tableLabel}) = ${fmtMoney(c.minPay ?? 0)}` : ""}
+                    </p>
+                    {e.correction ? <p className="text-muted-foreground">Correction: {e.correction}</p> : null}
+                    {e.versions.length ? (
+                      <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                        {e.versions.map((v) => (
+                          <li key={v.label}>
+                            {v.label}: {fmtMoney(v.rate)}/h × {v.hours}h = {fmtMoney(v.gross)}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <p className="text-xs text-muted-foreground">
+                      {c.note} Source: {e.source}.
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {s.topGaps.length ? (
             <p className="text-sm leading-relaxed text-muted-foreground">Why periods could not be checked: {s.topGaps.slice(0, 4).join("; ")}</p>
           ) : null}
