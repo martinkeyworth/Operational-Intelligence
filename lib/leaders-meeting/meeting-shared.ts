@@ -273,7 +273,8 @@ export function buildAgenda(input: AgendaInput): Agenda {
     b.daysOverdue - a.daysOverdue || a.owner.name.localeCompare(b.owner.name) || (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.id.localeCompare(b.id)
 
   const raidOpen = input.raid.filter((r) => RAID_OPEN.has(r.state))
-  const raidItems = raidOpen.map((r): AgendaItem => {
+  // Each RAID item / action appears once: escalated ones sit only under "Escalations to Cosmin".
+  const raidItems = raidOpen.filter((r) => !r.escalated).map((r): AgendaItem => {
     const late = daysLate(r.dueDate, on)
     return {
       id: `raid:${r.id}`,
@@ -299,34 +300,40 @@ export function buildAgenda(input: AgendaInput): Agenda {
   items.push(...raidItems)
 
   const esc: AgendaItem[] = []
-  for (const r of raidOpen.filter((r) => r.escalated))
+  const escUpdatesOn = (late: number) =>
+    `Why it was escalated and what Cosmin needs to decide${late ? ` (${late} day${late === 1 ? "" : "s"} overdue)` : ""}`
+  for (const r of raidOpen.filter((r) => r.escalated)) {
+    const late = daysLate(r.dueDate, on)
     esc.push({
       id: `escalation:raid:${r.id}`,
       section: "escalations",
-      title: `RAID #${r.id}: ${r.title}`,
+      title: `${RAID_TYPE[r.type] ?? "Item"} #${r.id}: ${r.title}`,
       owner: ownerOrCosmin(personFor(r.ownerName, r.ownerEmail)),
-      updatesOn: `Why it was escalated and what Cosmin needs to decide`,
+      updatesOn: escUpdatesOn(late),
       dueDate: r.dueDate,
-      daysOverdue: daysLate(r.dueDate, on),
+      daysOverdue: late,
       ref: { kind: "raid", id: String(r.id) },
     })
+  }
   const openActions = input.actions.filter((a) => !ACTION_CLOSED.has(a.status.toLowerCase()))
-  for (const a of openActions.filter((a) => a.escalated))
+  for (const a of openActions.filter((a) => a.escalated)) {
+    const late = daysLate(a.dueDate, on)
     esc.push({
       id: `escalation:action:${a.id}`,
       section: "escalations",
       title: `Action #${a.id}: ${a.title}`,
       owner: ownerOrCosmin(personFor(a.ownerName, a.ownerEmail)),
-      updatesOn: `Why it was escalated and what Cosmin needs to decide`,
+      updatesOn: escUpdatesOn(late),
       dueDate: a.dueDate,
-      daysOverdue: daysLate(a.dueDate, on),
+      daysOverdue: late,
       ref: { kind: "action", id: String(a.id) },
     })
+  }
   items.push(...esc.sort(sortItems))
 
   items.push(
     ...openActions
-      .filter((a) => a.dueDate && a.dueDate <= on)
+      .filter((a) => !a.escalated && a.dueDate && a.dueDate <= on)
       .map(
         (a): AgendaItem => ({
           id: `action:${a.id}`,
@@ -374,6 +381,13 @@ export function buildAgenda(input: AgendaInput): Agenda {
       }),
     ),
   )
+
+  const seenRefs = new Set<string>()
+  for (let n = 0; n < items.length; n++) {
+    const key = `${items[n].ref.kind}:${items[n].ref.id}`
+    if (seenRefs.has(key)) items.splice(n--, 1)
+    else seenRefs.add(key)
+  }
 
   const owners = new Map<string, { owner: Person; itemIds: string[] }>()
   for (const i of items) {
