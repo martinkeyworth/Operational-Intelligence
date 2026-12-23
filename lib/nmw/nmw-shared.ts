@@ -16,24 +16,55 @@
 
 import { ageOn } from "@/lib/pay-shared"
 
-export type NmwBand = "21plus" | "18to20" | "under18" | "apprentice"
+/**
+ * "21plus" = the top (National Living Wage) band, which started at 25 until
+ * March 2021, 23 from April 2021 and 21 from April 2024. "21toTop" = the
+ * 21-to-below-top-age band that existed only while the top age was above 21.
+ */
+export type NmwBand = "21plus" | "21toTop" | "18to20" | "under18" | "apprentice"
 
 export const NMW_BAND_LABEL: Record<NmwBand, string> = {
   "21plus": "21 and over",
+  "21toTop": "21 to 22",
   "18to20": "18 to 20",
   under18: "Under 18",
   apprentice: "Apprentice",
 }
 
-export type NmwTable = { from: string; label: string; rates: Record<NmwBand, number> }
+export type NmwTable = {
+  from: string
+  label: string
+  /** Age the top (National Living Wage) rate starts at. */
+  topAge: number
+  rates: Record<Exclude<NmwBand, "21toTop">, number> & { "21toTop"?: number }
+}
 
-/** Statutory rates. Newest last. April 2024 is kept so 2024/25 payslips can be checked. */
+/** Band label as it was named in that year's table. */
+export function bandLabel(band: NmwBand, table: NmwTable | null): string {
+  const top = table?.topAge ?? 21
+  if (band === "21plus") return `${top} and over`
+  if (band === "21toTop") return `21 to ${top - 1}`
+  return NMW_BAND_LABEL[band]
+}
+
+/**
+ * Statutory rates, newest last. Reaches back to April 2020 so every week in
+ * the six-year HMRC record-keeping window is checked against the rate in force
+ * at that time, not today's.
+ */
 export const NMW_TABLES: NmwTable[] = [
-  { from: "2024-04-01", label: "April 2024", rates: { "21plus": 11.44, "18to20": 8.6, under18: 6.4, apprentice: 6.4 } },
-  { from: "2025-04-01", label: "April 2025", rates: { "21plus": 12.21, "18to20": 10.0, under18: 7.55, apprentice: 7.55 } },
-  { from: "2026-04-01", label: "April 2026", rates: { "21plus": 12.71, "18to20": 10.85, under18: 8.0, apprentice: 8.0 } },
-  { from: "2027-04-01", label: "April 2027", rates: { "21plus": 13.21, "18to20": 11.27, under18: 8.31, apprentice: 8.31 } },
+  { from: "2020-04-01", label: "April 2020", topAge: 25, rates: { "21plus": 8.72, "21toTop": 8.2, "18to20": 6.45, under18: 4.55, apprentice: 4.15 } },
+  { from: "2021-04-01", label: "April 2021", topAge: 23, rates: { "21plus": 8.91, "21toTop": 8.36, "18to20": 6.56, under18: 4.62, apprentice: 4.3 } },
+  { from: "2022-04-01", label: "April 2022", topAge: 23, rates: { "21plus": 9.5, "21toTop": 9.18, "18to20": 6.83, under18: 4.81, apprentice: 4.81 } },
+  { from: "2023-04-01", label: "April 2023", topAge: 23, rates: { "21plus": 10.42, "21toTop": 10.18, "18to20": 7.49, under18: 5.28, apprentice: 5.28 } },
+  { from: "2024-04-01", label: "April 2024", topAge: 21, rates: { "21plus": 11.44, "18to20": 8.6, under18: 6.4, apprentice: 6.4 } },
+  { from: "2025-04-01", label: "April 2025", topAge: 21, rates: { "21plus": 12.21, "18to20": 10.0, under18: 7.55, apprentice: 7.55 } },
+  { from: "2026-04-01", label: "April 2026", topAge: 21, rates: { "21plus": 12.71, "18to20": 10.85, under18: 8.0, apprentice: 8.0 } },
+  { from: "2027-04-01", label: "April 2027", topAge: 21, rates: { "21plus": 13.21, "18to20": 11.27, under18: 8.31, apprentice: 8.31 } },
 ]
+
+/** Earliest date the engine has a statutory table for. */
+export const NMW_EARLIEST_TABLE = NMW_TABLES[0].from
 
 /** Effective rate within this much above the minimum counts as zero headroom. */
 export const ZERO_HEADROOM_PER_HOUR = 0.02
@@ -76,18 +107,20 @@ export function nmwBasis(person: NmwPerson, periodStart: string, firstEmployedDa
     return { basisDate, band: null, rate: null, table: table?.label ?? null, age: null, reason: "Rate cannot be fixed", missing }
 
   const age = ageOn(person.dateOfBirth.slice(0, 10), basisDate)
-  const ageBand: NmwBand = age >= 21 ? "21plus" : age >= 18 ? "18to20" : "under18"
+  const ageBand: NmwBand =
+    age >= table.topAge ? "21plus" : age >= 21 ? "21toTop" : age >= 18 ? "18to20" : "under18"
   const done = (band: NmwBand, reason: string): NmwBasis => ({
     basisDate,
     band,
-    rate: table.rates[band],
+    rate: table.rates[band] ?? null,
     table: table.label,
     age,
     reason,
     missing,
   })
 
-  if (!person.isApprentice) return done(ageBand, `Aged ${age} on ${basisDate}: age rate`)
+  if (!person.isApprentice)
+    return done(ageBand, `Aged ${age} on ${basisDate}: ${bandLabel(ageBand, table)} rate (${table.label})`)
   if (!person.apprenticeStartDate) {
     missing.push("apprenticeship start date")
     return { basisDate, band: null, rate: null, table: table.label, age, reason: "Apprentice: start date needed", missing }
