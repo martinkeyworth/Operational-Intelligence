@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { emailLog } from "@/lib/db/schema"
 import { randomUUID } from "node:crypto"
 import { applyCeoChasePolicy, ceoChaseBlocked } from "@/lib/ceo-chase-policy-shared"
+import { applyHrSenderRule } from "@/lib/hr-sender-shared"
 import {
   EMAIL_MIN_SPACING_MS,
   createSlotScheduler,
@@ -194,15 +195,17 @@ export async function sendEmail({
     return { ok: false, skipped: "ceo-no-chase" }
   }
   const ccList = applyCeoChasePolicy(kind, cc ? (Array.isArray(cc) ? cc : [cc]).filter(Boolean) : [], { ceoOwned })
-  const replyToList = replyTo ? (Array.isArray(replyTo) ? replyTo : [replyTo]).filter(Boolean) : []
+  const requestedReplyTo = replyTo ? (Array.isArray(replyTo) ? replyTo : [replyTo]).filter(Boolean) : []
+  const hrRule = applyHrSenderRule({ from, replyTo: requestedReplyTo, ceoOwned })
+  const replyToList = hrRule.replyTo
   // Per-send From override. A verified-domain address is used as-is; an
   // unverified one (e.g. a manager on gmail) keeps the person's NAME but sends
   // from the verified default address. Defaults to the global FROM when unset.
-  const sender = from ? senderOverrideFrom(from) : { from: FROM, downgraded: false, email: null }
+  const sender = hrRule.from ? senderOverrideFrom(hrRule.from) : { from: FROM, downgraded: false, email: null }
   const fromHeader = sender.from
   // If we had to downgrade an unverified sender, make sure replies still reach
   // that person even if the caller didn't pass an explicit replyTo.
-  if (sender.downgraded && sender.email && !replyToList.includes(sender.email)) {
+  if (!hrRule.rewritten && sender.downgraded && sender.email && !replyToList.includes(sender.email)) {
     replyToList.push(sender.email)
   }
   // Recorded recipient string for the audit log (includes any cc).

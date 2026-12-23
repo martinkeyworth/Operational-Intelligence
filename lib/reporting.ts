@@ -12,7 +12,7 @@ import {
   type BusinessScorecard,
 } from "@/lib/data"
 import { getPlanProgress } from "@/lib/vision"
-import { COMPANY_DOMAIN } from "@/lib/access-types"
+import { isCompanyEmail } from "@/lib/access-types"
 import { museModel } from "@/lib/muse/muse"
 import { newCorrelationId, sanitizeStoredAiText } from "@/lib/muse/sanitize-shared"
 
@@ -58,7 +58,7 @@ export async function getCompanyRecipients(): Promise<
   const rows = await db
     .select({ name: userTable.name, email: userTable.email })
     .from(userTable)
-  return rows.filter((r) => r.email.toLowerCase().endsWith(`@${COMPANY_DOMAIN}`))
+  return rows.filter((r) => isCompanyEmail(r.email))
 }
 
 /**
