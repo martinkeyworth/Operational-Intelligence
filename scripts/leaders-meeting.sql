@@ -36,6 +36,9 @@ create table if not exists leaders_meeting_instances (
   agenda_generated_at timestamptz,
   snapshot jsonb,
   snapshot_at timestamptz,
+  -- Agenda + minutes are Google Drive documents; only their links are held here.
+  agenda_doc_url text check (agenda_doc_url is null or agenda_doc_url ~ '^https://(docs|drive)\.google\.com/'),
+  minutes_doc_url text check (minutes_doc_url is null or minutes_doc_url ~ '^https://(docs|drive)\.google\.com/'),
   created_by text not null,
   created_at timestamptz not null default now(),
   unique (series_id, meeting_date),
@@ -67,6 +70,7 @@ create table if not exists leaders_meeting_minutes (
   instance_id int not null references leaders_meeting_instances(id),
   submission_id text not null unique,
   source text not null,
+  minutes_doc_url text not null check (minutes_doc_url ~ '^https://(docs|drive)\.google\.com/'),
   payload jsonb not null,
   changes jsonb not null,
   submitted_at timestamptz not null default now()

@@ -110,6 +110,51 @@ export type Instance = {
   snapshot: Agenda | null
   snapshotAt: string | null
   cancelledReason: string | null
+  /** Agenda and minutes are Google Drive documents; the app only stores their links. */
+  agendaDocUrl: string | null
+  minutesDocUrl: string | null
+}
+
+// ---------- Drive document links ----------
+
+export type DocKind = "agenda" | "minutes"
+export const DOC_LABEL: Record<DocKind, string> = { agenda: "Agenda document", minutes: "Minutes document" }
+
+const DRIVE_HOSTS = new Set(["docs.google.com", "drive.google.com"])
+
+/** Agenda and minutes must be Google Drive / Docs links (https only). */
+export function driveUrlError(url: unknown): string | null {
+  if (typeof url !== "string" || !url.trim()) return "A Google Drive link is required."
+  if (url.length > 2000) return "That link is too long."
+  let u: URL
+  try {
+    u = new URL(url.trim())
+  } catch {
+    return "That isn't a valid link."
+  }
+  if (u.protocol !== "https:") return "The link must start with https://."
+  if (!DRIVE_HOSTS.has(u.hostname)) return "The link must be a Google Drive or Google Docs link (drive.google.com or docs.google.com)."
+  return null
+}
+
+export type DocLink = { instanceId: number; kind: DocKind; url: string }
+
+export function parseDocLink(body: unknown): Ok<DocLink> | Err {
+  if (!body || typeof body !== "object") return { ok: false, error: "Body must be a JSON object." }
+  const b = body as Record<string, unknown>
+  const instanceId = Number(b.instanceId)
+  if (!Number.isInteger(instanceId) || instanceId <= 0) return { ok: false, error: "instanceId is required." }
+  if (b.kind !== "agenda" && b.kind !== "minutes") return { ok: false, error: "kind must be agenda or minutes." }
+  const bad = driveUrlError(b.url)
+  if (bad) return { ok: false, error: bad }
+  return { ok: true, value: { instanceId, kind: b.kind, url: String(b.url).trim() } }
+}
+
+/** Minutes link belongs to a meeting that has started; agenda link to any non-cancelled meeting. */
+export function docLinkError(i: Pick<Instance, "status" | "startsAt">, kind: DocKind, nowMs: number): string | null {
+  if (i.status === "cancelled") return "This meeting was cancelled."
+  if (kind === "minutes" && nowMs < Date.parse(i.startsAt)) return "Minutes can only be linked once the meeting has started."
+  return null
 }
 
 const TRANSITIONS: Record<InstanceStatus, InstanceStatus[]> = { scheduled: ["held", "cancelled"], held: [], cancelled: [] }
@@ -429,7 +474,7 @@ export type MinutesOutcome = {
   action?: MinutesAction
   raid?: MinutesRaid
 }
-export type Minutes = { instanceId: number; submissionId: string; attendance: { email: string; present: boolean }[]; outcomes: MinutesOutcome[] }
+export type Minutes = { instanceId: number; submissionId: string; minutesDocUrl: string; attendance: { email: string; present: boolean }[]; outcomes: MinutesOutcome[] }
 
 type Ok<T> = { ok: true; value: T }
 type Err = { ok: false; error: string }
@@ -498,7 +543,9 @@ export function parseMinutes(body: unknown): Ok<Minutes> | Err {
     }
     outcomes.push(o)
   }
-  return { ok: true, value: { instanceId, submissionId, attendance, outcomes } }
+  const docBad = driveUrlError(b.minutesDocUrl)
+  if (docBad) return { ok: false, error: `minutesDocUrl: ${docBad} The minutes document lives in Google Drive; send its link.` }
+  return { ok: true, value: { instanceId, submissionId, minutesDocUrl: String(b.minutesDocUrl).trim(), attendance, outcomes } }
 }
 
 export type PlannedChange =
