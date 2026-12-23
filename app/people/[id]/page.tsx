@@ -42,6 +42,9 @@ import { EmploymentTypeCard } from "@/components/people/employment-type-card"
 import { PersonalDetailsCard } from "@/components/people/personal-details-card"
 import { loadPersonalDetails } from "@/lib/personal-details"
 import { ContractCard } from "@/components/people/contract-card"
+import { ContractReceipts } from "@/components/people/contract-receipts"
+import { loadReceipts, receiptsSchemaReady } from "@/lib/contracts/arrangements"
+import { arrangementBasis } from "@/lib/contracts/arrangement-shared"
 import { contractSchemaReady, contractWriteBlock, loadBreachFlags, loadContractHistory, loadOpenContractActions } from "@/lib/contracts/contract-register"
 import { contractGaps } from "@/lib/contracts/contract-register-shared"
 import type { EmploymentType } from "@/lib/people/types"
@@ -138,6 +141,14 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
         loadBreachFlags(barberId).catch(() => []),
       ])
     : [[], [], []]
+  const receiptsReady = contractReady ? await receiptsSchemaReady().catch(() => false) : false
+  const contractReceipts = receiptsReady ? await loadReceipts(barberId).catch(() => []) : []
+  const basis = arrangementBasis(contractHistory[0] ?? null)
+  const basisLabel = basis.ok
+    ? basis.basis === "fixed"
+      ? `Fixed amount, ${basis.frequency}. Due = the recorded amount each period.`
+      : `Percentage of confirmed takings${basis.frequencyAssumed ? " (weekly, assumed)" : `, ${basis.frequency}`}. Due = % × confirmed takings; unconfirmed weeks are a data gap, never £0.`
+    : `Not assessed: ${basis.reason}`
   const ownerRequestWeeks = user.isOwner && timeline ? requestWeeks(timeline.weeks) : []
   const requestInfo =
     user.isOwner && timeline
@@ -327,6 +338,16 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
             openActions={contractActions}
             flags={contractFlags}
             ready={contractReady}
+            writeBlock={contractWriteBlock()}
+          />
+        )}
+
+        {isHr && contractReady && contractHistory[0]?.status === "on-file" && (
+          <ContractReceipts
+            barberId={barberId}
+            basisLabel={basisLabel}
+            receipts={contractReceipts}
+            ready={receiptsReady}
             writeBlock={contractWriteBlock()}
           />
         )}
