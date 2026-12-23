@@ -1,6 +1,7 @@
 import "server-only"
 import { pool } from "@/lib/db"
 import {
+  nmwWeekFor,
   payslipToPersonWeek,
   summarise,
   wageWeekToPersonWeek,
@@ -249,5 +250,21 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
     throw e
   } finally {
     client.release()
+  }
+}
+
+export type NmwPayWeek = {
+  person: Pick<NmwPersonReport, "name" | "dateOfBirth" | "isApprentice" | "apprenticeStartDate"> | null
+  week: PersonWeek | null
+}
+
+/** Read-only NMW check for one person's pay week, using the same calculation as the HMRC extract. */
+export async function loadNmwPayWeek(barberId: number, weekEnding: string, today: string): Promise<NmwPayWeek> {
+  const report = await loadNmwReport(today)
+  const p = report.people.find((x) => x.barberId === barberId)
+  if (!p) return { person: null, week: null }
+  return {
+    person: { name: p.name, dateOfBirth: p.dateOfBirth, isApprentice: p.isApprentice, apprenticeStartDate: p.apprenticeStartDate },
+    week: nmwWeekFor(p.weeks, weekEnding),
   }
 }
