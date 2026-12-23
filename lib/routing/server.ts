@@ -19,6 +19,8 @@ import type { CpdConfirmAction } from "@/lib/cpd-chase-summary-shared"
 import { routePayConfirmSide } from "@/lib/routing/routing-shared"
 import { loadNmwReport } from "@/lib/nmw/server"
 import { buildNmwHrActions } from "@/lib/nmw/hr-actions-shared"
+import { invoiceEscalations } from "@/lib/termination-invoice-shared"
+import { loadInvoices, terminationInvoiceSchemaReady } from "@/lib/termination-invoices"
 import { ageOf, attachLinks, escalationItems, stampDates, type ActionRaidLink, type AgedItem } from "@/lib/routing/ageing-shared"
 import { loadActionRaidLinks, loadPayslipResolutions, loadStructuredSiteManagers } from "@/lib/routing/ageing-store"
 import {
@@ -363,6 +365,15 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
       items.push(...buildNmwHrActions(report.people, dir, todayIso()))
     } catch (e) {
       console.error("[routing] NMW items failed", e)
+    }
+  }
+
+  // Termination invoices unpaid after their due date → Cosmin (COO) only. No email.
+  if (!opts.payslipsFor) {
+    try {
+      if (await terminationInvoiceSchemaReady()) items.push(...invoiceEscalations(await loadInvoices(), dir))
+    } catch (e) {
+      console.error("[routing] invoice escalations failed", e)
     }
   }
 

@@ -7,6 +7,7 @@ import { getMyPayTerms } from "@/lib/pay-rates"
 import { getOutstandingWages } from "@/lib/wages"
 import { loadEmploymentStatuses } from "@/lib/people/employment-type"
 import { loadBreaches, type BreachRow } from "@/lib/hr-exception-breach"
+import { createInvoiceForTermination, terminationInvoiceSchemaReady, type CreateInvoiceResult } from "@/lib/termination-invoices"
 import {
   STATUS_LABEL,
   buildPolicePack,
@@ -22,6 +23,7 @@ import {
   termsInForce,
   type ActionSpec,
   type BreachType,
+  type ChargeResult,
   type ContractTerms,
   type ContractTermsInput,
   type PackAmounts,
@@ -465,7 +467,7 @@ export async function recordPoliceReference(routeId: number, reference: string, 
 }
 
 /** HR record that they issued the termination drafts themselves. Documents are regenerated for the real dates. */
-export async function recordTerminationIssued(routeId: number, dates: { noticeDate: string; terminationDate: string | null }, actor: { name: string }) {
+export async function recordTerminationIssued(routeId: number, dates: { noticeDate: string; terminationDate: string | null }, actor: { id: string; name: string }) {
   const r = await routeRow(routeId)
   if (!r || r.route === "police") return { ok: false as const, error: "Termination route not found." }
   if (r.status !== "drafted") return { ok: false as const, error: "Only drafted terminations can be recorded as issued." }
@@ -485,5 +487,51 @@ export async function recordTerminationIssued(routeId: number, dates: { noticeDa
     where id = ${routeId} and status = 'drafted'
   `)
   await updateActions(((r.action_ids as number[]) ?? []).map(Number), { tick: () => true, close: true })
-  return { ok: true as const, breachId: b.id, barberId, terminationDate: g.terminationDate }
+  const invoice = await raiseTerminationInvoice(routeId, b.id, barberId, route, g, actor)
+  return { ok: true as const, breachId: b.id, barberId, terminationDate: g.terminationDate, invoice }
+}
+
+/**
+ * Self-employed terminations raise their invoice as part of being issued.
+ * Employed terminations return "none" (final pay / P45 route). A failure here
+ * never undoes the issued termination; HR can retry from the breach panel.
+ */
+async function raiseTerminationInvoice(
+  routeId: number,
+  breachId: number,
+  barberId: number,
+  route: RouteKind,
+  g: Generated,
+  actor: { id: string; name: string },
+): Promise<CreateInvoiceResult | { kind: "error"; error: string }> {
+  try {
+    if (route === "termination-self-employed" && !(await terminationInvoiceSchemaReady())) return { kind: "none", reason: "The invoice tables have not been created yet." }
+    const charge = (g.pack.charge as ChargeResult | undefined) ?? { basis: "app-default" as const, label: "10% of amount owing — app default" }
+    return await createInvoiceForTermination({
+      routeId,
+      breachId,
+      barberId,
+      route,
+      terminationDate: g.terminationDate,
+      amounts: g.inputs.amounts as PackAmounts,
+      charge,
+      actor,
+    })
+  } catch (e) {
+    console.error("[breach-routes] invoice failed", e)
+    return { kind: "error", error: "The termination was recorded but its invoice could not be raised. Use “Raise invoice” on the breach to retry." }
+  }
+}
+
+/** Retry for a self-employed termination already issued without its invoice. Uses the stored issued figures. */
+export async function retryTerminationInvoice(routeId: number, actor: { id: string; name: string }) {
+  const r = await routeRow(routeId)
+  if (!r || r.route !== "termination-self-employed") return { kind: "none" as const, reason: "Only self-employed terminations are invoiced." }
+  if (r.status !== "issued") return { kind: "none" as const, reason: "Record the termination as issued first; the invoice is raised then." }
+  const barberId = Number(r.barber_id)
+  const b = (await loadBreaches([barberId])).get(barberId)?.breaches.find((x) => x.id === Number(r.breach_id))
+  if (!b) return { kind: "none" as const, reason: "Breach not found." }
+  const noticeDate = r.notice_date ? new Date(r.notice_date as string).toISOString().slice(0, 10) : londonToday()
+  const g = await generate(b, "termination-self-employed", { asOf: noticeDate, bankEvidence: null, noticeDate })
+  return raiseTerminationInvoice(routeId, b.id, barberId, "termination-self-employed", g, actor)
 }

@@ -32,6 +32,7 @@ import {
   recordPoliceReference,
   recordTerminationIssued,
 } from "@/lib/breach-routes"
+import { auditInvoiceOutcome } from "@/lib/termination-invoices"
 
 export type HrActionState = {
   ok: boolean
@@ -285,9 +286,11 @@ export async function recordTerminationIssuedAction(_prev: HrActionState, formDa
   const res = await recordTerminationIssued(g.routeId, { noticeDate, terminationDate }, g.actor)
   if (!res.ok) return fail(res.error)
   await audit({ barberId: g.barberId, entity: "breach-route", entityId: g.routeId, action: "issued", summary: `Termination recorded as issued by HR on ${noticeDate}${res.terminationDate ? `; termination date ${res.terminationDate}` : ""}.`, detail: { noticeDate, terminationDate: res.terminationDate, breachId: res.breachId }, actor: g.actor })
+  const invoiceNote = await auditInvoiceOutcome(g.barberId, g.routeId, res.breachId, res.invoice, g.actor)
   revalidatePath(`/people/${g.barberId}`)
   revalidatePath("/governance")
-  return { ok: true, message: "Recorded as issued by HR. Final documents stored on the person." }
+  revalidatePath("/admin/invoice-settings")
+  return { ok: true, message: `Recorded as issued by HR. Final documents stored on the person.${invoiceNote}` }
 }
 
 export async function recordContractTermsAction(_prev: HrActionState, formData: FormData): Promise<HrActionState> {
