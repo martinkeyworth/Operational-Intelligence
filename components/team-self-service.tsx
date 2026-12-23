@@ -43,7 +43,7 @@ export function TeamSelfService({
   )
 }
 
-function HolidayCard({ self, readOnly }: { self: SelfView; readOnly: boolean }) {
+export function HolidayCard({ self, readOnly }: { self: SelfView; readOnly: boolean }) {
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
   const [done, setDone] = useState(false)
@@ -63,7 +63,9 @@ function HolidayCard({ self, readOnly }: { self: SelfView; readOnly: boolean }) 
           <Plane className="h-4 w-4 text-muted-foreground" />
           <h3 className="text-sm font-semibold text-foreground">Holiday</h3>
         </div>
-        
+        <a href="/my-holidays" className="text-xs font-medium text-primary underline-offset-2 hover:underline">
+          My holidays
+        </a>
       </div>
       {self.barber.isApprentice ? (
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">

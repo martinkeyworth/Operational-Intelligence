@@ -17,6 +17,26 @@ import { normalizeSiteName } from "@/lib/brands"
 import { RTB_PER_BARBER } from "@/lib/capacity-config"
 import { getCurrentOperatingWeek } from "@/lib/data"
 import { currentPeriod } from "@/lib/learning-types"
+import { excludeOwnRequests, type MyRequestRow } from "@/lib/my-holidays-shared"
+
+/** A person's own holiday requests from the start of last year onwards, all
+ *  statuses (pending, approved, declined, cancelled), for /my-holidays. */
+export async function getMyHolidayRequests(barberId: number): Promise<MyRequestRow[]> {
+  const from = `${new Date().getFullYear() - 1}-01-01`
+  const rows = await db
+    .select({
+      id: leaveRequests.id,
+      startDate: leaveRequests.startDate,
+      endDate: leaveRequests.endDate,
+      days: leaveRequests.days,
+      status: leaveRequests.status,
+      reason: leaveRequests.reason,
+    })
+    .from(leaveRequests)
+    .where(and(eq(leaveRequests.barberId, barberId), eq(leaveRequests.kind, "holiday"), gte(leaveRequests.startDate, from)))
+    .orderBy(asc(leaveRequests.startDate))
+  return rows.map((r) => ({ ...r, startDate: String(r.startDate), endDate: String(r.endDate) }))
+}
 
 // ---------------------------------------------------------------------------
 // TEAM AREA  —  self-service HR + performance hub for barbers & apprentices.
@@ -81,13 +101,16 @@ export async function getPendingHolidayApprovals(
       reason: leaveRequests.reason,
       createdAt: leaveRequests.createdAt,
       managerUserId: barbers.managerUserId,
+      requesterUserId: barbers.userId,
     })
     .from(leaveRequests)
     .innerJoin(barbers, eq(barbers.id, leaveRequests.barberId))
     .where(and(eq(leaveRequests.kind, "holiday"), eq(leaveRequests.status, "Pending")))
     .orderBy(asc(leaveRequests.startDate))
 
-  const mine = seeAll ? rows : rows.filter((r) => r.managerUserId === userId)
+  // The viewer's own requests live in /my-holidays, never in the queue they manage.
+  const others = excludeOwnRequests(rows, userId)
+  const mine = seeAll ? others : others.filter((r) => r.managerUserId === userId)
   return mine.map((r) => {
     const noticeDays = noticeDaysBetween(r.createdAt, r.startDate)
     return {

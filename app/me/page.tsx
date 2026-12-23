@@ -8,6 +8,7 @@ import { ChevronRight } from "lucide-react"
 import { isHrUser } from "@/lib/access-rules"
 import { PayOversightCard } from "@/components/pay/pay-oversight-card"
 import { MyWeeklyPay } from "@/components/pay/my-weekly-pay"
+import { MY_HOLIDAYS_HREF, MY_HOLIDAYS_LABEL, hasMyHolidays } from "@/lib/my-holidays-shared"
 
 export const metadata = {
   title: "Me · LTZ Governance",
@@ -34,6 +35,20 @@ export default async function MeHubPage() {
       />
       <div className="grid grid-cols-1 gap-4 px-5 py-6 md:grid-cols-2 md:px-8 xl:grid-cols-3">
         <MyWeeklyPay user={{ id: user.id, name: user.name }} />
+        {hasMyHolidays(user) && (
+          <Link
+            href={MY_HOLIDAYS_HREF}
+            className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-4 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+          >
+            <span className="flex flex-col gap-1">
+              <span className="text-base font-semibold text-foreground">{MY_HOLIDAYS_LABEL}</span>
+              <span className="text-sm leading-relaxed text-muted-foreground">
+                Your balance, book holiday and see your requests.
+              </span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </Link>
+        )}
         {cards.map((c) => (
           <HubCard key={c.key} card={c} />
         ))}
