@@ -24,7 +24,46 @@ test("rate tables: correct table by date incl. pre-loaded April 2027", () => {
   assert.equal(tableOn("2027-04-01")?.rates["18to20"], 11.27)
   assert.equal(tableOn("2027-04-01")?.rates.apprentice, 8.31)
   assert.equal(tableOn("2025-01-01")?.rates.apprentice, 6.4)
-  assert.equal(tableOn("2024-01-01"), null)
+  assert.equal(tableOn("2024-01-01")?.label, "April 2023")
+  assert.equal(tableOn("2020-03-31"), null)
+})
+
+test("historical: each week checked against the rate in force at that time", () => {
+  assert.equal(tableOn("2020-06-06")?.rates.apprentice, 4.15)
+  assert.equal(tableOn("2021-03-31")?.label, "April 2020")
+  assert.equal(tableOn("2021-04-01")?.rates.apprentice, 4.3)
+  assert.equal(tableOn("2022-04-01")?.rates["21plus"], 9.5)
+  assert.equal(tableOn("2023-04-01")?.rates["18to20"], 7.49)
+  assert.equal(tableOn("2024-03-31")?.rates["21plus"], 10.42)
+  assert.equal(tableOn("2024-04-01")?.rates["21plus"], 11.44)
+})
+
+test("historical: top age 25 (2020), 23 (2021-23), 21 (2024+)", () => {
+  const p = { dateOfBirth: "1998-01-01", isApprentice: false, apprenticeStartDate: null }
+  const b2020 = nmwBasis(p, "2020-06-07") // aged 22
+  assert.equal(b2020.band, "21toTop")
+  assert.equal(b2020.rate, 8.2)
+  const b2021 = nmwBasis(p, "2021-06-06") // aged 23
+  assert.equal(b2021.band, "21plus")
+  assert.equal(b2021.rate, 8.91)
+  const y = { dateOfBirth: "2001-06-01", isApprentice: false, apprenticeStartDate: null }
+  assert.equal(nmwBasis(y, "2023-05-01").band, "21toTop") // aged 21
+  assert.equal(nmwBasis(y, "2023-05-01").rate, 10.18)
+  assert.equal(nmwBasis(y, "2024-05-01").band, "21plus") // aged 22, top age now 21
+  assert.equal(nmwBasis(y, "2024-05-01").rate, 11.44)
+})
+
+test("historical: apprentice in 2022 first year gets that year's apprentice rate", () => {
+  const p = { dateOfBirth: "2000-01-01", isApprentice: true, apprenticeStartDate: "2022-01-10" }
+  assert.equal(nmwBasis(p, "2022-05-01").rate, 4.81)
+  assert.equal(nmwBasis(p, "2023-01-10").band, "21plus") // first year over, aged 23
+  assert.equal(nmwBasis(p, "2023-01-10").rate, 9.5)
+})
+
+test("historical: before April 2020 there is no table — gap, never today's rate", () => {
+  const b = nmwBasis(jake, "2019-12-01")
+  assert.equal(b.rate, null)
+  assert.ok(b.missing.some((m) => m.includes("statutory rate table")))
 })
 
 test("basis: apprentice under 19 gets apprentice rate", () => {
