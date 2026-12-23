@@ -101,7 +101,8 @@ test("population is evidence-based, not a fixed list, and merges stated periods"
 test("Martin's list: years recorded, unstated type flagged, Brodie closed 2018", () => {
   const by = (k: string) => STATED_PERIODS.find((p) => p.key === k)!
   assert.equal(by("luke-apprentice").fromYear, 2019)
-  assert.equal(by("ravi-apprentice").fromYear, 2020)
+  assert.equal(by("ravi-apprentice").fromYear, 2021)
+  assert.equal(by("ravi-apprentice").toYear ?? null, null)
   assert.equal(by("martin-listed").fromYear, 2017)
   assert.deepEqual([by("brodie-best-listed").fromYear, by("brodie-best-listed").toYear], [2017, 2018])
   assert.ok(nmwApplies("apprentice-or-employed"))

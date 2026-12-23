@@ -89,10 +89,10 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Ravi Bhachoo",
     kind: "apprentice",
     role: "Apprentice barber",
-    fromYear: 2020,
+    fromYear: 2021,
     status: "closed",
-    source: LISTED,
-    note: "Listed by Martin as 2020 to (end date unknown). Apprentice first; NMW record covers this period only.",
+    source: CORRECTED,
+    note: "Apprentice from 2021 (corrected by Martin 23 Dec 2026; earlier list said 2020). End date unknown. Apprentice first; NMW record covers this period only.",
   },
   {
     ...base,
