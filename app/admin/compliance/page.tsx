@@ -8,6 +8,9 @@ import { ComplianceIssueCard } from "@/components/compliance-issue-card"
 import { RaiseIssueForm, RunChecksButton } from "@/components/compliance-controls"
 import { getIssues, getWageReconciliation, getWeekCompliance, COMPLIANCE_START_WEEK } from "@/lib/compliance"
 import { WageReconciliationPanel } from "@/components/wage-reconciliation-panel"
+import { NmwComplianceSummaryCard } from "@/components/nmw/nmw-compliance-summary"
+import { loadNmwReport } from "@/lib/nmw/server"
+import { summariseForCompliance } from "@/lib/nmw/summary-shared"
 import { REVIEW_REQUIRED_NOTE } from "@/lib/compliance-shared"
 import { londonToday } from "@/lib/pay-rates"
 import { addDaysIso, dayOfWeek, isIsoDate, weekEndingFor } from "@/lib/rota-shared"
@@ -30,10 +33,11 @@ export default async function CompliancePage({
   const weekEnding = requested && requested <= lastWeek ? requested : lastWeek
   const showClosed = params.show === "closed"
 
-  const [week, issues, reconciliation] = await Promise.all([
+  const [week, issues, reconciliation, nmw] = await Promise.all([
     getWeekCompliance(weekEnding),
     getIssues({ status: showClosed ? "all" : "open" }),
     getWageReconciliation(),
+    loadNmwReport(today),
   ])
   const people = week.rows.map((r) => ({ barberId: r.person.barberId, name: r.person.name }))
   const hrefFor = (w: string, show = params.show) => `/admin/compliance?week=${w}${show ? `&show=${show}` : ""}`
@@ -58,6 +62,12 @@ export default async function CompliancePage({
         <p className="rounded-md border border-border bg-secondary px-4 py-3 text-sm leading-relaxed text-foreground">
           {REVIEW_REQUIRED_NOTE}
         </p>
+
+        <NmwComplianceSummaryCard
+          summary={summariseForCompliance(nmw.people)}
+          windowStart={nmw.windowStart}
+          completenessNote={nmw.completenessNote}
+        />
 
         <WageReconciliationPanel rec={reconciliation} />
 
