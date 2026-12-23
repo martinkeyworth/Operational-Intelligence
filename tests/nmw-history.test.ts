@@ -38,7 +38,7 @@ test("Cosmin: on payroll up to Feb 2022, gap flagged, then COO from Jul 2025", (
 test("Daniel Somerset left: employed 2021-2024 period is closed", () => {
   const d = byKey("daniel-somerset-employed")
   assert.equal(d.status, "closed")
-  assert.equal(d.barberId, null)
+  assert.equal(d.barberId, 28)
   assert.match(d.note ?? "", /Left the business/)
 })
 
@@ -55,15 +55,15 @@ test("Luke and Ravi: apprentice period NMW-checked, self-employed period not", (
   }
 })
 
-test("Tom Woods: shell apprentice record, not on the system, every gap flagged", () => {
+test("Tom Woods: historical inactive record #29, every gap flagged", () => {
   const t = byKey("tom-woods-apprentice")
-  assert.equal(t.barberId, null)
+  assert.equal(t.barberId, 29)
   assert.equal(t.kind, "apprentice")
   const gaps = periodGaps(t, noEvidence)
   for (const g of ["start date", "end date", "date of birth", "apprenticeship start date", "weekly gross pay for the period"]) {
     assert.ok(gaps.includes(g), g)
   }
-  assert.ok(gaps.some((g) => g.startsWith("personnel record")))
+  assert.ok(!gaps.some((g) => g.startsWith("personnel record")))
   assert.equal(periodInWindow(t, "2020-12-23"), true)
 })
 
@@ -96,11 +96,11 @@ test("population is evidence-based, not a fixed list, and merges stated periods"
   assert.ok(names.includes("Luke Dilly"))
   const jakeEvidence = pop.find((p) => p.personName === "Jake Wright")!.evidence as string[]
   assert.ok(jakeEvidence.includes("apprentice-flag") && jakeEvidence.includes("apprentice-start-date"))
-  assert.equal(pop.find((p) => p.personName === "Tom Wood")!.onSystem, false)
+  assert.equal(pop.find((p) => p.personName === "Tom Wood")!.onSystem, true)
   for (const n of ["Brodie Best", "Archie (surname not recorded)", "Martin Wallis-Keyworth", "Cosmin Sustar", "Finlay Wattam", "Leighton Beaumont Linnett"]) {
     assert.ok(names.includes(n), `${n} on the apprentice/employed list`)
   }
-  assert.equal(pop.find((p) => p.personName === "Brodie Best")!.onSystem, false)
+  assert.equal(pop.find((p) => p.personName === "Brodie Best")!.onSystem, true)
   assert.equal(new Set(pop.map((p) => p.key)).size, pop.length)
 })
 

@@ -41,7 +41,7 @@ test("Cosmin and Daniel on payroll from April 2021; Connor is a shell apprentice
   assert.equal(period("cosmin-employed").toMonth, "2022-02")
   assert.equal(period("daniel-somerset-employed").fromMonth, "2021-04")
   const c = period("connor-breen-apprentice")
-  assert.equal(c.barberId, null)
+  assert.equal(c.barberId, 27)
   assert.equal(c.kind, "apprentice")
   const gaps = periodGaps(c, { dateOfBirth: null, apprenticeStartDate: null, payslips: 0, wageWeeks: 0, evidenceWeeks: 1 })
   assert.ok(gaps.includes("start date"))
