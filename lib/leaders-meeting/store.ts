@@ -9,6 +9,8 @@ import { escalationFor, isLive } from "@/lib/raid/raid-shared"
 import { viewAll } from "@/lib/decisions/decision-shared"
 import { SEED_DECISIONS } from "@/lib/decisions/seed-shared"
 import { loadEvents } from "@/lib/decisions/store"
+import { invoiceStandingItems } from "@/lib/termination-invoice-shared"
+import { loadInvoices, terminationInvoiceSchemaReady } from "@/lib/termination-invoices"
 import {
   COSMIN,
   HR_LEAD,
@@ -170,10 +172,12 @@ export async function loadAgendaInput(meetingDate: string, nowMs: number) {
     status: d.status,
   }))
   const tax = taxRows[0]
+  const invoices = (await terminationInvoiceSchemaReady().catch(() => false)) ? await loadInvoices().catch(() => []) : []
   const standing: StandingInput[] = [
     { key: "pay-nmw", title: "Pay and NMW exceptions", summary: `${Number(hrRows[0]?.n ?? 0)} open HR pay/NMW actions (detail on /admin/compliance/nmw)`, owner: HR_LEAD },
     { key: "breaches", title: "Breaches", summary: `${Number(breachRows[0]?.n ?? 0)} recorded`, owner: HR_LEAD },
     { key: "taxassist", title: "TaxAssist payroll", summary: tax ? `Latest run w/e ${ymd(tax.week_end)}: ${String(tax.status).replace(/_/g, " ")}` : "No run drafted yet", owner: COSMIN },
+    ...invoiceStandingItems(invoices).map((s) => ({ key: s.key, title: s.title, summary: s.summary, owner: s.escalated ? COSMIN : HR_LEAD })),
   ]
   return { meetingDate, generatedAt: new Date(nowMs).toISOString(), raid, actions, decisions, standing }
 }

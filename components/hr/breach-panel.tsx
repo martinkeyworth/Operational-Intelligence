@@ -430,7 +430,9 @@ export function BreachPanel({
   writeBlock,
   routes = {},
   contractTerms = null,
+  invoicesByBreach = {},
 }: {
+  invoicesByBreach?: Record<number, { id: number; number: string; statusLabel: string; balancePence: number }>
   barberId: number
   personName: string
   breaches: BreachView[]
@@ -530,6 +532,15 @@ export function BreachPanel({
                 <RouteBlock barberId={barberId} route={routes[b.id]} canAct={canPlace && !writeBlock} />
               ) : (
                 b.breachType && canPlace && !writeBlock && <GenerateRouteForm barberId={barberId} breachId={b.id} />
+              )}
+              {invoicesByBreach[b.id] && (
+                <p className="text-sm text-foreground">
+                  Invoice{" "}
+                  <a href={`#invoice-${invoicesByBreach[b.id].id}`} className="font-medium underline underline-offset-4">
+                    {invoicesByBreach[b.id].number}
+                  </a>{" "}
+                  · {invoicesByBreach[b.id].statusLabel} · balance {fmtPence(invoicesByBreach[b.id].balancePence)}
+                </p>
               )}
               {canPlace && !writeBlock && (
                 <div className="flex flex-col gap-2">

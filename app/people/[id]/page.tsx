@@ -31,7 +31,10 @@ import { hrReportLinkFor } from "@/lib/hr-report-shared"
 import { getReportableIds } from "@/lib/hr-report"
 import { breachExcludedBarberIds, breachPanelProps, hrWriteBlock, loadBreaches } from "@/lib/hr-exception-breach"
 import { BreachPanel } from "@/components/hr/breach-panel"
-import { loadContractTerms, loadRoutes } from "@/lib/breach-routes"
+import { loadContractTerms, loadRoutes, type RouteView } from "@/lib/breach-routes"
+import { DebtsPanel, InvoicePanel } from "@/components/hr/invoice-panel"
+import { loadInvoices, loadIssuer, loadPersonDebts, terminationInvoiceSchemaReady } from "@/lib/termination-invoices"
+import { INVOICE_STATUS_LABEL, bankDetailsComplete } from "@/lib/termination-invoice-shared"
 import { chargeFor, termsInForce } from "@/lib/breach-routes-shared"
 import { canPlaceBreach } from "@/lib/breach-shared"
 import { personLevel, personStatus } from "@/lib/people-tab-shared"
@@ -144,6 +147,19 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
         recordedByName: termsNow.recordedByName,
       }
     : null
+  const invoiceReady = isHr ? await terminationInvoiceSchemaReady().catch(() => false) : false
+  const [invoices, debts, issuer, invoiceBlock] = invoiceReady
+    ? await Promise.all([
+        breachData ? loadInvoices({ barberIds: [barberId] }, today).catch(() => []) : Promise.resolve([]),
+        loadPersonDebts(barberId).catch(() => []),
+        loadIssuer().catch(() => null),
+        hrWriteBlock(),
+      ])
+    : [[], [], null, null]
+  const invoicedRoutes = new Set(invoices.map((i) => i.routeId))
+  const missingInvoices = [...(breachRoutes as Map<number, RouteView>).values()]
+    .filter((r) => r.route === "termination-self-employed" && r.status === "issued" && !invoicedRoutes.has(r.id))
+    .map((r) => ({ routeId: r.id, breachId: r.breachId }))
   const canEditEmployment = canEditEmploymentType(user)
   const historyEditor = isHr ? await loadHistoryEditor(barberId).catch(() => null) : null
   const canPlan = canRatePbc(user, person.managerUserId)
@@ -292,8 +308,23 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
             {...breachPanelProps(breachData.get(barberId))}
             routes={Object.fromEntries(breachRoutes)}
             contractTerms={contractTerms}
+            invoicesByBreach={Object.fromEntries(
+              invoices.map((i) => [i.breachId, { id: i.id, number: i.number, statusLabel: INVOICE_STATUS_LABEL[i.status], balancePence: i.balancePence }]),
+            )}
           />
         )}
+
+        {invoiceReady && breachData && (
+          <InvoicePanel
+            barberId={barberId}
+            invoices={invoices}
+            missing={missingInvoices}
+            bankComplete={issuer ? bankDetailsComplete(issuer) : false}
+            writeBlock={invoiceBlock}
+            today={today}
+          />
+        )}
+        {invoiceReady && <DebtsPanel debts={debts} writeBlock={invoiceBlock} />}
 
         <LinkList id="history" title="Employment history & documents" links={history} />
 

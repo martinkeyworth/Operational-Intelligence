@@ -46,6 +46,8 @@ export type RoutingRule =
   | "pay-made-manager"
   /** An action explicitly owned by the CEO himself (e.g. his own banking task). Never an escalation. */
   | "ceo-own"
+  /** A termination invoice still unpaid after its due date: escalated to Cosmin (COO) only. */
+  | "breach-invoice-overdue"
 
 export type RoutedCategory =
   | "Training"
