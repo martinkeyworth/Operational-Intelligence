@@ -1,8 +1,10 @@
 -- Weekly leaders meeting (series, instances, Muse minutes, decisions, audit).
 -- Additive only. Apply ONLY after the PR is merged, via:
 --   node scripts/apply-migration.mjs scripts/leaders-meeting.sql --apply
--- Seeds the series (Mondays 08:30 Europe/London, chair Cosmin, five leaders) and
--- the first instance: Monday 29 December 2026 08:30 UK time.
+-- Seeds the series (chair Cosmin, five leaders, 08:30 Europe/London) and its first
+-- instance: a one-off on Tuesday 29 December 2026 08:30 UK time. The weekly series
+-- then runs on Mondays 08:30 UK time from Monday 4 January 2027 (Martin, 23 Dec 2026).
+-- `weekday` is the recurring weekday; `first_date` is the one-off first instance.
 
 begin;
 

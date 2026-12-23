@@ -26,14 +26,23 @@ export const ESCALATE_TO: Person = COSMIN
 export const SERIES = {
   key: "weekly-leaders",
   title: "Weekly leaders meeting",
-  /** ISO weekday: 1 = Monday. */
+  /** ISO weekday of the recurring series: 1 = Monday. */
   weekday: 1,
   localTime: "08:30",
   durationMinutes: 60,
   chair: COSMIN,
   attendees: LEADERS,
+  /** One-off first instance (a Tuesday, per Martin 23 Dec 2026). */
   firstDate: "2026-12-29",
+  /** Weekly Monday series starts here. */
+  recurringFrom: "2027-01-04",
 } as const
+
+/** True when `date` is a meeting day: the one-off first date, or a Monday on/after recurringFrom. */
+export function isMeetingDate(date: string): boolean {
+  if (date === SERIES.firstDate) return true
+  return date >= SERIES.recurringFrom && isoWeekday(date) === SERIES.weekday
+}
 
 export const isLeaderEmail = (email: string | null | undefined) =>
   !!email && LEADERS.some((p) => p.email === email.trim().toLowerCase())
@@ -68,12 +77,12 @@ export function londonToUtc(date: string, hhmm: string): string {
   return new Date(guess).toISOString()
 }
 
-/** "Monday 29 December 2026, 08:30 UK time". */
+/** "Tuesday 29 December 2026, 08:30 UK time". */
 export function fmtUk(iso: string): string {
   const d = new Date(iso)
   const day = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d)
   const time = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d)
-  return `${day}, ${time} UK time`
+  return `${day.replace(",", "")}, ${time} UK time`
 }
 
 const isoWeekday = (date: string) => ((new Date(ymdMs(date)).getUTCDay() + 6) % 7) + 1
@@ -84,8 +93,8 @@ export const instanceStart = (date: string) => londonToUtc(date, SERIES.localTim
 export function nextMeetingDate(nowMs: number): string {
   let d = londonDate(nowMs)
   if (d < SERIES.firstDate) d = SERIES.firstDate
-  for (let i = 0; i < 8; i++) {
-    if (isoWeekday(d) === SERIES.weekday && Date.parse(instanceStart(d)) > nowMs) return d
+  for (let i = 0; i < 14; i++) {
+    if (isMeetingDate(d) && Date.parse(instanceStart(d)) > nowMs) return d
     d = ymd(ymdMs(d) + DAY)
   }
   return d
