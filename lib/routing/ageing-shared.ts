@@ -6,6 +6,7 @@ import {
   findDuplicates,
   isLive,
   isTerminal,
+  normaliseTitle,
   validateDraft,
   type Level,
   type RaidDraft,
@@ -179,6 +180,8 @@ export type ActionRaidLink = {
 export type AgeingOp =
   | { op: "create"; actionKey: string; draft: RaidDraft; stage: Stage }
   | { op: "link-existing"; actionKey: string; raidItemId: number; stage: Stage }
+  /** Links to the RAID item created earlier in the same run for `primaryActionKey`. */
+  | { op: "link-planned"; actionKey: string; primaryActionKey: string; stage: Stage }
   | { op: "escalate"; actionKey: string; raidItemId: number; from: Stage; to: Stage }
   | { op: "close"; actionKey: string; raidItemId: number }
   | { op: "settle"; actionKey: string; raidItemId: number }
@@ -212,6 +215,7 @@ export function planAgeing(input: {
   const aged: AgedItem[] = []
   const outstandingKeys = new Set<string>()
   const seen = new Set<string>()
+  const plannedByTitle = new Map<string, string>()
 
   for (const item of items) {
     if (seen.has(item.key)) continue
@@ -257,11 +261,20 @@ export function planAgeing(input: {
       continue
     }
     const existing = matchingOpenRaid(draft, raid)
-    ops.push(
-      existing
-        ? { op: "link-existing", actionKey: item.key, raidItemId: existing.id, stage: age.stage }
-        : { op: "create", actionKey: item.key, draft, stage: age.stage },
-    )
+    if (existing) {
+      ops.push({ op: "link-existing", actionKey: item.key, raidItemId: existing.id, stage: age.stage })
+      continue
+    }
+    // Two new items with the same title in one run would hit raid_items_live_title
+    // on the second insert (21 Dec 2026 failure). Link the later one to the first.
+    const titleKey = `${draft.type}|${normaliseTitle(draft.title)}`
+    const primary = plannedByTitle.get(titleKey)
+    if (primary) {
+      ops.push({ op: "link-planned", actionKey: item.key, primaryActionKey: primary, stage: age.stage })
+      continue
+    }
+    plannedByTitle.set(titleKey, item.key)
+    ops.push({ op: "create", actionKey: item.key, draft, stage: age.stage })
   }
 
   for (const link of links) {
@@ -355,6 +368,7 @@ export function summarisePlan(ops: AgeingOp[]) {
   return {
     create: by("create"),
     linkExisting: by("link-existing"),
+    linkPlanned: by("link-planned"),
     escalate: by("escalate"),
     close: by("close"),
     settle: by("settle"),
