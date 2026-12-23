@@ -41,6 +41,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { canSeeApprenticeRota } from "./access-rules"
+import { MY_HOLIDAYS_HREF, MY_HOLIDAYS_LABEL, hasMyHolidays } from "./my-holidays-shared"
 import { canSeeAutomationHub } from "./ownership-shared"
 import { canSeeFeedHealth, canSeeFeeds } from "./feeds/access-shared"
 import { canSeeRaid } from "./raid/raid-shared"
@@ -138,6 +139,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
     items: [
       { href: "/me", label: "Me", icon: UserRound },
       { href: "/this-week", label: "This week", icon: CalendarCheck },
+      ...(hasMyHolidays(user) ? [{ href: MY_HOLIDAYS_HREF, label: MY_HOLIDAYS_LABEL, icon: Plane }] : []),
     ],
   })
 
@@ -226,7 +228,8 @@ export function buildNavSections(user: NavUser): NavSection[] {
       description: "CPD and training, 360, 1-2-1s, your learning plan, holiday and sickness.",
       items: [
         { href: "/team", label: "Overview", icon: UserRound },
-        { href: "/team#holiday", label: "Holiday & sickness", icon: Plane },
+        { href: MY_HOLIDAYS_HREF, label: MY_HOLIDAYS_LABEL, icon: Plane },
+        { href: "/team#sickness", label: "Sickness", icon: CalendarDays },
         { href: "/team#one-to-one", label: "1-2-1s", icon: CalendarDays },
         { href: "/team#three-sixty", label: "360 feedback", icon: MessagesSquare },
         { href: "/team#my-development", label: "CPD & training", icon: GraduationCap },

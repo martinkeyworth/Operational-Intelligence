@@ -147,6 +147,7 @@ export default async function TeamHomePage({
       <div className="space-y-6 px-5 py-6 md:px-8">
         <PageContents
           items={[
+            { href: "/my-holidays", label: "My holidays" },
             { href: "#holiday", label: "Holiday & sickness" },
             { href: "#one-to-one", label: "1-2-1 & 360" },
             { href: "#my-development", label: "CPD & training" },

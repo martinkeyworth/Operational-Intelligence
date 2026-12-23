@@ -246,6 +246,7 @@ export async function requestHoliday(formData: FormData) {
       })
 
       revalidatePath("/team")
+  revalidatePath("/my-holidays")
       revalidatePath("/approvals")
       return { ok: true, autoApproved: true }
     }
@@ -278,6 +279,7 @@ export async function requestHoliday(formData: FormData) {
       })
 
       revalidatePath("/team")
+  revalidatePath("/my-holidays")
       return { ok: true, autoDeclined: true, error: declineReason }
     }
     // No leadership clash → fall through to the normal site-cap + Pending flow.
@@ -325,6 +327,7 @@ export async function requestHoliday(formData: FormData) {
     })
 
     revalidatePath("/team")
+  revalidatePath("/my-holidays")
     return { ok: true, autoDeclined: true, error: declineReason }
   }
 
@@ -353,6 +356,7 @@ export async function requestHoliday(formData: FormData) {
   })
 
   revalidatePath("/team")
+  revalidatePath("/my-holidays")
   return { ok: true }
 }
 
@@ -406,6 +410,7 @@ export async function logSickness(formData: FormData) {
   })
 
   revalidatePath("/team")
+  revalidatePath("/my-holidays")
   return { ok: true }
 }
 
@@ -483,6 +488,7 @@ export async function decideLeaveScoped(formData: FormData) {
   revalidatePath("/admin/team")
   revalidatePath("/people", "layout")
   revalidatePath("/team")
+  revalidatePath("/my-holidays")
   return { ok: true }
 }
 
@@ -575,6 +581,7 @@ export async function cancelLeave(formData: FormData) {
   }
 
   revalidatePath("/team")
+  revalidatePath("/my-holidays")
   revalidatePath("/approvals")
   revalidatePath("/admin/team")
   revalidatePath("/people", "layout")
@@ -679,6 +686,7 @@ export async function changeHoliday(formData: FormData) {
     })
 
     revalidatePath("/team")
+  revalidatePath("/my-holidays")
     revalidatePath("/approvals")
     revalidatePath("/admin/team")
     revalidatePath("/people", "layout")
@@ -741,6 +749,7 @@ export async function changeHoliday(formData: FormData) {
   })
 
   revalidatePath("/team")
+  revalidatePath("/my-holidays")
   revalidatePath("/approvals")
   revalidatePath("/admin/team")
   revalidatePath("/people", "layout")
@@ -797,5 +806,6 @@ export async function submitThreeSixtyNominees(formData: FormData) {
   })
 
   revalidatePath("/team")
+  revalidatePath("/my-holidays")
   return { ok: true }
 }

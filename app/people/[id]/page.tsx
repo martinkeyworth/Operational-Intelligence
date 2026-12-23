@@ -187,7 +187,8 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
 
   const time: RecordLink[] = []
   if (isSelf) {
-    time.push({ href: "/team#holiday", label: "Holiday and sickness", detail: "Book holiday and see your balance." })
+    time.push({ href: "/my-holidays", label: "My holidays", detail: "Book holiday, see your balance and your requests." })
+    time.push({ href: "/team#sickness", label: "Sickness", detail: "Log sickness and see your record." })
   } else if (level === "manager") {
     time.push({ href: "/approvals", label: "Holiday approvals", detail: "Requests waiting for your decision." })
   }
