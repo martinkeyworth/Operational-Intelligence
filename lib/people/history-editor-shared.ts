@@ -35,7 +35,7 @@ export const BASIS_LABEL: Record<EvidenceBasis, string> = {
 }
 
 export const ROLE_VALUES = ["Apprentice", "Junior Barber", "Barber", "Senior Barber", "Manager", "COO"] as const
-export const EMPLOYMENT_VALUES = ["employed", "self-employed"] as const
+export const EMPLOYMENT_VALUES = ["employed", "self-employed", "sublet"] as const
 
 /** Form token for "ended / none" (null in history: employment ended, no manager). */
 export const NONE = "__none__"
@@ -189,7 +189,7 @@ export function describeValue(
   if (value == null) return attr === "managerId" ? "No manager" : attr === "employmentType" ? "Ended / not evidenced" : "Not set"
   switch (attr) {
     case "employmentType":
-      return value === "employed" ? "Employed" : value === "self-employed" ? "Self-employed" : String(value)
+      return value === "employed" ? "Employed" : value === "self-employed" ? "Self-employed" : value === "sublet" ? "Sublet" : String(value)
     case "siteId":
       return names.sites[Number(value)] ?? `Site ${value}`
     case "managerId":

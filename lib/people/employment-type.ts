@@ -66,7 +66,7 @@ export async function loadEmploymentStatuses(today: string, barberIds?: number[]
     const list = byBarber.get(id) ?? []
     list.push({
       id: Number(h.id),
-      value: v === "employed" || v === "self-employed" ? (v as EmploymentType) : null,
+      value: v === "employed" || v === "self-employed" || v === "sublet" ? (v as EmploymentType) : null,
       effectiveFrom: iso(h.effective_from),
       dateEvidenced: Boolean(h.date_evidenced),
       evidence: h.evidence == null ? null : String(h.evidence),

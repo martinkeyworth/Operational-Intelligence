@@ -19,7 +19,7 @@ export const BREACH_TYPE_ROUTE: Record<BreachType, string> = {
 }
 export const isBreachType = (v: unknown): v is BreachType => v === "fraud" || v === "non-fraud"
 
-export type EmploymentKindLike = "employed" | "self-employed" | "unevidenced"
+export type EmploymentKindLike = "employed" | "self-employed" | "sublet" | "unevidenced"
 export type RouteKind = "police" | "termination-employed" | "termination-self-employed"
 
 export const ROUTE_LABEL: Record<RouteKind, string> = {
@@ -32,10 +32,11 @@ export const ROUTE_LABEL: Record<RouteKind, string> = {
 export function routeFor(type: BreachType, employment: EmploymentKindLike): { ok: true; route: RouteKind } | { ok: false; error: string } {
   if (type === "fraud") return { ok: true, route: "police" }
   if (employment === "employed") return { ok: true, route: "termination-employed" }
-  if (employment === "self-employed") return { ok: true, route: "termination-self-employed" }
+  // Sublet holders are on a commercial (non-employment) agreement: same contract-termination route.
+  if (employment === "self-employed" || employment === "sublet") return { ok: true, route: "termination-self-employed" }
   return {
     ok: false,
-    error: "Record this person's employment type (employed or self-employed) with evidence first. The termination route depends on it.",
+    error: "Record this person's employment type (employed, self-employed or sublet) with evidence first. The termination route depends on it.",
   }
 }
 
