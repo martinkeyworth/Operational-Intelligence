@@ -43,6 +43,11 @@ export default async function NmwPage() {
         <Stat label="Insufficient data" value={String(t.insufficient)} note="not checked — not a pass" tone={t.insufficient ? "warn" : undefined} />
       </dl>
 
+      {report.completenessNote ? (
+        <p role="status" className="text-pretty rounded-md border border-border bg-muted p-3 text-sm font-medium leading-relaxed text-foreground">
+          {report.completenessNote}
+        </p>
+      ) : null}
       <p className="text-pretty text-sm leading-relaxed text-muted-foreground">{POPULATION_CAVEAT}</p>
 
       <section aria-label="People" className="flex flex-col gap-3">

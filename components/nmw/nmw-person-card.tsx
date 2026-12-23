@@ -50,7 +50,8 @@ export function NmwPersonCard({ person: p }: { person: NmwPersonReport }) {
             <ul className="flex flex-col gap-1 text-sm">
               {p.periods.map((x) => (
                 <li key={x.period.key} className="leading-relaxed">
-                  <span className="font-medium capitalize">{x.period.kind}</span> — {x.label}
+                  <span className="font-medium capitalize">{x.period.kind.replace(/-/g, " ")}</span> — {x.label}
+                  {x.inWindow ? null : <span className="text-muted-foreground"> · outside the six-year window (kept on the list)</span>}
                   {x.gaps.length ? <span className="text-muted-foreground"> · still needed: {x.gaps.join(", ")}</span> : null}
                 </li>
               ))}

@@ -3,7 +3,7 @@
  * download route and the tests produce identical output.
  */
 import { NMW_RESULT_LABEL } from "@/lib/nmw/nmw-shared"
-import { POPULATION_CAVEAT } from "@/lib/nmw/history-shared"
+import { POPULATION_CAVEAT, nmwApplies } from "@/lib/nmw/history-shared"
 import type { NmwReport } from "@/lib/nmw/server"
 
 /** CSV cell with spreadsheet-formula neutralising. */
@@ -83,14 +83,16 @@ export function buildExtractFiles(report: NmwReport): ExtractFile[] {
   )
 
   const periods = csv(
-    ["Person", "Kind", "Period", "Status", "NMW applies", "Source", "Note", "Still needed"],
+    ["Person", "Record in app", "Kind", "Period", "Status", "In six-year window", "NMW applies", "Source", "Note", "Still needed"],
     report.people.flatMap((p) =>
       p.periods.map((x) => [
         p.name,
+        p.barberId == null ? "No (shell record)" : `Yes (#${p.barberId})`,
         x.period.kind,
         x.label,
         x.period.status,
-        x.period.kind === "employed" || x.period.kind === "apprentice" ? "Yes" : "No",
+        x.inWindow ? "Yes" : "No (kept on the list for completeness)",
+        nmwApplies(x.period.kind) ? "Yes" : "No",
         x.period.source,
         x.period.note ?? "",
         x.gaps.join("; "),
@@ -104,6 +106,7 @@ export function buildExtractFiles(report: NmwReport): ExtractFile[] {
     `Generated: ${report.generatedOn}`,
     `Window: ${report.windowStart} to ${report.generatedOn} (six years)`,
     "",
+    ...(report.completenessNote ? [report.completenessNote, ""] : []),
     `People: ${t.people}   Pay periods: ${t.weeks}`,
     `Below NMW: ${t.below} (total shortfall GBP ${t.shortfall.toFixed(2)})`,
     `Zero headroom (2p/h or less above the rate): ${t.zeroHeadroom}`,
