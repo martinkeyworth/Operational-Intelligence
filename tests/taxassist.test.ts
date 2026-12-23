@@ -91,17 +91,14 @@ describe("schedule: Saturday 00:00 UTC, following Sun-Sat week", () => {
     assert.equal(w.weekEnd, "2026-12-26")
     assert.equal(w.dates.length, 7)
   })
-  test("BST: Sat 20 Jun 2026 00:00 UTC (01:00 BST) is the slot; Fri 23:30 UTC (Sat 00:30 BST) is not", () => {
-    assert.equal(isScheduledSlot(new Date("2026-06-20T00:00:00Z")), true)
-    assert.equal(isScheduledSlot(new Date("2026-06-19T23:30:00Z")), false)
-    assert.equal(isScheduledSlot(new Date("2026-06-20T01:00:00Z")), false)
-    const w = followingPayWeek(new Date("2026-06-20T00:00:00Z"))
+  test("BST: Fri 19 Jun 2026 23:00 UTC (Sat 00:00 UK) is the slot; Sat 00:00 UTC (01:00 UK) is not", () => {
+    assert.equal(isScheduledSlot(new Date("2026-06-19T23:00:00Z")), true)
+    assert.equal(isScheduledSlot(new Date("2026-06-20T00:00:00Z")), false)
+    assert.equal(isScheduledSlot(new Date("2026-06-19T22:00:00Z")), false)
+    const w = followingPayWeek(new Date("2026-06-19T23:00:00Z"))
     assert.deepEqual([w.weekStart, w.weekEnd], ["2026-06-21", "2026-06-27"])
-    // 23:30 UTC Friday is still Friday in UTC: the week after is the one ending Sat 27 Jun too,
-    // but generation never runs then because the slot check fails.
-    assert.equal(followingPayWeek(new Date("2026-06-19T23:30:00Z")).weekEnd, "2026-06-27")
   })
-  test("clock-change Saturdays (28 Mar / 24 Oct 2026) still resolve by UTC date", () => {
+  test("clock-change Saturdays (28 Mar / 24 Oct 2026) still resolve by UK date", () => {
     assert.equal(followingPayWeek(new Date("2026-03-28T00:00:00Z")).weekStart, "2026-03-29")
     assert.equal(followingPayWeek(new Date("2026-10-24T00:00:00Z")).weekEnd, "2026-10-31")
   })

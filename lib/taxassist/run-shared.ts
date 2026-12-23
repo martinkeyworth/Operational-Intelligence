@@ -45,15 +45,23 @@ export function payWeekEnding(weekEnd: string): PayWeek {
   return { weekStart, weekEnd, dates: Array.from({ length: 7 }, (_, i) => addDaysIso(weekStart, i)) }
 }
 
-/** The pay week AFTER the one containing `now` (UTC calendar date). */
+/** The pay week AFTER the one containing `now` (UK calendar date). */
 export function followingPayWeek(now: Date): PayWeek {
-  const todayUtc = now.toISOString().slice(0, 10)
-  return payWeekEnding(addDaysIso(weekEndingFor(todayUtc), 7))
+  const todayUk = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(now)
+  return payWeekEnding(addDaysIso(weekEndingFor(todayUk), 7))
 }
 
-/** True only for the Saturday 00:xx UTC slot (Vercel cron is UTC, never BST). */
+/** True only for the Saturday 00:xx UK slot (GMT or BST; Martin, 23 Dec 2026). */
 export function isScheduledSlot(now: Date): boolean {
-  return now.getUTCDay() === 6 && now.getUTCHours() === 0
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    weekday: "short",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now)
+  const weekday = parts.find((p) => p.type === "weekday")?.value
+  const hour = Number(parts.find((p) => p.type === "hour")?.value)
+  return weekday === "Sat" && hour === 0
 }
 
 // ---------------------------------------------------------------------------

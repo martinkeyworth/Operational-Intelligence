@@ -241,12 +241,12 @@ test("nav: 'sites' id defined once in the model; site manager keeps the site che
 
 // ---- 5. cron schedule ---------------------------------------------------------------
 
-test("vercel.json: raid-ai-analysis unscheduled, 18 other schedules + 2 cpd-chase (21 Dec) intact", () => {
+test("vercel.json: raid-ai-analysis unscheduled, 19 schedules from the cron register (23 Dec)", () => {
   const cfg = JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: { path: string; schedule: string }[] }
-  assert.equal(cfg.crons.length, 22)
+  assert.equal(cfg.crons.length, 19)
   assert.equal(cfg.crons.some((c) => c.path.includes("raid-ai-analysis")), false)
   const paths = cfg.crons.map((c) => c.path)
-  assert.equal(new Set(paths.map((p, i) => p + cfg.crons[i].schedule)).size, 22)
+  assert.equal(new Set(paths.map((p, i) => p + cfg.crons[i].schedule)).size, 19)
   for (const p of ["step=feeds-poll", "step=my-actions-ageing&apply=1", "step=taxassist-generate", "step=stalled-reports"]) {
     assert.ok(paths.some((x) => x.includes(p)), p)
   }

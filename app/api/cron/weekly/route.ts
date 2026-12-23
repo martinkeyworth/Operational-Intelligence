@@ -3,6 +3,7 @@ import { withCronLedger } from "@/lib/cron-ledger"
 import { STEPS, type StepName } from "@/lib/weekly-workflow"
 import { isOutboundHold } from "@/lib/outbound-hold"
 import { isCommEnabled, type CommKey } from "@/lib/comms"
+import { ukGateSkipReason } from "@/lib/cron-register-shared"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
@@ -58,6 +59,10 @@ async function handleCron(req: Request) {
       { status: 400 },
     )
   }
+
+  // Every job runs only at its intended UK time (lib/cron-register-shared.ts).
+  const ukSkip = ukGateSkipReason("/api/cron/weekly", step, new Date(), searchParams.get("force") === "1")
+  if (ukSkip) return NextResponse.json({ ok: true, step, skipped: ukSkip })
 
   // Temporary global hold: skip the entire weekend cadence + every automated
   // step (chasers, escalations, RAID-AI, team/360 reminders, board report).

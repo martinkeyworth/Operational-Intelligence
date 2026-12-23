@@ -5,6 +5,8 @@ import { emailLog } from "@/lib/db/schema"
 import { randomUUID } from "node:crypto"
 import { applyCeoChasePolicy, ceoChaseBlocked } from "@/lib/ceo-chase-policy-shared"
 import { applyHrSenderRule } from "@/lib/hr-sender-shared"
+import { isDailyDedupeKind } from "@/lib/email-dedupe-shared"
+import { sql } from "drizzle-orm"
 import {
   EMAIL_MIN_SPACING_MS,
   createSlotScheduler,
@@ -190,7 +192,7 @@ export async function sendEmail({
   weekEnding = null,
   attachments,
   ceoOwned = false,
-}: SendArgs): Promise<{ ok: boolean; error?: string; skipped?: "ceo-no-chase" }> {
+}: SendArgs): Promise<{ ok: boolean; error?: string; skipped?: "ceo-no-chase" | "duplicate-today" }> {
   if (ceoChaseBlocked(kind, to, { ceoOwned })) {
     return { ok: false, skipped: "ceo-no-chase" }
   }
@@ -210,6 +212,9 @@ export async function sendEmail({
   }
   // Recorded recipient string for the audit log (includes any cc).
   const recipientLabel = ccList.length ? `${to} (cc: ${ccList.join(", ")})` : to
+  if (isDailyDedupeKind(kind) && (await alreadySentToday(kind, recipientLabel, subject))) {
+    return { ok: true, skipped: "duplicate-today" }
+  }
   const resend = client()
   if (!resend) {
     const error = "Email not configured (RESEND_API_KEY is not set)"
@@ -261,6 +266,23 @@ export async function sendEmail({
   }
   await logEmail({ kind, recipient: recipientLabel, subject, weekEnding, status: "sent" })
   return { ok: true }
+}
+
+/** Same chase (kind + recipient + subject) already sent today, UK date. Fails open. */
+async function alreadySentToday(kind: string, recipient: string, subject: string): Promise<boolean> {
+  try {
+    const res = (await db.execute(sql`
+      select 1 from email_log
+       where kind = ${kind} and lower(recipient) = lower(${recipient}) and subject = ${subject}
+         and status = 'sent'
+         and (created_at at time zone 'Europe/London')::date = (now() at time zone 'Europe/London')::date
+       limit 1`)) as unknown as { rows?: unknown[] } | unknown[]
+    const rows = Array.isArray(res) ? res : (res.rows ?? [])
+    return rows.length > 0
+  } catch (e) {
+    console.error("[email] dedupe check failed (sending anyway)", e)
+    return false
+  }
 }
 
 async function logEmail(row: {
