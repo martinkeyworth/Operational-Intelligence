@@ -157,6 +157,8 @@ export async function recordPoliceReferenceAction(_prev: HrActionState, formData
   const res = await recordPoliceReference(g.routeId, ref.value, g.actor)
   if (!res.ok) return fail(res.error)
   await audit({ barberId: g.barberId, entity: "breach-route", entityId: g.routeId, action: "reference-recorded", summary: `Police / Action Fraud reference ${ref.value} recorded on breach and action.`, detail: { reference: ref.value, breachId: res.breachId }, actor: g.actor })
+  // breaches rows are immutable (DB guard), so the reference is written to the breach record as its own audit entry.
+  await audit({ barberId: g.barberId, entity: "breach", entityId: res.breachId, action: "police-reference-recorded", summary: `Crime / Action Fraud reference ${ref.value} recorded against this breach.`, detail: { reference: ref.value, routeId: g.routeId }, actor: g.actor })
   revalidatePath(`/people/${g.barberId}`)
   revalidatePath("/governance")
   return { ok: true, message: `Reference ${ref.value} recorded on the breach and the action. Action closed.` }
