@@ -363,7 +363,8 @@ export const APPRENTICE_AUDIT_ACTION = {
   /** First is the lead owner; all four leaders own it. */
   owners: ["luke", "cosmin", "mario", "ravi"] as const,
   accountable: ["luke", "cosmin"] as const,
-  dueDate: "2027-01-09",
+  /** Martin moved this from 9 Jan to 1 Jan 2027 on 23 Dec 2026. */
+  dueDate: "2027-01-01",
   priority: "High",
   entryType: "Action",
   source: "Martin instruction 23 Dec 2026 (HMRC NMW extract; widened to all leaders)",
@@ -383,5 +384,5 @@ export const APPRENTICE_AUDIT_ACTION = {
 export function completenessNote(action: { id: number; status: string } | null): string | null {
   if (action && /^(closed|done|complete)/i.test(action.status)) return null
   const ref = action ? `HR action #${action.id}` : "the HR payroll check"
-  return `COMPLETENESS NOTE: this apprentice/employed list may be incomplete. Leaders are still adding people and missing start/end dates from payroll records (${ref}, due 9 Jan 2027, Luke + Cosmin accountable). Treat the population as provisional until that action is closed.`
+  return `COMPLETENESS NOTE: this apprentice/employed list may be incomplete. Leaders are still adding people and missing start/end dates from payroll records (${ref}, due 1 Jan 2027, Luke + Cosmin accountable). Treat the population as provisional until that action is closed.`
 }

@@ -108,10 +108,10 @@ test("Martin's list: years recorded, unstated type flagged, Brodie closed 2018",
   assert.ok(periodGaps(by("archie-listed"), { dateOfBirth: null, apprenticeStartDate: null, payslips: 0, wageWeeks: 0 }).some((g) => /apprentice or employed/.test(g)))
 })
 
-test("HR action widened: all four leaders, Luke + Cosmin accountable, due 9 Jan 2027", () => {
+test("HR action widened: all four leaders, Luke + Cosmin accountable, due 1 Jan 2027", () => {
   assert.deepEqual([...APPRENTICE_AUDIT_ACTION.owners], ["luke", "cosmin", "mario", "ravi"])
   assert.deepEqual([...APPRENTICE_AUDIT_ACTION.accountable], ["luke", "cosmin"])
-  assert.equal(APPRENTICE_AUDIT_ACTION.dueDate, "2027-01-09")
+  assert.equal(APPRENTICE_AUDIT_ACTION.dueDate, "2027-01-01")
   assert.match(APPRENTICE_AUDIT_ACTION.title, /even short stays/)
   assert.match(APPRENTICE_AUDIT_ACTION.previousTitle, /^Identify every LTZ apprentice/)
   assert.doesNotMatch(APPRENTICE_AUDIT_ACTION.description, /martin@/i)
