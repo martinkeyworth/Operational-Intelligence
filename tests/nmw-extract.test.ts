@@ -37,6 +37,7 @@ function report(): NmwReport {
         apprenticeStartDate: jake.apprenticeStartDate,
         isApprentice: true,
         apprenticeEvidence: ["apprentice-flag"],
+        historicalOnly: false,
         weeks,
         summary: summarise(weeks),
         periods: [],

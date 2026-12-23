@@ -22,10 +22,14 @@ const money = (v: number | null | undefined) => (v == null ? "" : v.toFixed(2))
 
 export type ExtractFile = { name: string; content: string }
 
+/** People whose whole record ended before the six-year window are historical and leave the extract. */
+export const extractPeople = (report: NmwReport) => report.people.filter((p) => !p.historicalOnly)
+
 export function buildExtractFiles(report: NmwReport): ExtractFile[] {
+  const people = extractPeople(report)
   const summary = csv(
     ["Person", "Record in app", "Site", "Active", "Date of birth", "Apprentice start", "Apprentice evidence", "Weeks", "Checked", "Pass", "Zero headroom", "Below NMW", "Insufficient data", "Total shortfall (GBP)", "Main gaps"],
-    report.people.map((p) => [
+    people.map((p) => [
       p.name,
       p.barberId == null ? "No" : `Yes (#${p.barberId})`,
       p.siteName,
@@ -46,7 +50,7 @@ export function buildExtractFiles(report: NmwReport): ExtractFile[] {
 
   const weeks = csv(
     ["Person", "Source", "Reference", "Period start", "Period end", "Pay date", "Rate basis date", "Age", "Band", "Rate (GBP/h)", "Rate reason", "Hours", "Gross pay", "SSP (excluded)", "Holiday pay (excluded)", "Reducing deductions", "NMW pay", "Effective rate", "Required", "Headroom per hour", "Result", "Shortfall", "Gaps", "Individual confirmed", "Manager confirmed", "HR exception"],
-    report.people.flatMap((p) =>
+    people.flatMap((p) =>
       p.weeks.map((w) => {
         const ind = w.confirmations.find((c) => c.side === "individual")
         const mgr = w.confirmations.find((c) => c.side === "manager")
@@ -84,14 +88,14 @@ export function buildExtractFiles(report: NmwReport): ExtractFile[] {
 
   const periods = csv(
     ["Person", "Record in app", "Kind", "Period", "Status", "In six-year window", "NMW applies", "Source", "Note", "Still needed"],
-    report.people.flatMap((p) =>
-      p.periods.map((x) => [
+    people.flatMap((p) =>
+      p.periods.filter((x) => x.scope !== "outside").map((x) => [
         p.name,
         p.barberId == null ? "No (shell record)" : `Yes (#${p.barberId})`,
         x.period.kind,
         x.label,
         x.period.status,
-        x.inWindow ? "Yes" : "No (kept on the list for completeness)",
+        x.scope === "partial" ? `Partly (from ${report.windowStart} only)` : "Yes",
         nmwApplies(x.period.kind) ? "Yes" : "No",
         x.period.source,
         x.period.note ?? "",
@@ -101,9 +105,9 @@ export function buildExtractFiles(report: NmwReport): ExtractFile[] {
   )
 
   const evidence = csv(
-    ["Person", "Employer", "Tax week", "Pay date", "Role", "Rate checked", "Hours", "Gross", "Net", "YTD", "Deductions", "Statutory table", "Band", "Minimum rate", "Minimum pay", "Result", "Zero headroom", "Shortfall", "Correction", "Earlier payslip versions", "Check note", "Source"],
-    report.people.flatMap((p) =>
-      p.evidencePoints.map(({ point: e, check: c }) => [
+    ["Person", "Employer", "Tax week", "Pay date", "Role", "Rate checked", "Hours", "Gross", "Net", "YTD", "YTD explanation", "Deductions", "Statutory table", "Band", "Minimum rate", "Minimum pay", "Result", "Zero headroom", "Shortfall", "Correction", "Earlier payslip versions", "Check note", "Source"],
+    people.flatMap((p) =>
+      p.evidencePoints.filter((x) => x.inWindow).map(({ point: e, check: c }) => [
         p.name,
         e.employer,
         e.taxWeek,
@@ -114,6 +118,7 @@ export function buildExtractFiles(report: NmwReport): ExtractFile[] {
         e.gross.toFixed(2),
         e.net?.toFixed(2) ?? "",
         e.ytd?.toFixed(2) ?? "",
+        e.ytdNote ?? "",
         e.deductions ?? "",
         c.tableLabel ?? "",
         c.bandName,

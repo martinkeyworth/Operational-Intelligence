@@ -64,7 +64,7 @@ export default async function CompliancePage({
         </p>
 
         <NmwComplianceSummaryCard
-          summary={summariseForCompliance(nmw.people)}
+          summary={summariseForCompliance(nmw.people.filter((p) => !p.historicalOnly))}
           windowStart={nmw.windowStart}
           completenessNote={nmw.completenessNote}
         />
