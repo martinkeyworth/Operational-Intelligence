@@ -35,10 +35,10 @@ export function CapacityCard({
             <Armchair className="h-4 w-4 text-muted-foreground" />
             <div>
               <h2 className="text-sm font-semibold text-foreground">
-                Chair Utilisation
+                Chairs staffed
               </h2>
               <p className="text-xs text-muted-foreground">
-                Active barbers vs chair capacity
+                Active barbers vs chair capacity. Not time utilisation — that is (booked + Time Reservations) ÷ available, from Booksy.
               </p>
             </div>
           </div>
@@ -81,12 +81,12 @@ export function CapacityCard({
           />
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
-          {kpis.utilisationPct.toFixed(0)}% utilised
+          {kpis.utilisationPct.toFixed(0)}% of chairs staffed
         </p>
 
         {kpis.vacantChairs > 0 && (
           <p className="mt-3 rounded-md border border-rag-red/30 bg-rag-red/5 px-3 py-2 text-xs text-rag-red">
-            Underutilised — {kpis.vacantChairs} of {kpis.chairCapacity} chairs
+            {kpis.vacantChairs} of {kpis.chairCapacity} chairs
             empty. A capacity action has been raised.
           </p>
         )}

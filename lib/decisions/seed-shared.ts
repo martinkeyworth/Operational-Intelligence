@@ -184,7 +184,7 @@ export const HIRE_THRESHOLD_PCT = 80
 export const HIRE_WATCH_PCT = 75
 
 export const BOOKSY_SNAPSHOT_21_DEC = {
-  source: "Booksy snapshot 21 Dec 2026 (w/c 21 Dec); Time Reservations count (Martin 21 Dec ruling)",
+  source: "Booksy snapshot 21 Dec 2026 — as of 21 Dec 2026 (snapshot, not live) (w/c 21 Dec); Time Reservations count (Martin 21 Dec ruling)",
   sites: [
     { site: "Soresby", pct: 90.6, booked: "103h25m", reservations: "36h05m", occupied: "139h30m", available: "153h55m", appointments: 149 },
     { site: "Woodseats", pct: 61.3, booked: "44h20m", reservations: "7h10m", occupied: "51h30m", available: "84h", appointments: 70 },
