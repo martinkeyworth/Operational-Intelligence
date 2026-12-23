@@ -16,13 +16,19 @@ import {
 const noEvidence = { dateOfBirth: null, apprenticeStartDate: null, payslips: 0, wageWeeks: 0 }
 const byKey = (k: string) => STATED_PERIODS.find((p) => p.key === k)!
 
-test("Cosmin: employed up to July 2025, then COO (not NMW-checked)", () => {
+test("Cosmin: on payroll up to Feb 2022, gap flagged, then COO from Jul 2025", () => {
   const emp = byKey("cosmin-employed")
   assert.equal(emp.kind, "employed")
-  assert.equal(emp.toMonth, "2025-07")
+  assert.equal(emp.toMonth, "2022-02")
   assert.equal(emp.status, "closed")
-  assert.match(periodLabel(emp), /Jul 2025/)
-  assert.ok(periodGaps(emp, noEvidence).some((g) => g.includes("exact end date (stated Jul 2025)")))
+  assert.match(periodLabel(emp), /Feb 2022/)
+  assert.ok(periodGaps(emp, noEvidence).some((g) => g.includes("exact end date (stated Feb 2022)")))
+  const gap = byKey("cosmin-not-recorded")
+  assert.equal(nmwApplies(gap.kind), false)
+  assert.equal(gap.status, "unknown")
+  assert.equal(gap.fromMonth, "2022-03")
+  assert.equal(gap.toMonth, "2025-06")
+  assert.ok(periodGaps(gap, noEvidence)[0].includes("not on the record"))
   const coo = byKey("cosmin-coo")
   assert.equal(nmwApplies(coo.kind), false)
   assert.equal(coo.fromMonth, "2025-07")

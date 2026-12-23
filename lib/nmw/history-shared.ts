@@ -14,7 +14,14 @@
 
 /** "self-employed" and "officer" periods are recorded for context; NMW does not apply. */
 /** "apprentice-or-employed": on Martin's list, but which of the two was not stated. */
-export type PeriodKind = "employed" | "apprentice" | "apprentice-or-employed" | "self-employed" | "officer"
+/** "not-recorded": a stretch between two stated periods that neither the statement nor the record covers. */
+export type PeriodKind =
+  | "employed"
+  | "apprentice"
+  | "apprentice-or-employed"
+  | "self-employed"
+  | "officer"
+  | "not-recorded"
 
 export type PeriodStatus = "current" | "closed" | "unknown"
 
@@ -207,11 +214,26 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Cosmin Sustar",
     kind: "employed",
     role: "Senior barber / manager (on payroll)",
-    toYear: 2025,
-    toMonth: "2025-07",
+    toYear: 2022,
+    toMonth: "2022-02",
     status: "closed",
     source: CORRECTED,
-    note: "Employed NMW-checked period runs up to July 2025.",
+    note: "On payroll (employed) up to February 2022 — Martin's correction 23 Dec 2026 (previously recorded as July 2025, which is when he became COO). The NMW-checked period ends Feb 2022.",
+  },
+  {
+    ...base,
+    key: "cosmin-not-recorded",
+    barberId: 1,
+    personName: "Cosmin Sustar",
+    kind: "not-recorded",
+    role: "Not recorded",
+    fromYear: 2022,
+    fromMonth: "2022-03",
+    toYear: 2025,
+    toMonth: "2025-06",
+    status: "unknown",
+    source: CORRECTED,
+    note: "Between the end of payroll (Feb 2022) and COO (Jul 2025). Neither Martin's statement nor Cosmin's record in the app says what his status was here; nothing has been assumed.",
   },
   {
     ...base,
@@ -252,6 +274,9 @@ export function periodLabel(p: EmploymentPeriod): string {
 
 /** Everything HR must still supply before NMW can be checked for this period. */
 export function periodGaps(p: EmploymentPeriod, e: PeriodEvidence): string[] {
+  if (p.kind === "not-recorded") {
+    return ["status for this period (employed, self-employed, officer or not working) — not on the record"]
+  }
   if (!nmwApplies(p.kind)) {
     return p.periodFrom || p.status !== "current" ? [] : ["date the move took effect"]
   }
