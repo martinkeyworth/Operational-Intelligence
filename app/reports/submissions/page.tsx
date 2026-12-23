@@ -2,13 +2,13 @@ import { requireDashboard } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import Link from "next/link"
 import { PageHeader, StatCard } from "@/components/ui-bits"
-import { RagBadge, RagDot } from "@/components/rag"
 import { getWeeks, getCurrentOperatingWeek } from "@/lib/data"
 import { getSubmissionStatus, submissionHref } from "@/lib/submissions"
 import { previousWeekEnding } from "@/lib/reporting"
 import type { Rag } from "@/lib/format"
 import { CheckCircle2, Clock, ChevronRight } from "lucide-react"
 import { WeekPicker } from "@/components/week-picker"
+import { StatusLabel } from "@/components/status-label"
 
 function ragFor(s: {
   complete: boolean
@@ -79,15 +79,11 @@ export default async function SubmissionsPage({
         title="Weekly Submissions"
         subtitle="Who has entered their weekly data — and who's still outstanding ahead of the board report."
       >
-        <RagBadge
-          rag={summaryRag}
-          label={
+        <StatusLabel label={
             status.complete
               ? "All in"
               : `${status.outstandingCount} ${missingWord}`
-          }
-          className="px-3 py-1 text-sm"
-        />
+          } className="px-3 py-1 text-sm" />
       </PageHeader>
 
       <div className="space-y-6 px-5 py-6 md:px-8">
@@ -113,7 +109,7 @@ export default async function SubmissionsPage({
                   <p className="text-xs font-medium text-muted-foreground">
                     {label}
                   </p>
-                  <RagDot rag={ragFor(s)} />
+                  
                 </div>
                 <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
                   {s.submittedCount}/{s.total}
@@ -179,7 +175,7 @@ export default async function SubmissionsPage({
                   <p className="text-xs font-medium text-foreground">
                     {c.category}
                   </p>
-                  <RagDot rag={done ? "green" : "amber"} />
+                  
                 </div>
                 <p className="mt-1 text-lg font-semibold text-foreground">
                   {c.submitted}/{c.total}
@@ -269,7 +265,7 @@ export default async function SubmissionsPage({
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        <RagDot rag="green" />
+                        
                         <ChevronRight className="h-4 w-4 text-muted-foreground" />
                       </div>
                     </Link>

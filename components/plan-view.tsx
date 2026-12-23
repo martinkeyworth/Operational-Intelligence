@@ -1,5 +1,4 @@
 import { Card } from "@/components/ui/card"
-import { RagBadge, RagDot } from "@/components/rag"
 import { PageHeader, StatCard } from "@/components/ui-bits"
 import { VisionPanel } from "@/components/vision-panel"
 import { RoadmapSummaryCard } from "@/components/roadmap-summary-card"
@@ -52,7 +51,7 @@ export function PlanView({
           <span className="text-xs text-muted-foreground">
             Plan attainment · {planProgress.chairAttainmentPct}%
           </span>
-          <RagBadge rag={planProgress.chairRag} className="px-3 py-1 text-sm" />
+          
         </div>
       </PageHeader>
 
@@ -124,7 +123,7 @@ export function PlanView({
                 Tracking vs the LTZ 2025–2030 plan milestones
               </p>
             </div>
-            <RagBadge rag={planProgress.chairRag} />
+            
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div className="rounded-lg border border-border bg-background p-3">
@@ -132,7 +131,7 @@ export function PlanView({
                 <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
                   Chair turnover
                 </p>
-                <RagDot rag={planProgress.chairRag} />
+                
               </div>
               <p className="mt-1 text-base font-semibold text-foreground">
                 {fmtGBP(planProgress.chairAnnualised)}
@@ -148,7 +147,7 @@ export function PlanView({
                 <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
                   Shops open
                 </p>
-                <RagDot rag={planProgress.shopsRag} />
+                
               </div>
               <p className="mt-1 text-base font-semibold text-foreground">
                 {planProgress.shopsOpen} / {planProgress.shopsPlanned}
@@ -162,7 +161,7 @@ export function PlanView({
                 <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
                   Headcount
                 </p>
-                <RagDot rag={planProgress.headcountRag} />
+                
               </div>
               <p className="mt-1 text-base font-semibold text-foreground">
                 {planProgress.headcountActual} / {planProgress.headcountPlanned}
@@ -210,7 +209,7 @@ export function PlanView({
                 {expansion.leadTimeMonths}-month fit-out lead time
               </p>
             </div>
-            {expansion.needed && <RagBadge rag={expansion.rag} />}
+            
           </div>
           {!expansion.needed ? (
             <p className="py-6 text-center text-sm text-muted-foreground">

@@ -10,6 +10,23 @@ export const TYPE_LABEL: Record<RaidType, string> = { R: "Risk", A: "Assumption"
 
 export type Level = "low" | "medium" | "high" | "critical"
 export const LEVELS: Level[] = ["low", "medium", "high", "critical"]
+/**
+ * Display labels. "critical" stays as the stored escalation value (DB check +
+ * escalation rules) but is never shown as "Critical" — it reads "High".
+ */
+export const LEVEL_LABEL: Record<Level, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  critical: "High",
+}
+/** Form options: "critical" is shown as an escalated High, never as "Critical". */
+export const LEVEL_OPTION_LABEL: Record<Level, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  critical: "High — escalated",
+}
 const rank = (l: Level) => LEVELS.indexOf(l)
 
 export type RaidState = "open" | "assessing" | "actioning" | "decision-pending" | "monitoring" | "closed" | "reopened" | "merged"
@@ -338,7 +355,7 @@ export function recordDecision(item: RaidItem, d: RaidDecision, actor: string, n
 
 // --- 6. retest + cadence -------------------------------------------------------
 
-/** Days between retests by severity: weekly for high/critical, fortnightly medium, monthly low. */
+/** Days between retests by severity: weekly for high (incl. escalated), fortnightly medium, monthly low. */
 export const CADENCE_DAYS: Record<Level, number> = { critical: 7, high: 7, medium: 14, low: 30 }
 export const needsRetest = (t: RaidType) => t === "R" || t === "A"
 export const nextRetestFrom = (fromMs: number, severity: Level) => isoDay(fromMs + CADENCE_DAYS[severity] * dayMs)

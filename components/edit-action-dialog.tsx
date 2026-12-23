@@ -24,7 +24,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { RagSelect } from "@/components/rag-select"
 import {
   editActionDetails,
   assignActionOwner,

@@ -6,7 +6,6 @@ import { weeklyReports } from "@/lib/db/schema"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader } from "@/components/ui-bits"
 import { Card } from "@/components/ui/card"
-import { RagBadge } from "@/components/rag"
 import { NarrativeForm } from "@/components/narrative-form"
 import { RootCausePanel } from "@/components/root-cause-panel"
 import { SendReportNow } from "@/components/send-report-now"
@@ -149,7 +148,7 @@ export default async function ReportPage({
                   >
                     {r.trend}
                   </span>
-                  <RagBadge rag={r.currRag as Rag} />
+                  
                 </div>
               </div>
             ))}

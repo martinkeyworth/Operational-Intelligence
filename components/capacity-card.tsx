@@ -1,5 +1,4 @@
 import { Card } from "@/components/ui/card"
-import { RagBadge } from "@/components/rag"
 import { fmtGBP, fmtWeekLong, type Rag } from "@/lib/format"
 import { Armchair, TrendingUp } from "lucide-react"
 
@@ -43,7 +42,7 @@ export function CapacityCard({
               </p>
             </div>
           </div>
-          <RagBadge rag={kpis.utilisationRag} />
+          
         </div>
 
         <div className="grid grid-cols-3 gap-4">
@@ -108,7 +107,7 @@ export function CapacityCard({
               </p>
             </div>
           </div>
-          <RagBadge rag={kpis.rtbRag} />
+          
         </div>
 
         <div className="grid grid-cols-3 gap-4">

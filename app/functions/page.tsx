@@ -2,7 +2,6 @@ import { requireDashboard } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader, StatCard } from "@/components/ui-bits"
 import { FunctionAreaCard } from "@/components/function-area-card"
-import { RagBadge } from "@/components/rag"
 import {
   getFunctionAreaSummaries,
   getBusinessScorecard,

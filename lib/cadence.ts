@@ -119,7 +119,7 @@ export function getReviewCadence(now = new Date()): ReviewCeremony[] {
       daysUntil: daysBetween(today, w.next),
       agenda: [
         "Confirm every site has submitted takings & KPIs",
-        "Review the overall business RAG and area movements",
+        "Review the overall business score and area movements",
         "Read the AI week-on-week analysis",
         "Clear any red KPI with a logged action",
       ],

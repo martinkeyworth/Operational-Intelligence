@@ -141,7 +141,7 @@ function dashboardSection(): GuideSection {
     id: "dashboard",
     title: "The leadership dashboard",
     whatItDoes:
-      "You have access to the group dashboard: the Group Overview (the most recent completed week), Sites, Reports and the action register. It rolls every shop's numbers into one RAG-rated picture.",
+      "You have access to the group dashboard: the Group Overview (the most recent completed week), Sites, Reports and the action register. It rolls every shop's numbers into one picture.",
     youDo: [
       "Start on the Group Overview to see how the group performed last week.",
       "Drill into Sites and Reports for detail behind any red or amber flag.",

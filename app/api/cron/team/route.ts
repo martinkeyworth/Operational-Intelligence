@@ -21,6 +21,7 @@ import {
 import { isOutboundHold } from "@/lib/outbound-hold"
 import { isCommEnabled } from "@/lib/comms"
 import { runDailyHr } from "@/lib/hr-reminders"
+import { ukGateSkipReason } from "@/lib/cron-register-shared"
 
 /** True when `now` (a Saturday) is the LAST Saturday of its month — i.e. adding
  *  a week lands in the next month. Cron can't express "last Saturday", so the
@@ -73,6 +74,10 @@ async function handleCron(req: Request) {
   }
 
   const step = searchParams.get("step")
+
+  // Every job runs only at its intended UK time (lib/cron-register-shared.ts).
+  const ukSkip = ukGateSkipReason("/api/cron/team", step, new Date(), searchParams.get("force") === "1")
+  if (ukSkip) return NextResponse.json({ ok: true, step, skipped: ukSkip })
 
   // --- CPD / training-plan chase. Daily at 08:00 UK (approved 21 Dec 2026):
   // two UTC schedules (07:00 + 08:00) cover BST/GMT and the job only runs when

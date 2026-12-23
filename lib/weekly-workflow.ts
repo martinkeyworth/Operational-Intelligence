@@ -14,7 +14,7 @@ import { fmtWeekLong, getActions, type ActionRow } from "@/lib/data"
 import { canonicalAreaKey, FUNCTION_AREAS } from "@/lib/function-areas"
 import { analyseAreaRaid, type RaidAreaAnalysis } from "@/lib/raid-ai"
 import { fmtGBP, mostRecentWeekEnding } from "@/lib/format"
-import { sendEmail, emailShell, ragChip } from "@/lib/email"
+import { sendEmail, emailShell } from "@/lib/email"
 import {
   getSubmissionStatus,
   getSiteManagerContacts,
@@ -46,7 +46,7 @@ import {
  *  - 19:00 escalateUnconfirmed   → escalate anything still outstanding to owners
  *  - 18:50 runAnalysis          → AI week-on-week KPI analysis
  *  - 19:00 requestCosminNarrative → email COO for a narrative
- *  - 20:00 sendBoardReport      → RAG + AI review to all @company users
+ *  - 20:00 sendBoardReport      → area scores + AI review to the Company team
  *  - 20:30 requestMartinResponse → email CEO for his response
  */
 
@@ -143,8 +143,6 @@ export async function submissionAlert(weekEnding = currentWeekEnding()) {
     }
   }
 
-  const summaryRag = status.complete ? "green" : status.pct >= 75 ? "amber" : "red"
-
   // Build the HTML body for a given recipient + their relevant items.
   const buildHtml = (
     items: typeof status.outstanding,
@@ -191,7 +189,7 @@ export async function submissionAlert(weekEnding = currentWeekEnding()) {
       `Submission status · w/e ${fmtWeekLong(weekEnding)}`,
       `${
         forOwner
-          ? `<p style="margin:0 0 8px;">Submission readiness: ${ragChip(summaryRag)} <strong>${
+          ? `<p style="margin:0 0 8px;">Submission readiness: <strong>${
               status.submittedCount
             }/${status.total}</strong> in (${status.pct}%).</p>`
           : ""
@@ -697,9 +695,9 @@ export async function requestCosminNarrative(weekEnding = currentWeekEnding()) {
   const html = emailShell(
     `Your narrative needed · w/e ${fmtWeekLong(weekEnding)}`,
     `<p style="margin:0 0 12px;">Hi ${esc(cosmin.name || "Cosmin")},</p>
-     <p style="margin:0 0 12px;">The AI week-on-week analysis is ready (overall ${ragChip(
-       report.overallRag ?? "amber",
-     )} ${report.overallPct ?? ""}%). Please add your COO narrative so it can be combined and sent to Martin.</p>
+     <p style="margin:0 0 12px;">The AI week-on-week analysis is ready${
+       report.overallPct != null ? ` (overall ${report.overallPct}%)` : ""
+     }. Please add your COO narrative so it can be combined and sent to Martin.</p>
      <div style="background:#f4f4f5;border-radius:8px;padding:12px;margin:0 0 16px;">${toHtml(
        sanitizeStoredAiText(report.aiAnalysis) ?? "Analysis pending.",
      )}</div>
@@ -719,9 +717,9 @@ export async function requestCosminNarrative(weekEnding = currentWeekEnding()) {
     "executive",
     {
       title: `Cosmin's COO narrative needed · w/e ${fmtWeekLong(weekEnding)}`,
-      intro: `The AI week-on-week analysis is ready (overall ${
-        report.overallRag ?? "amber"
-      }${report.overallPct != null ? ` ${report.overallPct}%` : ""}). Cosmin, please add your COO narrative so it can be combined and sent to Martin ahead of the board report.`,
+      intro: `The AI week-on-week analysis is ready${
+        report.overallPct != null ? ` (overall ${report.overallPct}%)` : ""
+      }. Cosmin, please add your COO narrative so it can be combined and sent to Martin ahead of the board report.`,
       lines: [],
       button: {
         text: "Add my narrative",
@@ -734,7 +732,7 @@ export async function requestCosminNarrative(weekEnding = currentWeekEnding()) {
   return { sent: res.ok, chat: chat.ok, to: cosmin.email }
 }
 
-// 20:00 — email the dashboard RAG + AI review to all @company users.
+// 20:00 — email the area scores + AI review to the Company team.
 export async function sendBoardReport(weekEnding = currentWeekEnding()) {
   const [report] = await db
     .select()
@@ -753,9 +751,6 @@ export async function sendBoardReport(weekEnding = currentWeekEnding()) {
       (r) =>
         `<tr>
           <td style="padding:8px 0;border-bottom:1px solid #f0f0f0;">${esc(r.area)}</td>
-          <td style="padding:8px 0;border-bottom:1px solid #f0f0f0;text-align:center;">${ragChip(
-            r.currRag,
-          )}</td>
           <td style="padding:8px 0;border-bottom:1px solid #f0f0f0;text-align:right;font-weight:600;">${r.currPct}%</td>
           <td style="padding:8px 0;border-bottom:1px solid #f0f0f0;text-align:right;color:#6b7280;">${
             r.prevPct === null ? "—" : `${r.prevPct}%`
@@ -782,14 +777,11 @@ export async function sendBoardReport(weekEnding = currentWeekEnding()) {
 
   const html = emailShell(
     `Weekly board report · w/e ${fmtWeekLong(weekEnding)}`,
-    `<p style="margin:0 0 8px;">Overall business RAG: ${ragChip(
-      report.overallRag ?? "amber",
-    )} <strong>${report.overallPct ?? ""}%</strong></p>
+    `<p style="margin:0 0 8px;">Overall: <strong>${report.overallPct ?? "—"}%</strong></p>
      ${missingNote}
      <table style="width:100%;border-collapse:collapse;font-size:13px;margin:12px 0 20px;">
        <thead><tr style="color:#6b7280;text-align:left;font-size:11px;text-transform:uppercase;">
          <th style="padding:0 0 6px;">Area</th>
-         <th style="padding:0 0 6px;text-align:center;">RAG</th>
          <th style="padding:0 0 6px;text-align:right;">This wk</th>
          <th style="padding:0 0 6px;text-align:right;">Last wk</th>
          <th style="padding:0 0 6px;text-align:right;">Trend</th>
@@ -816,9 +808,9 @@ export async function sendBoardReport(weekEnding = currentWeekEnding()) {
   for (const r of recipients) {
     const res = await sendEmail({
       to: r.email,
-      subject: `LTZ weekly board report — ${report.overallRag?.toUpperCase() ?? ""} ${
-        report.overallPct ?? ""
-      }% (w/e ${fmtWeekLong(weekEnding)})`,
+      subject: `LTZ weekly board report — ${
+        report.overallPct != null ? `${report.overallPct}% ` : ""
+      }(w/e ${fmtWeekLong(weekEnding)})`,
       html,
       kind: "board_report",
       weekEnding,
@@ -830,12 +822,8 @@ export async function sendBoardReport(weekEnding = currentWeekEnding()) {
   const decliners = rows.filter((r) => r.trend === "declining").map((r) => r.area)
   await sendSpaceChat("executive", {
     title: `Weekly board report · w/e ${fmtWeekLong(weekEnding)}`,
-    intro: `Overall business RAG: ${(report.overallRag ?? "amber").toUpperCase()} ${
-      report.overallPct ?? ""
-    }%.${decliners.length ? ` Declining: ${decliners.join(", ")}.` : ""}`,
-    lines: rows.map(
-      (r) => `${r.area}: ${r.currRag.toUpperCase()} ${r.currPct}% (${r.trend})`,
-    ),
+    intro: `Overall: ${report.overallPct ?? "—"}%.${decliners.length ? ` Declining: ${decliners.join(", ")}.` : ""}`,
+    lines: rows.map((r) => `${r.area}: ${r.currPct}% (${r.trend})`),
     button: {
       text: "View full report",
       url: `${appBaseUrl().replace(/\/+$/, "")}/reports/${weekEnding}`,
@@ -1007,11 +995,11 @@ export async function sendBrandRtbSummary(weekEnding = currentWeekEnding()) {
   return { brands: brands.length, totalCash, totalCard, sent }
 }
 
-// Daily 07:00 — email each owner the open RED actions assigned to them, so the
+// Daily 07:00 UK — email each owner the open actions that need attention, so the
 // person responsible gets a direct daily nudge (not just a leadership digest).
-// RED is the *effective* RAG from getActions() — i.e. the auto-calculated colour
-// (age + priority + KPI + the 5x5/Strategy "red until done" rule) or a manual
-// pin. Actions are matched to a user by ownerUserId where set, otherwise by the
+// "Needs attention" is the internal status from getActions() (age + priority +
+// KPI + the 5x5/Strategy "until done" rule, or a manual pin); it is never
+// shown as a colour or label. Actions are matched to a user by ownerUserId where set, otherwise by the
 // owner name matching a registered user's name. Actions with no resolvable
 // email are skipped (and reported) so nothing fails silently.
 export async function remindRedActionOwners() {
@@ -1081,13 +1069,13 @@ export async function remindRedActionOwners() {
       .join("")
 
     const html = emailShell(
-      "Your red actions need attention",
+      "Your actions need attention",
       `<p style="margin:0 0 12px;">Hi ${esc(r.name || "there")},</p>
-       <p style="margin:0 0 12px;">You have ${ragChip("red")} <strong>${
+       <p style="margin:0 0 12px;">You have <strong>${
          r.items.length
        }</strong> ${
          r.items.length === 1 ? "action" : "actions"
-       } currently rated red and not yet closed. Please review and update ${
+       } overdue or escalated and not yet closed. Please review and update ${
          r.items.length === 1 ? "it" : "them"
        } today.</p>
        <table style="width:100%;border-collapse:collapse;font-size:13px;margin:0 0 16px;">
@@ -1130,7 +1118,7 @@ export async function remindRedActionOwners() {
       title: `${items.length} red action${
         items.length === 1 ? "" : "s"
       } need attention`,
-      intro: `These ${canonicalAreaKey(areaKey)} actions are rated red and not yet closed. Please review and update today.`,
+      intro: `These ${canonicalAreaKey(areaKey)} actions need attention and are not yet closed. Please review and update today.`,
       lines: items.map(
         (a) =>
           `${a.title}${a.dueDate ? ` — due ${String(a.dueDate)}` : ""}${

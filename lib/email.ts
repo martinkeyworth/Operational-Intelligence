@@ -4,6 +4,9 @@ import { db } from "@/lib/db"
 import { emailLog } from "@/lib/db/schema"
 import { randomUUID } from "node:crypto"
 import { applyCeoChasePolicy, ceoChaseBlocked } from "@/lib/ceo-chase-policy-shared"
+import { applyHrSenderRule } from "@/lib/hr-sender-shared"
+import { isDailyDedupeKind } from "@/lib/email-dedupe-shared"
+import { sql } from "drizzle-orm"
 import {
   EMAIL_MIN_SPACING_MS,
   createSlotScheduler,
@@ -189,24 +192,29 @@ export async function sendEmail({
   weekEnding = null,
   attachments,
   ceoOwned = false,
-}: SendArgs): Promise<{ ok: boolean; error?: string; skipped?: "ceo-no-chase" }> {
+}: SendArgs): Promise<{ ok: boolean; error?: string; skipped?: "ceo-no-chase" | "duplicate-today" }> {
   if (ceoChaseBlocked(kind, to, { ceoOwned })) {
     return { ok: false, skipped: "ceo-no-chase" }
   }
   const ccList = applyCeoChasePolicy(kind, cc ? (Array.isArray(cc) ? cc : [cc]).filter(Boolean) : [], { ceoOwned })
-  const replyToList = replyTo ? (Array.isArray(replyTo) ? replyTo : [replyTo]).filter(Boolean) : []
+  const requestedReplyTo = replyTo ? (Array.isArray(replyTo) ? replyTo : [replyTo]).filter(Boolean) : []
+  const hrRule = applyHrSenderRule({ from, replyTo: requestedReplyTo, ceoOwned })
+  const replyToList = hrRule.replyTo
   // Per-send From override. A verified-domain address is used as-is; an
   // unverified one (e.g. a manager on gmail) keeps the person's NAME but sends
   // from the verified default address. Defaults to the global FROM when unset.
-  const sender = from ? senderOverrideFrom(from) : { from: FROM, downgraded: false, email: null }
+  const sender = hrRule.from ? senderOverrideFrom(hrRule.from) : { from: FROM, downgraded: false, email: null }
   const fromHeader = sender.from
   // If we had to downgrade an unverified sender, make sure replies still reach
   // that person even if the caller didn't pass an explicit replyTo.
-  if (sender.downgraded && sender.email && !replyToList.includes(sender.email)) {
+  if (!hrRule.rewritten && sender.downgraded && sender.email && !replyToList.includes(sender.email)) {
     replyToList.push(sender.email)
   }
   // Recorded recipient string for the audit log (includes any cc).
   const recipientLabel = ccList.length ? `${to} (cc: ${ccList.join(", ")})` : to
+  if (isDailyDedupeKind(kind) && (await alreadySentToday(kind, recipientLabel, subject))) {
+    return { ok: true, skipped: "duplicate-today" }
+  }
   const resend = client()
   if (!resend) {
     const error = "Email not configured (RESEND_API_KEY is not set)"
@@ -260,6 +268,23 @@ export async function sendEmail({
   return { ok: true }
 }
 
+/** Same chase (kind + recipient + subject) already sent today, UK date. Fails open. */
+async function alreadySentToday(kind: string, recipient: string, subject: string): Promise<boolean> {
+  try {
+    const res = (await db.execute(sql`
+      select 1 from email_log
+       where kind = ${kind} and lower(recipient) = lower(${recipient}) and subject = ${subject}
+         and status = 'sent'
+         and (created_at at time zone 'Europe/London')::date = (now() at time zone 'Europe/London')::date
+       limit 1`)) as unknown as { rows?: unknown[] } | unknown[]
+    const rows = Array.isArray(res) ? res : (res.rows ?? [])
+    return rows.length > 0
+  } catch (e) {
+    console.error("[email] dedupe check failed (sending anyway)", e)
+    return false
+  }
+}
+
 async function logEmail(row: {
   kind: string
   recipient: string
@@ -300,12 +325,4 @@ export function emailShell(title: string, bodyHtml: string): string {
 </body></html>`
 }
 
-export function ragChip(rag: string): string {
-  const map: Record<string, string> = {
-    green: "#16a34a",
-    amber: "#d97706",
-    red: "#dc2626",
-  }
-  const color = map[rag] ?? "#6b7280"
-  return `<span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:${color};color:#fff;font-size:11px;font-weight:700;text-transform:uppercase;">${rag}</span>`
-}
+

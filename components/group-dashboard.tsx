@@ -1,6 +1,5 @@
 import Link from "next/link"
 import { Card } from "@/components/ui/card"
-import { RagBadge, RagDot } from "@/components/rag"
 import { PageHeader, StatCard } from "@/components/ui-bits"
 import { RevenueTrendChart } from "@/components/revenue-trend-chart"
 import { WeekSelector } from "@/components/week-selector"
@@ -14,6 +13,7 @@ import type {
 } from "@/lib/data"
 import type { SubmissionSummary } from "@/lib/submissions"
 import { ArrowRight, CheckCircle2, Clock } from "lucide-react"
+import { StatusLabel } from "@/components/status-label"
 
 function barFill(rag: "green" | "amber" | "red") {
   return rag === "green"
@@ -99,20 +99,10 @@ export function GroupDashboard({
         subtitle="Weekly group performance, open RAID items and key risks across all LTZ sites. Saturday-to-Saturday reporting — figures are counts and values only."
       >
         <Link href="/reports/submissions" aria-label="View weekly submissions">
-          <RagBadge
-            rag={
-              submissions.complete
-                ? "green"
-                : submissions.pct >= 75
-                  ? "amber"
-                  : "red"
-            }
-            label={
+          <StatusLabel label={
               // Data completeness only — never read as an outcome/assurance signal.
               `Data in: ${summary.confirmedSites}/${summary.siteCount} sites · ${submissions.outstandingCount} submissions outstanding`
-            }
-            className="px-3 py-1 text-sm"
-          />
+            } className="px-3 py-1 text-sm" />
         </Link>
         <WeekSelector weeks={weeks} current={summary.week} />
       </PageHeader>
@@ -127,7 +117,7 @@ export function GroupDashboard({
               summary.weekTarget > 0 ? (
                 <span className="flex flex-col gap-1">
                   <span className="flex items-center gap-2">
-                    <RagBadge rag={opRag} />
+                    
                     <span
                       className={
                         opRag === "green"
@@ -190,7 +180,7 @@ export function GroupDashboard({
             }
             sub={
               <span className="flex items-center gap-2">
-                <RagBadge rag={summary.capacityRag} />
+                
                 {summary.totalCapacity > 0
                   ? `${Math.round(
                       (summary.totalHeadcount / summary.totalCapacity) * 100,
@@ -318,7 +308,7 @@ export function GroupDashboard({
                       rag={s.utilisationRag}
                     />
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <RagDot rag={s.rtbRag} />
+                      
                       Revenue to business
                     </div>
                   </div>
@@ -350,7 +340,7 @@ export function GroupDashboard({
           </div>
             {risks.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
-                No critical risks. All clear.
+                No high risks. All clear.
               </p>
             ) : (
               <div className="flex flex-col gap-2">

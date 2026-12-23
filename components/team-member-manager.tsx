@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
-import { RagDot } from "@/components/rag"
 import { XCircle } from "lucide-react"
 import { BarberRtbChart } from "@/components/barber-rtb-chart"
 import {
@@ -107,7 +106,7 @@ export function TeamMemberManager({
           ) : (
             <>
               <p className="mt-1 flex items-center gap-2 text-xl font-semibold text-foreground">
-                <RagDot rag={self.holiday.rag} /> {self.holiday.remaining}/{self.holiday.allowance}d
+                 {self.holiday.remaining}/{self.holiday.allowance}d
                 <span className="text-xs font-normal text-muted-foreground">{NON_APPRENTICE_ALLOWANCE_LABEL}</span>
               </p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{NON_APPRENTICE_ALLOWANCE_FOOTNOTE}</p>
@@ -117,7 +116,7 @@ export function TeamMemberManager({
         <Card className="p-4">
           <p className="text-xs text-muted-foreground">Sickness (year)</p>
           <p className="mt-1 flex items-center gap-2 text-xl font-semibold text-foreground">
-            <RagDot rag={self.sickness.rag} /> {self.sickness.days}d
+             {self.sickness.days}d
           </p>
         </Card>
         <Card className="p-4">
@@ -125,7 +124,7 @@ export function TeamMemberManager({
           <p className="mt-1 flex items-center gap-2 text-xl font-semibold text-foreground">
             {self.apprentice ? (
               <>
-                <RagDot rag={self.apprentice.rag} />
+                
                 {self.apprentice.pastGate ? "Past" : `${self.apprentice.daysToGate}d`}
               </>
             ) : (

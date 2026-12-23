@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation"
 import { Check, Loader2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { RagDot } from "@/components/rag"
 import { saveManyKpiValues } from "@/app/data-entry/kpi-actions"
 import type { Rag } from "@/lib/format"
 
@@ -107,7 +106,7 @@ export function MarketingEntryCard({
           >
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                {rag && <RagDot rag={rag} />}
+                
                 <p className="text-sm font-medium text-foreground">{kpi.name}</p>
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground text-pretty">

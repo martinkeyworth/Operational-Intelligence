@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth"
 import { pool } from "@/lib/db"
 import { sendEmail, emailShell } from "@/lib/email"
+import { isCompanyEmail } from "@/lib/access-types"
 // Better Auth server configuration (email + password)
 
 export const auth = betterAuth({
@@ -53,13 +54,11 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // Assign default access on sign-up based on email domain:
-        //  - @lessthanzerobarbers.com  -> dashboard access
-        //  - everyone else             -> barber (weekly data input only)
+        // Assign default access on sign-up:
+        //  - the five Company team leaders -> dashboard access
+        //  - everyone else                 -> barber (weekly data input only)
         before: async (newUser) => {
-          const isCompany = (newUser.email ?? "")
-            .toLowerCase()
-            .endsWith("@lessthanzerobarbers.com")
+          const isCompany = isCompanyEmail(newUser.email)
           return {
             data: {
               ...newUser,

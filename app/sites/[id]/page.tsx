@@ -3,7 +3,6 @@ import Link from "next/link"
 import { requireDashboard } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader, StatCard } from "@/components/ui-bits"
-import { RagBadge, RagDot } from "@/components/rag"
 import { Card } from "@/components/ui/card"
 import {
   Table,
@@ -110,7 +109,7 @@ export default async function SiteDetailPage({
         title={site.name}
         subtitle={`${site.brand} · ${site.location}${site.region ? ` · ${site.region}` : ""} · Manager: ${site.managerName ?? "—"}`}
       >
-        {siteWeek && <RagBadge rag={siteWeek.rag} className="px-3 py-1 text-sm" />}
+        
         {week && <WeekSelector weeks={weeks} current={week} />}
         {!isTraining && (
           <EditSiteInfoDialog
@@ -325,7 +324,7 @@ export default async function SiteDetailPage({
                         <TableRow key={b.id}>
                           <TableCell>
                             <div className="flex items-center gap-2">
-                              <RagDot rag={b.rag} />
+                              
                               <div>
                                 <p className="text-sm font-medium text-foreground">
                                   {b.name}
@@ -370,7 +369,7 @@ export default async function SiteDetailPage({
                           </TableCell>
                           <TableCell>
                             {b.reported ? (
-                              <RagBadge rag={b.rag} />
+                              null
                             ) : b.pending ? (
                               <span className="text-xs text-muted-foreground">
                                 Awaited

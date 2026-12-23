@@ -3,7 +3,6 @@ import Image from "next/image"
 import { requireDashboard } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader, StatCard } from "@/components/ui-bits"
-import { RagDot, RagBadge } from "@/components/rag"
 import { Card } from "@/components/ui/card"
 import { brandLogo } from "@/lib/brands"
 import { ragForUtilisation } from "@/lib/capacity-config"
@@ -94,7 +93,7 @@ export default async function SitesPage({
               const shops = sites.filter((s) => s.siteType === "barbershop")
               const head = shops.reduce((a, s) => a + s.activeBarbers, 0)
               const cap = shops.reduce((a, s) => a + s.chairCapacity, 0)
-              return <RagBadge rag={ragForUtilisation(head, cap)} />
+              return null
             })()}
           />
         </div>
@@ -117,10 +116,7 @@ export default async function SitesPage({
                         height={40}
                         className="h-10 w-10 rounded-md object-cover"
                       />
-                      <RagDot
-                        rag={s.rag}
-                        className="absolute -right-1 -top-1 ring-2 ring-card"
-                      />
+                      
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">

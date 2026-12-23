@@ -1,6 +1,5 @@
 import Link from "next/link"
 import { Card } from "@/components/ui/card"
-import { RagBadge, RagDot } from "@/components/rag"
 import { areaDisplayLabel } from "@/lib/nav"
 import {
   Armchair,

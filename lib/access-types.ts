@@ -108,8 +108,19 @@ export function isLeadershipHolidayEmail(email: string): boolean {
   return LEADERSHIP_HOLIDAY_EMAILS.includes(email.toLowerCase())
 }
 
-export function isCompanyEmail(email: string): boolean {
-  return email.toLowerCase().endsWith(`@${COMPANY_DOMAIN}`)
+// Martin's ruling (23 Dec 2026): the Company team is exactly these five
+// leaders. Any other account — including other @lessthanzerobarbers.com
+// logins such as test accounts — is External.
+export const COMPANY_TEAM_EMAILS: readonly string[] = [
+  "martin@lessthanzerobarbers.com",
+  "cosmin@lessthanzerobarbers.com",
+  "luke@lessthanzerobarbers.com",
+  "mario@lessthanzerobarbers.com",
+  "ravi@lessthanzerobarbers.com",
+]
+
+export function isCompanyEmail(email: string | null | undefined): boolean {
+  return COMPANY_TEAM_EMAILS.includes((email ?? "").trim().toLowerCase())
 }
 
 export function isOwnerEmail(email: string): boolean {

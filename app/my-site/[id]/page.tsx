@@ -5,7 +5,6 @@ import { ensureBarberForUser } from "@/lib/team"
 import { SignOutButton } from "@/components/sign-out-button"
 import { Card } from "@/components/ui/card"
 import { StatCard } from "@/components/ui-bits"
-import { RagBadge } from "@/components/rag"
 import { ConfirmSiteDialog } from "@/components/confirm-site-dialog"
 import { getSiteConfirmReview } from "@/lib/site-confirm-review"
 import { BarberEntryCard } from "@/components/barber-entry-card"
@@ -144,7 +143,7 @@ export default async function MySitePage({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              {siteWeek && <RagBadge rag={siteWeek.rag} className="px-3 py-1" />}
+              
               {week && <WeekSelector weeks={weeks} current={week} />}
             </div>
           </div>

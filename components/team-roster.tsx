@@ -5,7 +5,6 @@ import { useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
-import { RagDot } from "@/components/rag"
 import { ChevronRight, Link2, Link2Off, Search } from "lucide-react"
 import type { TeamRosterMember } from "@/lib/team"
 
@@ -89,10 +88,10 @@ export function TeamRoster({ roster }: { roster: TeamRosterMember[] }) {
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                         <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <RagDot rag={m.holidayRag} /> {m.holidayRemaining}d holiday
+                           {m.holidayRemaining}d holiday
                         </span>
                         <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <RagDot rag={m.sicknessRag} /> {m.sicknessDays}d sick
+                           {m.sicknessDays}d sick
                         </span>
                         <StatusChip
                           label={`1-2-1: ${m.oneToOneStatus}`}
@@ -110,7 +109,7 @@ export function TeamRoster({ roster }: { roster: TeamRosterMember[] }) {
                         />
                         {m.apprenticeRag && (
                           <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                            <RagDot rag={m.apprenticeRag} /> gate
+                             gate
                           </span>
                         )}
                       </div>

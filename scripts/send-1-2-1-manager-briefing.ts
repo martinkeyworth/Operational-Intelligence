@@ -4,14 +4,13 @@ import { Pool } from "pg"
 
 // One-off: brief every active manager on the NEW automatic monthly 1-2-1 process
 // — what changed, what they must do (and must NOT do), plus their own upcoming
-// 1-2-1s. Sent from the owner so it's a real, replyable sender (not no-reply).
+// 1-2-1s. Sent from HR (Martin's ruling 23 Dec 2026): display name "LTZ HR" on
+// the verified theltzgroup.com domain, replies to hr@lessthanzerobarbers.com.
 // Self-contained (does not import lib/email, which is server-only): sends via
 // Resend directly and mirrors the email_log insert.
-// Send from the verified theltzgroup.com domain (lessthanzerobarbers.com is not
-// yet verified in Resend), keeping Martin's name, with Reply-To to his real
-// mailbox so replies reach him.
-const FROM = "Martin Wallis-Keyworth <noreply@theltzgroup.com>"
-const REPLY_TO = "martin@lessthanzerobarbers.com"
+import { HR_FROM, HR_REPLY_TO } from "../lib/hr-sender-shared"
+const FROM = HR_FROM
+const REPLY_TO = HR_REPLY_TO
 
 function baseUrl(): string {
   const raw =
@@ -76,7 +75,7 @@ function buildHtml(managerName: string, rows: Row[]): string {
     <p style="font-size:12px;color:#888;margin-top:8px">Or paste this link: ${plansUrl}</p>
 
     <p style="font-size:14px;margin:20px 0 0">Any questions, just reply to this email.</p>
-    <p style="font-size:14px;margin:4px 0 0">Thanks,<br/>Martin</p>
+    <p style="font-size:14px;margin:4px 0 0">Thanks,<br/>LTZ HR</p>
     <p style="font-size:12px;color:#888;margin-top:24px">Sent from the Less Than Zero Team Area.</p>
   </div>`
 }

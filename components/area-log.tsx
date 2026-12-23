@@ -22,7 +22,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { RagBadge } from "@/components/rag"
 import { Plus, Pencil, Check, Clock, ShieldAlert, AlertCircle, ListTodo } from "lucide-react"
 import { createLogEntry, editLogEntry, closeLogEntry } from "@/app/functions/log-actions"
 import { ENTRY_TYPES, type EntryType } from "@/lib/access-types"
@@ -198,7 +197,7 @@ function EntryRow({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <RagBadge rag={entry.rag} className="px-1.5 py-0.5 text-[10px]" />
+          
           {canManage && !closed && (
             <>
               <EntryDialog

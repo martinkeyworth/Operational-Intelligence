@@ -15,7 +15,7 @@ import {
   recordRaidRetest,
   type RaidActionState,
 } from "@/app/raid/actions"
-import { LEVELS, RAID_TYPES, STATE_LABEL, TYPE_LABEL, type RaidDraft, type RaidState } from "@/lib/raid/raid-shared"
+import { LEVELS, LEVEL_OPTION_LABEL, RAID_TYPES, STATE_LABEL, TYPE_LABEL, type RaidDraft, type RaidState } from "@/lib/raid/raid-shared"
 import { AREA_OWNERS, FEED_AREAS } from "@/lib/feeds/registry-shared"
 
 const initial: RaidActionState = { ok: false }
@@ -114,19 +114,19 @@ export function CreateRaidForm({ prefill }: { prefill?: Partial<RaidDraft> }) {
         <Field label="Impact" htmlFor="impact">
           <select id="impact" name="impact" required className={selectCls} defaultValue={prefill?.impact ?? ""}>
             <option value="" disabled>Choose…</option>
-            {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+            {LEVELS.map((l) => <option key={l} value={l}>{LEVEL_OPTION_LABEL[l]}</option>)}
           </select>
         </Field>
         <Field label="Severity / priority" htmlFor="severity">
           <select id="severity" name="severity" required className={selectCls} defaultValue={prefill?.severity ?? ""}>
             <option value="" disabled>Choose…</option>
-            {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+            {LEVELS.map((l) => <option key={l} value={l}>{LEVEL_OPTION_LABEL[l]}</option>)}
           </select>
         </Field>
         <Field label={type === "R" ? "Likelihood" : "Likelihood (risks only)"} htmlFor="likelihood">
           <select id="likelihood" name="likelihood" required={type === "R"} disabled={type !== "R"} className={selectCls} defaultValue={prefill?.likelihood ?? ""}>
             <option value="">{type === "R" ? "Choose…" : "Not applicable"}</option>
-            {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+            {LEVELS.map((l) => <option key={l} value={l}>{LEVEL_OPTION_LABEL[l]}</option>)}
           </select>
         </Field>
         <Field label="Due date" htmlFor="dueDate">

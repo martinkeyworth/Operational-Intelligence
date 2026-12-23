@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation"
 import { Check, Loader2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { RagDot } from "@/components/rag"
 import { scoreKpi, type KpiDef } from "@/lib/kpi-config"
 import { saveManyKpiValues } from "@/app/data-entry/kpi-actions"
 
@@ -85,7 +84,7 @@ export function KpiEntryGroup({
           >
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                {previewRag && <RagDot rag={previewRag} />}
+                
                 <p className="text-sm font-medium text-foreground">{def.name}</p>
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground text-pretty">
