@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import {
+  cancelBreachAction,
+  confirmBreachAction,
   generateRouteAction,
   markNoticeSentAction,
   markRouteSubmittedAction,
@@ -56,8 +58,56 @@ function useHrAction(fn: (p: HrActionState, f: FormData) => Promise<HrActionStat
   }, initial)
 }
 
+function FinalWarning({ approval, onDone }: { approval: NonNullable<HrActionState["pendingApproval"]>; onDone: () => void }) {
+  const [confirmState, confirmAction, confirming] = useHrAction(confirmBreachAction)
+  const [cancelState, cancelAction, cancelling] = useHrAction(cancelBreachAction)
+  const done = (confirmState.ok && confirmState.message) || (cancelState.ok && cancelState.message)
+  if (done)
+    return (
+      <div className="flex flex-col gap-2 rounded-md border border-border p-4">
+        <Msg state={confirmState.ok ? confirmState : cancelState} />
+        <Button type="button" variant="outline" onClick={onDone} className="w-full sm:w-auto sm:self-start">Close</Button>
+      </div>
+    )
+  return (
+    <section role="alertdialog" aria-labelledby={`fw-q`} aria-describedby={`fw-d`} className="flex flex-col gap-3 rounded-md border-2 border-destructive p-4">
+      <p className="text-xs font-medium uppercase tracking-wide text-destructive">Step 2 of 2 — final warning</p>
+      <h4 id="fw-q" className="text-base font-semibold text-foreground text-balance">{approval.question}</h4>
+      <p id="fw-d" className="text-sm leading-relaxed text-foreground">{approval.detail}</p>
+      <Msg state={confirmState.error ? confirmState : cancelState} />
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <form action={confirmAction}>
+          <input type="hidden" name="approval" value={approval.token} />
+          <Button type="submit" name="finalDecision" value="confirm-breach" variant="destructive" disabled={confirming || cancelling} className="w-full sm:w-auto">
+            {confirming ? "Initiating…" : "Yes, initiate breach & termination"}
+          </Button>
+        </form>
+        <form action={cancelAction}>
+          <input type="hidden" name="approval" value={approval.token} />
+          <Button type="submit" variant="outline" disabled={confirming || cancelling} className="w-full sm:w-auto">
+            {cancelling ? "Cancelling…" : "Cancel — do not proceed"}
+          </Button>
+        </form>
+      </div>
+    </section>
+  )
+}
+
 function PlaceForm({ barberId, defaultPeriod, contractTerms }: { barberId: number; defaultPeriod?: string; contractTerms: ContractTermsSummary | null }) {
-  const [state, action, pending] = useHrAction(placeInBreachAction)
+  const [state, action, pending] = useActionState(placeInBreachAction, initial)
+  const [dismissedToken, setDismissedToken] = useState<string | null>(null)
+  const router = useRouter()
+  const pendingApproval = state.pendingApproval && state.pendingApproval.token !== dismissedToken ? state.pendingApproval : null
+  if (pendingApproval)
+    return (
+      <FinalWarning
+        approval={pendingApproval}
+        onDone={() => {
+          setDismissedToken(pendingApproval.token)
+          router.refresh()
+        }}
+      />
+    )
   const [amount, setAmount] = useState("")
   const [type, setType] = useState<"fraud" | "non-fraud" | "">("")
   const pence = Math.round(Number(amount) * 100)
@@ -128,11 +178,11 @@ function PlaceForm({ barberId, defaultPeriod, contractTerms }: { barberId: numbe
         ))}
       <label className="flex items-start gap-2 text-sm text-foreground">
         <input type="checkbox" name="confirm" required className="mt-1" />
-        <span>Place this person in breach of contract. A notice and the route documents are generated and stored in the app. Nothing is emailed, sent or submitted.</span>
+        <span>Step 1 of 2: I approve placing this person in breach of contract. Nothing is created until the final warning is confirmed. Nothing is emailed, sent or submitted.</span>
       </label>
-      <Msg state={state} />
+      {state.error && <Msg state={state} />}
       <Button type="submit" variant="destructive" disabled={pending} className="w-full sm:w-auto sm:self-start">
-        {pending ? "Saving…" : "Place in breach"}
+        {pending ? "Checking…" : "Approve — continue to final warning"}
       </Button>
     </form>
   )
