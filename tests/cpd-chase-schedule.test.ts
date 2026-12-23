@@ -8,9 +8,9 @@ const crons: { path: string; schedule: string }[] = JSON.parse(readFileSync("ver
 const londonHour = (d: Date) =>
   Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hour12: false }).format(d))
 
-test("cpd-chase is scheduled at 07:00 and 08:00 UTC only (08:00 UK across GMT/BST)", () => {
-  const schedules = crons.filter((c) => c.path === "/api/cron/team?step=cpd-chase").map((c) => c.schedule).sort()
-  assert.deepEqual(schedules, ["0 7 * * *", "0 8 * * *"])
+test("cpd-chase has one schedule covering 07:00 and 08:00 UTC (08:00 UK across GMT/BST)", () => {
+  const schedules = crons.filter((c) => c.path === "/api/cron/team?step=cpd-chase").map((c) => c.schedule)
+  assert.deepEqual(schedules, ["0 7,8 * * *"])
 })
 
 test("exactly one of the two UTC slots is 08:00 in London, in winter and summer", () => {

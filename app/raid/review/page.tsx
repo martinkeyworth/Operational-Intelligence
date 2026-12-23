@@ -45,7 +45,7 @@ export default async function RaidReviewPage() {
       active="/raid/review"
       mode={load.mode}
       title="Review cadence"
-      subtitle={`What each owner must review, retest, escalate or decide by ${fmtDay(weekEnd)} (overdue included). Retests run every ${CADENCE_DAYS.high} days for high/critical, ${CADENCE_DAYS.medium} for medium, ${CADENCE_DAYS.low} for low.`}
+      subtitle={`What each owner must review, retest, escalate or decide by ${fmtDay(weekEnd)} (overdue included). Retests run every ${CADENCE_DAYS.high} days for high, ${CADENCE_DAYS.medium} for medium, ${CADENCE_DAYS.low} for low.`}
     >
       {buckets
         .filter((b) => b.review.length + b.retest.length + b.escalated.length + b.decisions.length > 0)

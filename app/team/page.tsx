@@ -5,7 +5,6 @@ import { AppShell } from "@/components/app-shell"
 import { PageHeader } from "@/components/ui-bits"
 import { Card } from "@/components/ui/card"
 import { buttonVariants } from "@/components/ui/button"
-import { RagDot } from "@/components/rag"
 import { BarberRtbChart } from "@/components/barber-rtb-chart"
 import { TeamSelfService } from "@/components/team-self-service"
 import { PageContents } from "@/components/page-contents"
@@ -317,7 +316,7 @@ export default async function TeamHomePage({
                   : `${self.apprentice.daysToGate} days until the 3-month gate (due ${self.apprentice.gateDue}).`}
               </p>
             </div>
-            <RagDot rag={self.apprentice.rag} />
+            
           </Card>
         )}
 
@@ -369,7 +368,7 @@ export default async function TeamHomePage({
                           </td>
                           <td className="py-2">
                             <div className="flex justify-end">
-                              <RagDot rag={rag} />
+                              
                             </div>
                           </td>
                         </tr>

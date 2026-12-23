@@ -18,7 +18,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { RagBadge } from "@/components/rag"
 import { saveTrainingWeek, confirmTrainingWeek } from "@/app/actions/governance"
 import { fmtWeekLong, type Rag } from "@/lib/format"
 
@@ -127,7 +126,7 @@ export function TrainingCard({
             </p>
           </div>
         </div>
-        <RagBadge rag={kpis.trainingRag} />
+        
       </div>
 
       <div className="grid grid-cols-2 gap-4">

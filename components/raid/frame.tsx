@@ -4,7 +4,7 @@ import { AccessNotice } from "@/components/access-notice"
 import { PageHeader } from "@/components/ui-bits"
 import type { AccessUser } from "@/lib/access-types"
 import { cn } from "@/lib/utils"
-import { STATE_LABEL, type Level, type RaidState } from "@/lib/raid/raid-shared"
+import { LEVEL_LABEL, STATE_LABEL, type Level, type RaidState } from "@/lib/raid/raid-shared"
 
 const TABS = [
   { href: "/raid", label: "Register" },
@@ -83,7 +83,7 @@ export function StatePill({ state }: { state: RaidState }) {
 
 export function LevelText({ level }: { level: Level | null }) {
   if (!level) return <span className="text-muted-foreground">—</span>
-  return <span className={cn("capitalize", (level === "high" || level === "critical") && "font-medium text-destructive")}>{level}</span>
+  return <span className={cn((level === "high" || level === "critical") && "font-medium")}>{LEVEL_LABEL[level]}</span>
 }
 
 export const fmtDay = (iso: string | null) =>

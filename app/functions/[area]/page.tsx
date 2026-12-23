@@ -8,7 +8,6 @@ import { PageHeader, StatCard } from "@/components/ui-bits"
 import { AreaLog } from "@/components/area-log"
 import { KpiScorecard } from "@/components/kpi-scorecard"
 import { MarketingConfirmCard } from "@/components/marketing-confirm-card"
-import { RagBadge } from "@/components/rag"
 import {
   getFunctionAreaActions,
   getAssignableOwners,
@@ -21,6 +20,7 @@ import {
 import { findFunctionArea } from "@/lib/function-areas"
 import { kpisForArea, isPerSiteArea } from "@/lib/kpi-config"
 import { ArrowLeft, PencilLine } from "lucide-react"
+import { StatusLabel } from "@/components/status-label"
 
 export default async function FunctionAreaPage({
   params,
@@ -89,7 +89,7 @@ export default async function FunctionAreaPage({
         title={areaDisplayLabel(area.key, area.label)}
         subtitle={area.description}
       >
-        <RagBadge rag={rag} label={ragLabel} className="px-3 py-1 text-sm" />
+        <StatusLabel label={ragLabel} className="px-3 py-1 text-sm" />
         {canInput && (
           <Link
             href={`/functions/${area.key}/input`}
@@ -195,7 +195,7 @@ export default async function FunctionAreaPage({
                       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                         {title} — {name}
                       </h3>
-                      <RagBadge rag={allIn ? "green" : "amber"} label={status} />
+                      <StatusLabel label={status} />
                     </div>
                     <KpiScorecard kpis={posts} />
                   </section>

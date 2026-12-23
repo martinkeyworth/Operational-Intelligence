@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Card } from "@/components/ui/card"
-import { RagSelect } from "@/components/rag-select"
 import {
   Select,
   SelectContent,
@@ -132,7 +131,7 @@ export function OperationsActionCard({
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <RagSelect id={action.id} rag={action.rag} overridden={action.ragOverridden} />
+            
 
             <Select value={priority} onValueChange={changePriority} disabled={pending}>
               <SelectTrigger className="h-8 w-[110px] text-xs">

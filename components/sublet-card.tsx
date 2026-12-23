@@ -18,7 +18,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { RagBadge } from "@/components/rag"
 import { saveSubletting } from "@/app/actions/governance"
 import { fmtGBP, fmtWeekLong, type Rag } from "@/lib/format"
 import { SUBLET_WEEKLY_TARGET } from "@/lib/subletting-config"
@@ -74,7 +73,7 @@ export function SubletCard({
             </p>
           </div>
         </div>
-        <RagBadge rag={sublet.rag} />
+        
       </div>
 
       <div className="grid grid-cols-3 gap-4">

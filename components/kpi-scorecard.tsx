@@ -1,4 +1,3 @@
-import { RagBadge } from "@/components/rag"
 import type { KpiResult } from "@/lib/data"
 
 /** Read-only weekly KPI scorecard for a functional area. */
@@ -38,7 +37,7 @@ export function KpiScorecard({ kpis }: { kpis: KpiResult[] }) {
                 </td>
                 <td className="px-4 py-3 text-right">
                   {k.entered ? (
-                    <RagBadge rag={k.rag} />
+                    null
                   ) : (
                     <span className="text-xs text-muted-foreground">
                       Not reported

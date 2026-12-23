@@ -325,12 +325,4 @@ export function emailShell(title: string, bodyHtml: string): string {
 </body></html>`
 }
 
-export function ragChip(rag: string): string {
-  const map: Record<string, string> = {
-    green: "#16a34a",
-    amber: "#d97706",
-    red: "#dc2626",
-  }
-  const color = map[rag] ?? "#6b7280"
-  return `<span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:${color};color:#fff;font-size:11px;font-weight:700;text-transform:uppercase;">${rag}</span>`
-}
+

@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { RagDot } from "@/components/rag"
 import { CalendarDays, Plane, Thermometer, Users, CheckCircle2, XCircle, Pencil, Trash2 } from "lucide-react"
 import {
   requestHoliday,
@@ -64,7 +63,7 @@ function HolidayCard({ self, readOnly }: { self: SelfView; readOnly: boolean }) 
           <Plane className="h-4 w-4 text-muted-foreground" />
           <h3 className="text-sm font-semibold text-foreground">Holiday</h3>
         </div>
-        <RagDot rag={self.holiday.rag} />
+        
       </div>
       {self.barber.isApprentice ? (
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
@@ -356,7 +355,7 @@ function SicknessCard({ self, readOnly }: { self: SelfView; readOnly: boolean })
           <Thermometer className="h-4 w-4 text-muted-foreground" />
           <h3 className="text-sm font-semibold text-foreground">Sickness</h3>
         </div>
-        <RagDot rag={self.sickness.rag} />
+        
       </div>
       <p className="mt-3 text-2xl font-semibold tabular-nums text-foreground">
         {self.sickness.days}

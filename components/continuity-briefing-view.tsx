@@ -1,7 +1,6 @@
 "use client"
 
 import Link from "next/link"
-import { RagDot, RagBadge } from "@/components/rag"
 import { Card } from "@/components/ui/card"
 import type { ContinuityBriefing } from "@/lib/continuity"
 import {
@@ -142,7 +141,7 @@ export function ContinuityBriefingView({ data }: { data: ContinuityBriefing }) {
                         {obj.headline}
                       </p>
                     </div>
-                    <RagBadge rag={obj.rag} />
+                    
                   </div>
                   <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
                     <span className="flex items-center gap-1">
@@ -222,7 +221,7 @@ export function ContinuityBriefingView({ data }: { data: ContinuityBriefing }) {
                           : ""}
                     </p>
                   </div>
-                  <RagDot rag={a.rag} className="mt-1" />
+                  
                 </li>
               ))}
             </ol>

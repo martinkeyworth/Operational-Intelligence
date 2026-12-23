@@ -1,6 +1,6 @@
 import { fmtGBP, type Rag } from "@/lib/format"
-import { RagBadge } from "@/components/rag"
 import type { VisionMonthlyPlan } from "@/lib/vision"
+import { StatusLabel } from "@/components/status-label"
 
 const ROW_TINT: Record<Rag, string> = {
   green: "",
@@ -36,18 +36,14 @@ export function VisionMonthlyTable({ plan }: { plan: VisionMonthlyPlan }) {
           <span className="text-xs text-muted-foreground">
             YTD {fmtGBP(annualActual)} / {fmtGBP(annualRequired)}
           </span>
-          <RagBadge
-            rag={annualRag}
-            label={`${annualAttainmentPct}% attainment`}
-          />
+          <StatusLabel label={`${annualAttainmentPct}% attainment`} />
         </div>
       </div>
 
       <p className="mt-1 text-[11px] text-muted-foreground text-pretty">
         Headcount ramps from {startHeadcount} to {endHeadcount} barbers across{" "}
-        {year} at ~£1k gross/barber/week. Required takings grow with it; RAG
-        compares actual chair sales to the monthly requirement (green ≥ 100%,
-        amber within 10%, red below).
+        {year} at ~£1k gross/barber/week. Required takings grow with it; each
+        month compares actual chair sales to the monthly requirement.
       </p>
 
       <div className="mt-2 table-scroll rounded-md border border-border">
@@ -87,7 +83,7 @@ export function VisionMonthlyTable({ plan }: { plan: VisionMonthlyPlan }) {
                 </td>
                 <td className="px-3 py-2 text-center">
                   {m.isPast ? (
-                    <RagBadge rag={m.rag} label="" className="px-1.5" />
+                    null
                   ) : (
                     <span className="text-xs text-muted-foreground">
                       Pending

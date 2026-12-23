@@ -1,7 +1,6 @@
 import { requireDashboard } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { PageHeader, StatCard } from "@/components/ui-bits"
-import { RagBadge, RagDot } from "@/components/rag"
 import { fmtGBP, fmtWeekLong } from "@/lib/format"
 import { getMonthlyRollup, getLatestAreaRags } from "@/lib/monthly"
 import { CalendarRange, Store, TrendingUp } from "lucide-react"
@@ -25,7 +24,7 @@ export default async function MonthlyReportPage() {
         subtitle="The bridge between weekly inputs and the quarterly board summary — group turnover by month against the LTZ plan."
       >
         {latestMonth && (
-          <RagBadge rag={latestMonth.rag} className="px-3 py-1 text-sm" />
+          null
         )}
       </PageHeader>
 
@@ -52,7 +51,7 @@ export default async function MonthlyReportPage() {
                 <StatCard
                   label="Attainment"
                   value={`${latestMonth.attainmentPct}%`}
-                  sub={<RagBadge rag={latestMonth.rag} />}
+                  sub={null}
                 />
                 <StatCard
                   label="Latest data"
@@ -105,7 +104,7 @@ export default async function MonthlyReportPage() {
                         </td>
                         <td className="px-4 py-3 text-center">
                           <div className="flex justify-center">
-                            <RagDot rag={r.rag} />
+                            
                           </div>
                         </td>
                       </tr>
@@ -132,7 +131,7 @@ export default async function MonthlyReportPage() {
                         <p className="truncate text-xs font-medium text-foreground">
                           {a.label}
                         </p>
-                        <RagDot rag={a.rag} />
+                        
                       </div>
                       <p className="mt-1 text-lg font-semibold text-foreground">
                         {a.pct}%
