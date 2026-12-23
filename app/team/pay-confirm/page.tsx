@@ -4,6 +4,8 @@ import { AppShell } from "@/components/app-shell"
 import { AccessNotice } from "@/components/access-notice"
 import { PageHeader } from "@/components/ui-bits"
 import { PayConfirmForm } from "@/components/pay/pay-confirm-form"
+import { NmwPayWeekPanel } from "@/components/nmw/nmw-pay-week-panel"
+import { loadNmwPayWeek } from "@/lib/nmw/server"
 import { individualConfirmSchemaReady, loadPayTimelines, payConfirmSchemaReady, PAY_CONFIRM_LOCK } from "@/lib/pay-oversight"
 import { canRecordPaySide, payWeekStatusLabel, type SideState } from "@/lib/pay-oversight-shared"
 import { londonToday } from "@/lib/pay-rates"
@@ -52,6 +54,7 @@ export default async function PayConfirmPage({ searchParams }: { searchParams: P
     process.env.VERCEL_ENV !== "production" || !(await payConfirmSchemaReady()) || (isPerson && !(await individualConfirmSchemaReady()))
   const canInd = isPerson && canRecordPaySide(user.id, "individual", "confirmed", person, wk, w.individual).ok
   const canMgr = isManager && canRecordPaySide(user.id, "manager", "confirmed", person, wk, w.manager).ok
+  const nmw = await loadNmwPayWeek(barberId, week, londonToday())
 
   return (
     <AppShell user={user}>
@@ -69,6 +72,7 @@ export default async function PayConfirmPage({ searchParams }: { searchParams: P
             including HR, can confirm on someone else&apos;s behalf.
           </p>
         </section>
+        <NmwPayWeekPanel data={nmw} showReportLink={isHrUser(user)} />
         <section className="grid gap-3 sm:grid-cols-2">
           <SideCard title="I have been paid correctly" s={w.individual} />
           <SideCard title="Payment was made correctly" s={w.manager} />

@@ -179,3 +179,18 @@ export function summarise(weeks: PersonWeek[]): PersonSummary {
   s.topGaps = [...gapCount.entries()].sort((a, b) => b[1] - a[1]).map(([g, n]) => `${g} (${n})`)
   return s
 }
+
+/**
+ * The NMW check for one pay week (Sun–Sat, keyed by its Saturday). A wage record
+ * for that exact week wins; otherwise a payslip whose stated pay period covers it.
+ * A payslip with no stated period is never matched by pay date alone.
+ */
+export function nmwWeekFor(weeks: PersonWeek[], weekEnding: string): PersonWeek | null {
+  const wage = weeks.find((w) => w.source === "wage-record" && w.periodEnd === weekEnding)
+  if (wage) return wage
+  return (
+    weeks.find(
+      (w) => w.source === "payslip" && w.periodStart != null && w.periodEnd != null && w.periodStart <= weekEnding && weekEnding <= w.periodEnd,
+    ) ?? null
+  )
+}

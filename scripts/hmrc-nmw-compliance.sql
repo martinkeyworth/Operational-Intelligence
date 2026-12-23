@@ -57,7 +57,7 @@ create trigger nmw_statements_no_change before update or delete on nmw_weekly_st
   for each row execute function nmw_statements_no_change();
 
 insert into schema_migrations (id, file, checksum, description, applied_by, notes)
-select 'hmrc-nmw-compliance', 'scripts/hmrc-nmw-compliance.sql', 'v1',
+select 'hmrc-nmw-compliance', 'scripts/hmrc-nmw-compliance.sql', 'hmrc-nmw-compliance/1',
        'Standing confirmations + NMW weekly statements', current_user, 'Additive; append-only triggers'
 where not exists (select 1 from schema_migrations where id = 'hmrc-nmw-compliance');
 

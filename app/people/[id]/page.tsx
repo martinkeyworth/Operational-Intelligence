@@ -35,6 +35,9 @@ import { canPlaceBreach } from "@/lib/breach-shared"
 import { personLevel, personStatus } from "@/lib/people-tab-shared"
 import { EmploymentTypeCard } from "@/components/people/employment-type-card"
 import { employmentWriteBlock } from "@/lib/people/employment-type"
+import { HistoryEditorCard } from "@/components/people/history-editor-card"
+import { historyWriteBlock, loadHistoryEditor } from "@/lib/people/history-editor"
+import { canEditHistory } from "@/lib/people/history-editor-shared"
 import { loadOneToOneInputs } from "@/lib/one-to-one-inputs"
 import { OneToOneInputsSection } from "@/components/people/one-to-one-inputs"
 import {
@@ -128,6 +131,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
   const breachData = isHr && !breachExcluded ? await loadBreaches([barberId]).catch(() => null) : null
   const breachBlock = isHr && canPlaceBreach(user) ? await hrWriteBlock() : null
   const canEditEmployment = canEditEmploymentType(user)
+  const historyEditor = isHr ? await loadHistoryEditor(barberId).catch(() => null) : null
   const canPlan = canRatePbc(user, person.managerUserId)
   const canSeeOneToOneInputs = isSelf || canPlan || teamAdmin
   const oneToOneInputs = canSeeOneToOneInputs ? await loadOneToOneInputs(barberId).catch(() => null) : null
@@ -246,6 +250,20 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
                 ? FIRST_HR_INPUT_NOTE
                 : null
             }
+            today={today}
+          />
+        )}
+
+        {historyEditor && (
+          <HistoryEditorCard
+            barberId={barberId}
+            rows={historyEditor.rows}
+            names={historyEditor.names}
+            siteChoices={historyEditor.siteChoices}
+            managerChoices={historyEditor.managerChoices}
+            canEdit={canEditHistory(user)}
+            selfRecord={historyEditor.targetUserId === user.id}
+            writeLock={canEditHistory(user) ? historyWriteBlock() : null}
             today={today}
           />
         )}

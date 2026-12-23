@@ -17,6 +17,8 @@ import { loadPayTimelines } from "@/lib/pay-oversight"
 import { loadCpdConfirmActions, loadCpdDeliveryActions } from "@/lib/cpd-chase"
 import type { CpdConfirmAction } from "@/lib/cpd-chase-summary-shared"
 import { routePayConfirmSide } from "@/lib/routing/routing-shared"
+import { loadNmwReport } from "@/lib/nmw/server"
+import { buildNmwHrActions } from "@/lib/nmw/hr-actions-shared"
 import { ageOf, attachLinks, escalationItems, stampDates, type ActionRaidLink, type AgedItem } from "@/lib/routing/ageing-shared"
 import { loadActionRaidLinks, loadPayslipResolutions, loadStructuredSiteManagers } from "@/lib/routing/ageing-store"
 import {
@@ -351,6 +353,16 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
         dueDate: a.runDate,
         createdAt: a.runDate,
       })
+    }
+  }
+
+  // NMW: arrears, uncheckable records and zero-headroom pay → HR lead. Read-only, no email.
+  if (!opts.payslipsFor) {
+    try {
+      const report = await loadNmwReport(todayIso())
+      items.push(...buildNmwHrActions(report.people, dir, todayIso()))
+    } catch (e) {
+      console.error("[routing] NMW items failed", e)
     }
   }
 

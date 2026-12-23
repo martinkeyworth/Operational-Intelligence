@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge"
 import { fmtMoney } from "@/lib/pay-shared"
 import { NMW_RESULT_LABEL, type NmwResult } from "@/lib/nmw/nmw-shared"
 import type { NmwPersonReport } from "@/lib/nmw/server"
+import { nmwPersonAnchor } from "@/lib/nmw/hr-actions-shared"
 
 const TONE: Record<NmwResult, string> = {
   PASS: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
@@ -21,7 +22,7 @@ const EVIDENCE: Record<string, string> = {
 export function NmwPersonCard({ person: p }: { person: NmwPersonReport }) {
   const s = p.summary
   return (
-    <Card className="flex flex-col gap-3 p-4">
+    <Card id={nmwPersonAnchor(p.barberId, p.name)} className="flex scroll-mt-24 flex-col gap-3 p-4">
       <details open={s.below > 0}>
         <summary className="flex cursor-pointer list-none flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1">
