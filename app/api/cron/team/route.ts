@@ -79,6 +79,13 @@ async function handleCron(req: Request) {
   const ukSkip = ukGateSkipReason("/api/cron/team", step, new Date(), searchParams.get("force") === "1")
   if (ukSkip) return NextResponse.json({ ok: true, step, skipped: ukSkip })
 
+  // --- Retention. Daily 03:30 UK. Dry run unless live=1 AND Martin's approval
+  // is recorded in RETENTION_PURGE_APPROVAL on production. Sends no email.
+  if (step === "retention") {
+    const { runRetention } = await import("@/lib/retention")
+    return NextResponse.json({ ok: true, step, result: await runRetention({ requestedLive: searchParams.get("live") === "1" }) })
+  }
+
   // --- CPD / training-plan chase. Daily at 08:00 UK (approved 21 Dec 2026):
   // two UTC schedules (07:00 + 08:00) cover BST/GMT and the job only runs when
   // it is 08:00 in London. Cadence is idempotent from email_log; dry run
