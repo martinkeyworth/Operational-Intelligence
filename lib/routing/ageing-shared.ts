@@ -114,9 +114,9 @@ const AREA_BY_CATEGORY: Partial<Record<RoutedCategory, FeedArea>> = {
 /** Payroll, HR and leave are people-sensitive: one level more serious than ops items of the same age. */
 const SENSITIVE: RoutedCategory[] = ["Payslip", "HR", "Holiday"]
 
-export function severityFor(item: RoutedItem, age: Age): { severity: Level; impact: Level } {
+/** Ageing items are always "high"; the escalation stage lives on action_raid_links.escalation_level. */
+export function severityFor(item: RoutedItem, _age: Age): { severity: Level; impact: Level } {
   const sensitive = SENSITIVE.includes(item.category)
-  if (age.stage >= 2) return { severity: "critical", impact: sensitive ? "high" : "medium" }
   return { severity: "high", impact: sensitive ? "high" : "medium" }
 }
 
@@ -303,7 +303,7 @@ export function reopenForAction(item: RaidItem, actionKey: string, nowMs: number
 
 export function escalateForAge(item: RaidItem, to: Stage, days: number, nowMs: number, actor = AGEING_ACTOR): RaidItem {
   const at = new Date(nowMs).toISOString()
-  const severity: Level = to >= 2 ? "critical" : item.severity === "critical" ? "critical" : "high"
+  const severity: Level = "high"
   const who = to >= 2 ? "Cosmin (COO), level 2" : "owner + Cosmin (ops)"
   return {
     ...item,

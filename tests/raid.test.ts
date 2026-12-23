@@ -112,13 +112,13 @@ test("merge: keeps both histories and leaves a pointer", () => {
   assert.equal(mergeItems(keep, item({ type: "I", likelihood: null }, 3), "Luke", "x", NOW).ok, false, "type mismatch")
 })
 
-test("escalation: none when on track; overdue review -> Cosmin; critical/long overdue/decision late -> Martin; owner never changes", () => {
+test("escalation: none when on track; overdue review -> Cosmin; long overdue/decision late -> level 2; owner never changes", () => {
   assert.equal(escalationFor(item(), NOW).level, 0)
   const late = { ...item(), reviewDate: d(-2) }
   const e1 = escalationFor(late, NOW)
   assert.equal(e1.level, 1)
   assert.ok(e1.routeTo.includes("cosmin@lessthanzerobarbers.com") && !e1.routeTo.includes("martin@lessthanzerobarbers.com"))
-  assert.equal(escalationFor({ ...item(), severity: "critical" }, NOW).level, 2)
+  assert.equal(escalationFor({ ...item(), severity: "high" }, NOW).level, 1, "top severity alone is level 1")
   assert.equal(escalationFor({ ...item(), dueDate: d(-20), reviewDate: d(-21) }, NOW).level, 2)
   assert.equal(escalationFor({ ...item({ decision: { needed: true, what: "w", by: "Cosmin", byDate: d(-1) } }) }, NOW).level, 2)
   assert.equal(late.ownerEmail, "luke@lessthanzerobarbers.com")

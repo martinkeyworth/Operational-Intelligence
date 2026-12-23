@@ -8,25 +8,18 @@ export type RaidType = "R" | "A" | "I" | "D"
 export const RAID_TYPES: RaidType[] = ["R", "A", "I", "D"]
 export const TYPE_LABEL: Record<RaidType, string> = { R: "Risk", A: "Assumption", I: "Issue", D: "Dependency" }
 
-export type Level = "low" | "medium" | "high" | "critical"
-export const LEVELS: Level[] = ["low", "medium", "high", "critical"]
 /**
- * Display labels. "critical" stays as the stored escalation value (DB check +
- * escalation rules) but is never shown as "Critical" — it reads "High".
+ * "high" is the top level (Martin, 23 Dec 2026: no RAG/Critical anywhere, including
+ * stored data). Escalation level is recorded separately, never as a severity value.
  */
+export type Level = "low" | "medium" | "high"
+export const LEVELS: Level[] = ["low", "medium", "high"]
 export const LEVEL_LABEL: Record<Level, string> = {
   low: "Low",
   medium: "Medium",
   high: "High",
-  critical: "High",
 }
-/** Form options: "critical" is shown as an escalated High, never as "Critical". */
-export const LEVEL_OPTION_LABEL: Record<Level, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  critical: "High — escalated",
-}
+export const LEVEL_OPTION_LABEL: Record<Level, string> = LEVEL_LABEL
 const rank = (l: Level) => LEVELS.indexOf(l)
 
 export type RaidState = "open" | "assessing" | "actioning" | "decision-pending" | "monitoring" | "closed" | "reopened" | "merged"
@@ -306,7 +299,7 @@ export function escalationFor(item: RaidItem, nowMs: number): Escalation {
   const decisionLate = item.decision.needed && !item.decisions.length ? daysOverdue(item.decision.byDate, nowMs) : 0
   const fails = consecutiveFails(item.retests)
   const retestLate = daysOverdue(item.nextRetestDate, nowMs)
-  const high = rank(item.severity) >= rank("high") || rank(item.impact) >= rank("critical")
+  const high = rank(item.severity) >= rank("high")
   if (reviewLate > 0) reasons.push("review-overdue")
   if (dueLate > 0) reasons.push("due-overdue")
   if (high) reasons.push("high-severity")
@@ -315,7 +308,7 @@ export function escalationFor(item: RaidItem, nowMs: number): Escalation {
   if (retestLate > 0) reasons.push("retest-overdue")
   if (!reasons.length) return none
   const toCeo =
-    item.severity === "critical" || decisionLate > 0 || fails >= 3 || Math.max(reviewLate, dueLate, retestLate) > 14 || (item.area === "strategy" && reasons.length > 0)
+    decisionLate > 0 || fails >= 3 || Math.max(reviewLate, dueLate, retestLate) > 14 || (item.area === "strategy" && reasons.length > 0)
   const level: 1 | 2 = toCeo ? 2 : 1
   const routeTo = [...new Set([item.ownerEmail.toLowerCase(), COO.email])]
   return { level, reasons, routeTo, label: level === 2 ? `Escalated to ${COO.name} (level 2)` : `Escalated to ${COO.name}` }
@@ -356,7 +349,7 @@ export function recordDecision(item: RaidItem, d: RaidDecision, actor: string, n
 // --- 6. retest + cadence -------------------------------------------------------
 
 /** Days between retests by severity: weekly for high (incl. escalated), fortnightly medium, monthly low. */
-export const CADENCE_DAYS: Record<Level, number> = { critical: 7, high: 7, medium: 14, low: 30 }
+export const CADENCE_DAYS: Record<Level, number> = { high: 7, medium: 14, low: 30 }
 export const needsRetest = (t: RaidType) => t === "R" || t === "A"
 export const nextRetestFrom = (fromMs: number, severity: Level) => isoDay(fromMs + CADENCE_DAYS[severity] * dayMs)
 
@@ -494,7 +487,7 @@ export function deriveCounts(items: RaidItem[], nowMs: number, source: string): 
   const live = items.filter(isLive)
   const today = isoDay(nowMs)
   const byType = { R: 0, A: 0, I: 0, D: 0 } as Record<RaidType, number>
-  const bySeverity = { low: 0, medium: 0, high: 0, critical: 0 } as Record<Level, number>
+  const bySeverity = { low: 0, medium: 0, high: 0 } as Record<Level, number>
   const byOwner: Record<string, number> = {}
   for (const i of live) {
     byType[i.type]++
