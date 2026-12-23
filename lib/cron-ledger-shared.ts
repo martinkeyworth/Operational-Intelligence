@@ -53,7 +53,11 @@ export function statusFromResponse(httpStatus: number, body: unknown): { status:
   if (httpStatus >= 400 || b.ok === false) {
     return { status: "error", error: summariseError(b.error ?? `HTTP ${httpStatus}`) }
   }
-  if (b.skipped || b.held) return { status: "skipped", error: null }
+  // A paused /admin/comms channel is a no-op, not a successful run. The reason
+  // goes in error_summary so the run history says why nothing happened.
+  if (b.paused) return { status: "skipped", error: summariseError(`paused: channel ${String(b.paused)} is off in /admin/comms`) }
+  if (b.held) return { status: "skipped", error: "held: outbound hold is on" }
+  if (b.skipped) return { status: "skipped", error: typeof b.skipped === "string" ? summariseError(`skipped: ${b.skipped}`) : null }
   return { status: "ok", error: null }
 }
 

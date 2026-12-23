@@ -140,15 +140,22 @@ export async function runAgeing(input: {
 
   const raidBy = new Map(raid.map((r) => [r.id, r]))
   const ageBy = new Map(aged.map((a) => [a.item.key, a.age]))
+  const createdBy = new Map<string, number>()
   for (const o of ops) {
     const age = ageBy.get(o.actionKey)
     if (o.op === "create") {
       const id = await insertItem(o.draft, AGEING_ACTOR)
+      createdBy.set(o.actionKey, id)
       await rows(sql`insert into action_raid_links (action_key, raid_item_id, escalation_level, age_basis, age_from)
         values (${o.actionKey}, ${id}, ${o.stage}, ${age!.basis}, ${age!.from}::date) on conflict (action_key) do nothing`)
     } else if (o.op === "link-existing") {
       await rows(sql`insert into action_raid_links (action_key, raid_item_id, escalation_level, age_basis, age_from)
         values (${o.actionKey}, ${o.raidItemId}, ${o.stage}, ${age!.basis}, ${age!.from}::date) on conflict (action_key) do nothing`)
+    } else if (o.op === "link-planned") {
+      const id = createdBy.get(o.primaryActionKey)
+      if (id === undefined) continue
+      await rows(sql`insert into action_raid_links (action_key, raid_item_id, escalation_level, age_basis, age_from)
+        values (${o.actionKey}, ${id}, ${o.stage}, ${age!.basis}, ${age!.from}::date) on conflict (action_key) do nothing`)
     } else if (o.op === "escalate") {
       const r = raidBy.get(o.raidItemId)!
       await persistDelta(r, escalateForAge(r, o.to, age!.days, nowMs))
