@@ -50,7 +50,7 @@ const FEED_AREA: Record<string, FactArea> = {
   strategy: "Plan",
 }
 
-const LEVEL = { low: 1, medium: 2, high: 3, critical: 4 } as const
+const LEVEL = { low: 1, medium: 2, high: 3 } as const
 
 async function settle<T>(source: string, p: Promise<T>, sources: SourceStatus[]): Promise<T | null> {
   try {

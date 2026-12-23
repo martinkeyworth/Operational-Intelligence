@@ -83,7 +83,7 @@ export function StatePill({ state }: { state: RaidState }) {
 
 export function LevelText({ level }: { level: Level | null }) {
   if (!level) return <span className="text-muted-foreground">—</span>
-  return <span className={cn((level === "high" || level === "critical") && "font-medium")}>{LEVEL_LABEL[level]}</span>
+  return <span className={cn(level === "high" && "font-medium")}>{LEVEL_LABEL[level]}</span>
 }
 
 export const fmtDay = (iso: string | null) =>
