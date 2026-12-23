@@ -213,6 +213,16 @@ export const CRON_REGISTER: CronEntry[] = [
     owner: "HR",
     purpose: "Drafts the TaxAssist payroll run for the following week (never sends).",
   },
+  {
+    id: "retention",
+    route: "/api/cron/team",
+    step: "retention",
+    schedules: ["30 2,3 * * *"],
+    uk: { kind: "at", hour: 3, minute: 30, days: DAILY },
+    ukTime: "Daily 03:30",
+    owner: "HR",
+    purpose: "Retention job. Dry run: records what WOULD be purged; NMW evidence never purged.",
+  },
 ]
 
 /** London wall-clock parts for an instant. */

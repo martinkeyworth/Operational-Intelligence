@@ -189,7 +189,7 @@ test("cron routes are wrapped, schedules unchanged, ledger never creates tables"
     assert.match(src, /return withCronLedger\(req, "\/api\/cron\/(weekly|team)", handleCron\)/)
   }
   const crons = JSON.parse(read("vercel.json")).crons
-  assert.equal(crons.length, 19) // 17 jobs; cadence needs 3 expressions (lib/cron-register-shared.ts)
+  assert.equal(crons.length, 20) // 18 jobs; cadence needs 3 expressions (lib/cron-register-shared.ts)
   const ledger = read("lib/cron-ledger.ts")
   assert.ok(!/create\s+table/i.test(ledger))
   assert.match(ledger, /if \(vercelEnv !== "production"\) return null/)
@@ -214,14 +214,19 @@ test("retention report is dry-run with purge disabled", () => {
   assert.equal(r.purgeEnabled, false)
   const email = r.items.find((i) => i.key === "email-log")!
   assert.equal(email.wouldKeep, 7)
-  assert.equal(r.items.length, 3)
+  assert.equal(r.items.length, RETENTION_POLICIES.length)
   assert.equal(r.items.find((i) => i.key === "hr-audit")!.total, 0)
 })
 
-test("retention code has no delete path", () => {
-  const src = read("lib/retention.ts") + read("lib/retention-shared.ts")
-  assert.ok(!/delete\s+from|truncate|\.delete\(/i.test(src))
-  assert.ok(!/export (async )?function purge/i.test(src))
+// Stage 3: the delete path exists but only behind purgeAllowed() (production +
+// Martin's approval) and only for non-NMW purge targets.
+test("retention delete path is gated and never touches NMW tables", () => {
+  const src = read("lib/retention.ts")
+  assert.ok(!/truncate/i.test(src))
+  assert.match(src, /purgeAllowed\(/)
+  for (const p of RETENTION_POLICIES.filter((p) => p.nmw)) {
+    assert.ok(!new RegExp(`delete\\s+from\\s+"?${p.table}\\b`, "i").test(src), p.table)
+  }
 })
 
 // ---------- Payslip PDF storage + permissions ----------
