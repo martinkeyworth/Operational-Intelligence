@@ -80,6 +80,38 @@ test("no stored payslip evidence carries an NI number", () => {
   for (const e of PAYSLIP_EVIDENCE) assert.doesNotMatch(JSON.stringify(e), /\b[A-CEGHJ-PR-TW-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b/)
 })
 
+test("Rowan Stancer: exact start 26 Apr 2021 replaces the w/c 17 May estimate", () => {
+  const r = byKey("rowan-stancer-apprentice")
+  assert.equal(r.periodFrom, "2021-04-26")
+  assert.doesNotMatch(r.note ?? "", /approximate: take/)
+  assert.ok(!periodGapsInWindow(r, noEvidence, WINDOW).some((g) => /start date/.test(g)))
+})
+
+test("historical people from the consolidated list are recorded with gaps flagged", () => {
+  const keys = ["adam-guest-apprentice", "morgan-herring-listed", "james-collins-listed", "david-adrian-employed", "james-ingram-listed"]
+  for (const k of keys) {
+    const p = byKey(k)
+    assert.ok(p, k)
+    assert.ok(periodGapsInWindow(p, noEvidence, WINDOW).length > 0, `${k} has gaps`)
+  }
+  assert.equal(byKey("james-collins-listed").periodTo, "2021-12-30")
+  assert.equal(byKey("james-ingram-listed").periodTo, "2022-06-19")
+  assert.match(byKey("morgan-herring-listed").role, /To be confirmed/)
+  assert.match(byKey("david-adrian-employed").role, /Senior barber/)
+})
+
+test("Archie's record never compares him with Luke", () => {
+  assert.doesNotMatch(JSON.stringify(byKey("archie-listed")), /Luke|self-employ/i)
+})
+
+test("retention job's six-year cut-off is the same date as the compliance window", async () => {
+  const { RETENTION_POLICIES, retentionCutoff, NMW_MIN_YEARS } = await import("../lib/retention-shared")
+  const now = new Date("2026-12-23T00:00:00Z")
+  const sixYear = RETENTION_POLICIES.filter((p) => p.keep !== "until-expired" && (p.keep.years ?? 0) === NMW_MIN_YEARS)
+  assert.ok(sixYear.length > 0)
+  for (const p of sixYear) assert.equal(retentionCutoff(p, now).toISOString().slice(0, 10), WINDOW, p.key)
+})
+
 test("stated people with no id attach to a live record by exact name", () => {
   const out = resolveStatedBarbers([{ ...byKey("rowan-stancer-apprentice") }], [{ id: 40, name: "Rowan Stancer" }])
   assert.equal(out[0].barberId, 40)

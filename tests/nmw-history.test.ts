@@ -16,19 +16,19 @@ import {
 const noEvidence = { dateOfBirth: null, apprenticeStartDate: null, payslips: 0, wageWeeks: 0 }
 const byKey = (k: string) => STATED_PERIODS.find((p) => p.key === k)!
 
-test("Cosmin: on payroll up to Feb 2022, gap flagged, then COO from Jul 2025", () => {
+test("Cosmin: employed Apr 2021 to 25 Oct 2022, self-employed from 26 Oct 2022, COO from Jul 2025", () => {
   const emp = byKey("cosmin-employed")
   assert.equal(emp.kind, "employed")
-  assert.equal(emp.toMonth, "2022-02")
+  assert.equal(emp.periodTo, "2022-10-25")
+  assert.equal(emp.toMonth, null)
   assert.equal(emp.status, "closed")
-  assert.match(periodLabel(emp), /Feb 2022/)
-  assert.ok(periodGaps(emp, noEvidence).some((g) => g.includes("exact end date (stated Feb 2022)")))
-  const gap = byKey("cosmin-not-recorded")
-  assert.equal(nmwApplies(gap.kind), false)
-  assert.equal(gap.status, "unknown")
-  assert.equal(gap.fromMonth, "2022-03")
-  assert.equal(gap.toMonth, "2025-06")
-  assert.ok(periodGaps(gap, noEvidence)[0].includes("not on the record"))
+  assert.doesNotMatch(emp.note ?? "", /CONFLICT/)
+  assert.ok(!periodGaps(emp, noEvidence).some((g) => /end date/.test(g)))
+  assert.equal(STATED_PERIODS.some((p) => p.key === "cosmin-not-recorded"), false)
+  const se = byKey("cosmin-self-employed")
+  assert.equal(se.kind, "self-employed")
+  assert.equal(se.periodFrom, "2022-10-26")
+  assert.equal(nmwApplies(se.kind), false)
   const coo = byKey("cosmin-coo")
   assert.equal(nmwApplies(coo.kind), false)
   assert.equal(coo.fromMonth, "2025-07")
