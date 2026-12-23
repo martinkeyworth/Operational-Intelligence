@@ -64,7 +64,7 @@ async function main() {
       existing.description === A.description &&
       existing.owner_user_id === owner.id &&
       JSON.stringify([...(existing.co_owner_user_ids ?? [])].sort()) === JSON.stringify([...coIds].sort()) &&
-      JSON.stringify(existing.checklist) === JSON.stringify(checklist) &&
+      JSON.stringify((existing.checklist ?? []).map((i) => [i.label, i.done])) === JSON.stringify(checklist.map((i) => [i.label, i.done])) &&
       existing.source_note === A.source
     if (same) {
       console.log(`action #${existing.id} already up to date — nothing to do`)
