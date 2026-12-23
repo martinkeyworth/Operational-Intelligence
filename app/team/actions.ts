@@ -370,6 +370,7 @@ export async function logSickness(formData: FormData) {
   if (!start) return { ok: false, error: "Date required" }
 
   const days = daysBetween(start, end)
+  revalidatePath("/my-sickness")
   const [sick] = await db
     .insert(leaveRequests)
     .values({

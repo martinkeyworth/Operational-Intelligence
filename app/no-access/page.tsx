@@ -3,6 +3,7 @@ import { requireUser, managerSiteLanding } from "@/lib/access"
 import { buttonVariants } from "@/components/ui/button"
 import { ClipboardEdit, ShieldAlert, Store } from "lucide-react"
 import { SignOutButton } from "@/components/sign-out-button"
+import { PersonalTimeCards } from "@/components/personal-time-cards"
 
 export default async function NoAccessPage() {
   const user = await requireUser()
@@ -25,6 +26,8 @@ export default async function NoAccessPage() {
           the group dashboard. If you think this is a mistake, ask a member of
           the LTZ leadership team to grant you access.
         </p>
+
+        <PersonalTimeCards className="mt-8 sm:grid-cols-1" />
 
         <div className="mt-8 flex flex-col gap-3">
           {siteLanding ? (

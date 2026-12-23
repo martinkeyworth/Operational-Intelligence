@@ -64,7 +64,8 @@ test("nav, /me and /people link to /my-holidays", () => {
   const nav = readFileSync("lib/nav.ts", "utf8")
   assert.match(nav, /MY_HOLIDAYS_HREF, label: MY_HOLIDAYS_LABEL/)
   assert.doesNotMatch(nav, /href: "\/team#holiday"/)
-  assert.match(readFileSync("app/me/page.tsx", "utf8"), /MY_HOLIDAYS_HREF/)
+  assert.match(readFileSync("app/me/page.tsx", "utf8"), /<PersonalTimeCards/)
+  assert.match(readFileSync("components/personal-time-cards.tsx", "utf8"), /MY_HOLIDAYS_HREF/)
   assert.match(readFileSync("app/people/[id]/page.tsx", "utf8"), /href: "\/my-holidays", label: "My holidays"/)
 })
 

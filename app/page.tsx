@@ -2,6 +2,7 @@ import { requireDashboard } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import { GroupDashboard } from "@/components/group-dashboard"
 import { RoadmapSummaryCard } from "@/components/roadmap-summary-card"
+import { PersonalTimeCards } from "@/components/personal-time-cards"
 import {
   getSelectableWeeks,
   getLeadershipDefaultWeek,
@@ -30,6 +31,7 @@ export default async function Page({
   if (!week) {
     return (
       <AppShell user={user}>
+        <PersonalTimeCards className="px-5 pt-6 md:px-8" />
         <div className="p-8 text-sm text-muted-foreground">
           No takings have been reported yet.
         </div>
@@ -49,6 +51,7 @@ export default async function Page({
 
   return (
     <AppShell user={user}>
+      <PersonalTimeCards className="px-5 pt-6 md:px-8" />
       <GroupDashboard
         summary={summary}
         weeks={weeks}

@@ -229,7 +229,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
       items: [
         { href: "/team", label: "Overview", icon: UserRound },
         { href: MY_HOLIDAYS_HREF, label: MY_HOLIDAYS_LABEL, icon: Plane },
-        { href: "/team#sickness", label: "Sickness", icon: CalendarDays },
+        { href: "/my-sickness", label: "My sickness", icon: CalendarDays },
         { href: "/team#one-to-one", label: "1-2-1s", icon: CalendarDays },
         { href: "/team#three-sixty", label: "360 feedback", icon: MessagesSquare },
         { href: "/team#my-development", label: "CPD & training", icon: GraduationCap },
