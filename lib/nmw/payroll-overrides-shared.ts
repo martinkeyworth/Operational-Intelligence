@@ -302,11 +302,12 @@ export const PAYROLL_SPELLS: PayrollSpell[] = [
     totalGross: 3386,
     unchanged: [],
     notRepresentable: [
-      "Full name Bradley Allott (Martin, 24 Dec 2026). Site, role and type are unknown; the record is held under LTZ Soresby (site is required) with role \"To be identified\".",
+      "Full name Bradley Allott (Martin, 24 Dec 2026). Site LTZ Woodseats and left by resignation (Martin, 24 Dec 2026). Role and type are unknown; role \"To be identified\".",
+      "Exact resignation date not stated; the leaving date is the last payroll payment (29 Oct 2021).",
       "Total paid is approximate (~£3,386); it is held in the evidence text only.",
     ],
     hrFlags: [
-      "Bradley Allott — on LTZ Barbers Ltd payroll 13 Aug – 29 Oct 2021 (~£3,386). Identify and complete the record (role, site, apprentice or employed, DOB).",
+      "Bradley Allott — on LTZ Barbers Ltd payroll 13 Aug – 29 Oct 2021 (~£3,386), LTZ Woodseats, resigned. Complete the record (role, apprentice or employed, DOB, exact resignation date if known).",
     ],
   },
   {
@@ -365,12 +366,34 @@ const UNCERTAIN = "UNCERTAIN — payroll-derived approximate date, exact date no
 
 export type NewPerson = { name: string; siteId: number; role: string; note: string }
 
+/**
+ * Martin, 24 Dec 2026 (applied by scripts/apply-martin-24dec-people-updates.mjs).
+ * Bradley Allott: site LTZ Woodseats, left by resignation. The payroll spell
+ * (13 Aug – 29 Oct 2021) is unchanged; the leaving date is the last payroll
+ * payment because no resignation date was given. Names follow payroll spelling
+ * (standing ruling) — Tom Wood and James Ingram already match, so check only.
+ */
+export const MARTIN_24DEC_SOURCE = "Martin instruction 24 Dec 2026 (site and resignation; payroll spelling and start dates take precedence)"
+export const BRADLEY_UPDATE = {
+  name: "Bradley Allott",
+  barberId: 55,
+  fromSiteId: 1,
+  toSiteId: 3,
+  leavingDate: "2021-10-29",
+  lifecycleFrom: "2021-10-30",
+  leavingReason: "Resigned",
+} as const
+export const NAME_CHECKS: { barberId: number; name: string; note: string }[] = [
+  { barberId: 29, name: "Tom Wood", note: "Payroll prints \"T Wood\" — surname Wood." },
+  { barberId: 49, name: "James Ingram", note: "Payroll spells \"Ingman\" in 2021-22 and \"Ingram\" in 2022-23; later year wins." },
+]
+
 export const PAYROLL_NEW_PEOPLE: NewPerson[] = [
   {
     name: "Bradley Allott",
     siteId: 1,
     role: "To be identified",
-    note: `${P} On payroll 13 Aug – 29 Oct 2021 (~£3,386 total). Full name Bradley Allott (Martin, 24 Dec 2026). External person, no login. Held under LTZ Soresby until the site is known. Flagged for HR to identify and complete.`,
+    note: `${P} On payroll 13 Aug – 29 Oct 2021 (~£3,386 total). Full name Bradley Allott (Martin, 24 Dec 2026). External person, no login. Created under LTZ Soresby; moved to LTZ Woodseats on Martin's instruction 24 Dec 2026. Flagged for HR to complete.`,
   },
 ]
 
