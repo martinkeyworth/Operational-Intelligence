@@ -1051,6 +1051,14 @@ export const apprenticeWageRecords = pgTable(
     dueDate: date("due_date").notNull(),
     calculatedAt: timestamp("calculated_at").notNull().defaultNow(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
+    // Locked to the payroll provider's payslip: recalculation from the hours
+    // sheet then only refreshes the calculated_* columns (scripts/payroll-lock.sql).
+    payrollLockedAt: timestamp("payroll_locked_at", { withTimezone: true }),
+    payrollSource: text("payroll_source"),
+    payrollPayslipId: integer("payroll_payslip_id"),
+    calculatedPaidMins: integer("calculated_paid_mins"),
+    calculatedGrossPay: numeric("calculated_gross_pay"),
+    calculatedLines: jsonb("calculated_lines").$type<unknown[]>(),
   },
   (t) => [unique("apprentice_wage_records_barber_week").on(t.barberId, t.weekEnding)],
 )

@@ -70,6 +70,13 @@ export function WageSummary({ wage, showLines = true }: { wage: WageView; showLi
 
       {showLines && wage.lines.length > 0 && (
         <div className="table-scroll">
+          {wage.payrollLocked && (
+            <p className="mb-2 text-xs leading-relaxed text-muted-foreground">
+              Figures locked to payroll{wage.payrollSource ? ` (${wage.payrollSource})` : ""}.
+              {wage.calculatedGrossPay != null &&
+                ` Hours-sheet calculation £${wage.calculatedGrossPay.toFixed(2)} superseded.`}
+            </p>
+          )}
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Wage by day</caption>
             <thead>
@@ -87,6 +94,11 @@ export function WageSummary({ wage, showLines = true }: { wage: WageView; showLi
                   <td className="py-1.5 pr-3 text-foreground">
                     {fmtShortDay(l.date)}
                     {l.kind === "holiday" && <span className="text-muted-foreground"> · holiday</span>}
+                    {l.kind === "payroll" && (
+                      <span className="block text-xs text-muted-foreground">
+                        Payroll adjustment{l.note ? ` · ${l.note}` : ""}
+                      </span>
+                    )}
                     {l.kind === "ssp" && (
                       <span className="block text-xs text-muted-foreground">
                         Sick ·{" "}
