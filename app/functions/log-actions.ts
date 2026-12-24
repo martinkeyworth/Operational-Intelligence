@@ -18,7 +18,8 @@ function revalidateLog(areaKey: string) {
   revalidatePath(`/functions/${encodeURIComponent(areaKey)}`)
   revalidatePath("/functions")
   revalidatePath("/continuity")
-  revalidatePath("/")
+  // Every to-do view (My actions, header count) reads action status.
+  revalidatePath("/", "layout")
 }
 
 function cleanType(value: unknown): EntryType {

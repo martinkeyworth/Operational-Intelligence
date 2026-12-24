@@ -116,6 +116,20 @@ export function checklistProgress(items: ChecklistItem[]): { done: number; total
   return { done: items.filter((i) => i.done).length, total: items.length }
 }
 
+/**
+ * Martin rule 24 Dec 2026: an action whose checklist is fully ticked is
+ * complete, so it closes and leaves every to-do list (open lists filter
+ * status <> 'Closed'). Unticking an item on a closed action reopens it.
+ * Returns the new status, or null when the status should not change.
+ */
+export function statusAfterChecklist(items: ChecklistItem[], status: string): "Closed" | "In Progress" | null {
+  if (!items.length) return null
+  const allDone = items.every((i) => i.done)
+  if (allDone && status !== "Closed") return "Closed"
+  if (!allDone && status === "Closed") return "In Progress"
+  return null
+}
+
 export function cleanReference(raw: string): Validated<string | null> {
   const v = raw.trim()
   if (!v) return { ok: true, value: null }

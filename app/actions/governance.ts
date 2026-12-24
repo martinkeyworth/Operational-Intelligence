@@ -403,11 +403,14 @@ export async function setActionStatus(formData: FormData) {
   await requireUser()
   const id = Number(formData.get("id"))
   const status = String(formData.get("status"))
-  if (!id || !status) return
-  await db.update(actions).set({ status }).where(eq(actions.id, id))
+  if (!id || !ACTION_STATUSES.includes(status)) return
+  await db.update(actions).set({ status, updatedAt: new Date() }).where(eq(actions.id, id))
   revalidatePath("/governance")
-  revalidatePath("/")
+  // Every to-do view (My actions, header count) reads action status.
+  revalidatePath("/", "layout")
 }
+
+const ACTION_STATUSES = ["Open", "In Progress", "Blocked", "Closed"]
 
 /**
  * Accept an AI-proposed (status "Proposed") action into the live register.
