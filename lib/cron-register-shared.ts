@@ -162,6 +162,16 @@ export const CRON_REGISTER: CronEntry[] = [
     purpose: "24-hour chase to each person with outstanding own weekly pay confirmations, until all are confirmed or disputed (individual only, never Martin).",
   },
   {
+    id: "vle-review-chase",
+    route: "/api/cron/team",
+    step: "vle-review-chase",
+    schedules: ["0 7,8 * * *"],
+    uk: { kind: "at", hour: 8, minute: 0, days: DAILY },
+    ukTime: "Daily 08:00",
+    owner: "HR",
+    purpose: "Monthly VLE review flag chase: apprentice whose month isn't confirmed by the 7th of the next (weekly re-chase) + summary to Ravi. Never Martin; awaiting signup / agreed break not chased.",
+  },
+  {
     id: "cpd-chase",
     route: "/api/cron/team",
     step: "cpd-chase",
