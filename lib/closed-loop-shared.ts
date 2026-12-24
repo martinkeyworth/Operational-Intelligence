@@ -5,7 +5,7 @@
  * Escalation of overdue actions goes to the COO only (ESCALATION_EMAILS).
  */
 
-export type ChecklistItem = { label: string; done: boolean; doneBy?: string | null; doneAt?: string | null }
+export type ChecklistItem = { label: string; done: boolean; doneBy?: string | null; doneAt?: string | null; source?: string | null; answer?: string | null }
 
 export const EXTERNAL_INSTRUCTION_SOURCES = ["Email", "Phone call", "Meeting", "Message", "Other"] as const
 export type ExternalInstructionSource = (typeof EXTERNAL_INSTRUCTION_SOURCES)[number]

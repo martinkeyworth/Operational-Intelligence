@@ -50,12 +50,13 @@ export async function loadEmploymentStatuses(today: string, barberIds?: number[]
   const out = new Map<number, EmploymentStatus>()
   if (!(await historyReady())) return out
   const filter = barberIds?.length ? sql`and h.barber_id in (${sql.join(barberIds.map((i) => sql`${i}`), sql`, `)})` : sql``
-  const [hist, users, bases] = await Promise.all([
+  const [hist, users, bases, states] = await Promise.all([
     rows(sql`select h.id, h.barber_id, h.value, h.effective_from, h.date_evidenced, h.evidence, h.reason, h.actor_user_id, h.created_at
              from person_attribute_history h where h.attr = 'employmentType' ${filter} order by h.effective_from, h.id`),
     rows(sql`select id, name from "user"`),
     rows(sql`select h.barber_id, h.value, h.effective_from from person_attribute_history h
              where h.attr = 'payBasis' and h.effective_from <= ${today} ${filter} order by h.effective_from, h.id`),
+    rows(sql`select id, active from barbers`),
   ])
   const userName = new Map(users.map((u) => [String(u.id), String(u.name)]))
   const byBarber = new Map<number, EmploymentRow[]>()
@@ -77,12 +78,13 @@ export async function loadEmploymentStatuses(today: string, barberIds?: number[]
     })
     byBarber.set(id, list)
   }
+  const inactive = new Set(states.filter((b) => b.active === false).map((b) => Number(b.id)))
   const lastBasis = new Map<number, unknown>()
   for (const b of bases) lastBasis.set(Number(b.barber_id), jsonVal(b.value))
   const ids = new Set<number>([...byBarber.keys(), ...lastBasis.keys(), ...(barberIds ?? [])])
   for (const id of ids) {
     const basis = lastBasis.get(id) as { kind?: string } | null | undefined
-    out.set(id, employmentStatus(byBarber.get(id) ?? [], today, { profitSplitInForce: basis?.kind === "profit-split" }))
+    out.set(id, employmentStatus(byBarber.get(id) ?? [], today, { profitSplitInForce: basis?.kind === "profit-split", inactive: inactive.has(id) }))
   }
   return out
 }
