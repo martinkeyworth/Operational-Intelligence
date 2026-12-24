@@ -15,6 +15,7 @@
     { "path": "/api/cron/team?step=hr-daily", "schedule": "0 8,9 * * *" },
     { "path": "/api/cron/team?step=pay-confirm-chase", "schedule": "0 8,9 * * *" },
     { "path": "/api/cron/team?step=cpd-chase", "schedule": "0 7,8 * * *" },
+    { "path": "/api/cron/team?step=vle-review-chase", "schedule": "0 7,8 * * *" },
     { "path": "/api/cron/team?step=decisions-notify", "schedule": "0 7,8 * * *" },
     { "path": "/api/cron/team?step=automation-daily", "schedule": "30 7,8 * * *" },
     { "path": "/api/cron/team?step=feeds-poll", "schedule": "15 * * * *" },

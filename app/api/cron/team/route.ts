@@ -97,6 +97,19 @@ async function handleCron(req: Request) {
     return NextResponse.json({ ok: true, step, result: await runPayConfirmChase({ dry: searchParams.get("dry") === "1" }) })
   }
 
+  // --- Monthly VLE review flag chase (Martin, 24 Dec 2026). Daily 08:00 UK
+  // (07:00 + 08:00 UTC, London-hour gate). Production only; dry=1 plans only.
+  if (step === "vle-review-chase") {
+    const londonHour = Number(
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hour12: false }).format(new Date()),
+    )
+    if (searchParams.get("force") !== "1" && londonHour !== 8) {
+      return NextResponse.json({ ok: true, step, skipped: `London hour is ${londonHour}` })
+    }
+    const { runVleChase } = await import("@/lib/vle/vle-review")
+    return NextResponse.json({ ok: true, step, result: await runVleChase({ dry: searchParams.get("dry") === "1" }) })
+  }
+
   if (step === "retention") {
     const { runRetention } = await import("@/lib/retention")
     return NextResponse.json({ ok: true, step, result: await runRetention({ requestedLive: searchParams.get("live") === "1" }) })

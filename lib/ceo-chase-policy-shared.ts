@@ -73,6 +73,8 @@ export const KIND_POLICY: Record<string, KindPolicy> = {
   "team-1-2-1-complete": { decision: "own-item", owner: "Manager + barber", reason: "Completed 1-2-1 record to the two people in it." },
   "team-360-invite": { decision: "own-item", owner: "Nominated reviewer", reason: "Only the reviewer asked for feedback." },
   "pay-confirmation-request": { decision: "own-item", owner: "Individual", reason: "Owner-sent request to the one person who must confirm their own pay weeks." },
+  "vle-review-chase": { decision: "own-item", owner: "Individual apprentice", reason: "Monthly VLE review chase to the apprentice whose review isn't confirmed; never Martin." },
+  "vle-review-summary": { decision: "no-ceo", owner: "Training: Ravi", reason: "One summary per VLE chase run, To Ravi only; never Martin." },
   "pay-confirm-chase": { decision: "own-item", owner: "Individual", reason: "24-hour chase to the one person who must confirm their own pay weeks; never Martin." },
   "payslip-confirm-reminder": { decision: "own-item", owner: "Individual / manager in force", reason: "Only the person who must confirm." },
   "automation-exceptions-digest": { decision: "own-item", owner: "Item owner (unknown owner → Cosmin)", reason: "Grouped by item owner; Martin only receives his own items.", borderline: true },

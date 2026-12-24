@@ -9,6 +9,8 @@ import { TeamMemberManager } from "@/components/team-member-manager"
 import { PayslipsCard } from "@/components/payslips-card"
 import { PayTimeline } from "@/components/pay/pay-timeline"
 import { PayConfirmRequestButton } from "@/components/pay/pay-confirm-request-button"
+import { VleReviewCard } from "@/components/people/vle-review-card"
+import { loadVleRecord } from "@/lib/vle/vle-review"
 import { loginPersonFor, requestHistoryFor } from "@/lib/pay-confirm-request"
 import { maskEmail, requestWeeks } from "@/lib/pay-confirm-request-shared"
 import { RotaWeek } from "@/components/rota-week"
@@ -133,6 +135,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
   ])
   const timeline = timelines[0] ?? null
   const personal = isHr ? await loadPersonalDetails(barberId).catch(() => null) : null
+  const vleView = person.isApprentice && (isSelf || isHr || teamAdmin) ? await loadVleRecord(barberId).catch(() => null) : null
   const contractReady = isHr ? await contractSchemaReady().catch(() => false) : false
   const [contractHistory, contractActions, contractFlags] = contractReady
     ? await Promise.all([
@@ -428,6 +431,15 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
                 />
               </div>
             )}
+          </section>
+        )}
+
+        {vleView && (
+          <section id="vle-reviews" aria-labelledby="vle-reviews-h" className="scroll-mt-24 flex flex-col gap-2">
+            <h2 id="vle-reviews-h" className="text-sm font-semibold text-foreground">
+              Apprentice evidence — training provider
+            </h2>
+            <VleReviewCard view={vleView} />
           </section>
         )}
 
