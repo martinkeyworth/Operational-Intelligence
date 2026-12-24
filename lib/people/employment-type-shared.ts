@@ -10,6 +10,7 @@
 
 import { isHrUser, type RuleUser } from "../access-rules"
 import { validateAttrChange } from "./history-shared"
+import { PAYROLL_TYPE_EVIDENCE } from "../nmw/payroll-overrides-shared"
 import type { AttrChange, EmploymentType, ISODate } from "./types"
 
 export const UNEVIDENCED_LABEL = "Assumed — not evidenced"
@@ -51,6 +52,8 @@ export type EmploymentStatus = {
   history: EmploymentRow[]
   /** Rows dated after today (already recorded, not yet in force). */
   scheduled: EmploymentRow[]
+  /** Leaver whose payroll spell is evidenced (label "Left payroll — was …"); not an HR gap. */
+  leftPayroll?: boolean
 }
 
 export const canEditEmploymentType = (user: RuleUser): boolean => isHrUser(user)
@@ -66,7 +69,7 @@ const byDate = (a: EmploymentRow, b: EmploymentRow) =>
 export function employmentStatus(
   rows: readonly EmploymentRow[],
   today: ISODate,
-  opts: { profitSplitInForce?: boolean } = {},
+  opts: { profitSplitInForce?: boolean; inactive?: boolean } = {},
 ): EmploymentStatus {
   const history = [...rows].sort(byDate)
   const inForce = history.filter((r) => r.effectiveFrom <= today)
@@ -76,7 +79,23 @@ export function employmentStatus(
     return { kind: current.value, label: EMPLOYMENT_LABEL[current.value], source: "history", current, history, scheduled }
   if (opts.profitSplitInForce)
     return { kind: "self-employed", label: "Self-employed (from profit split)", source: "profit-split", current, history, scheduled }
+  const leftAs = opts.inactive && current ? payrollLeaverType(inForce) : null
+  if (leftAs)
+    return { kind: "unevidenced", label: `Left payroll — was ${leftAs}`, source: "history", current, history, scheduled, leftPayroll: true }
   return { kind: "unevidenced", label: UNEVIDENCED_LABEL, source: null, current, history, scheduled }
+}
+
+/**
+ * Martin ruling 24 Dec 2026: a leaver whose last typed row is a payroll-evidenced
+ * Employed spell, followed by the end-of-payroll row, left as Employed/Apprentice.
+ * The kind stays "unevidenced" (no current type), only the label changes.
+ */
+export function payrollLeaverType(inForce: readonly EmploymentRow[]): "Employed" | "Apprentice" | null {
+  const last = inForce.at(-1)
+  if (!last || last.value !== null) return null
+  const prev = [...inForce].reverse().find((r) => r.value !== null)
+  if (prev?.value !== "employed" || !prev.evidence?.startsWith(PAYROLL_TYPE_EVIDENCE)) return null
+  return prev.evidence.includes("Established: Apprentice") ? "Apprentice" : "Employed"
 }
 
 /** Display label for any value in the history list (null = not evidenced). */

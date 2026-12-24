@@ -110,7 +110,7 @@ export default async function PeoplePage() {
             isApprentice: p.isApprentice,
             isSelf: p.level === "self" || p.id === own?.id,
             employmentLabel: employmentLabelFor(p),
-            employmentUnevidenced: (p.employment?.kind ?? "unevidenced") === "unevidenced",
+            employmentUnevidenced: (p.employment?.kind ?? "unevidenced") === "unevidenced" && !p.employment?.leftPayroll,
             employmentKind: p.employment?.kind ?? null,
           }))}
         />

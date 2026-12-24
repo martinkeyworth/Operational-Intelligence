@@ -526,3 +526,93 @@ export const PAYROLL_FLAGS = PAYROLL_SPELLS.filter((s) => s.hrFlags.length > 0 |
 export const PAYROLL_CHECKLIST_ACTION_ID = 191
 export const PAYROLL_CHECKLIST_PREFIX = "HR (24 Dec payroll overrides): "
 export const PAYROLL_CHECKLIST_ADDITIONS: string[] = PAYROLL_SPELLS.flatMap((s) => s.hrFlags).map((f) => `${PAYROLL_CHECKLIST_PREFIX}${f}`)
+
+// ---------------------------------------------------------------------------
+// Martin ruling 24 Dec 2026 (applied by scripts/apply-martin-24dec-payroll-types.mjs)
+// A. #191 checklist items that payroll answers are completed automatically.
+// B. Anyone on payroll is Employed or an Apprentice. Apprentice = payroll pay
+//    matches the apprentice NMW rate in force × hours (stated rate × hours only);
+//    otherwise Employed. People with no payroll data are not touched.
+// ---------------------------------------------------------------------------
+
+export const PAYROLL_TYPE_EVIDENCE =
+  "Payroll (LTZ Barbers Ltd) — type established by payroll presence and NMW rate pattern, Martin ruling 24 Dec 2026"
+
+export const PAYROLL_AUTO_SOURCE = "Payroll — Martin ruling 24 Dec 2026: payroll precedence, auto-processed"
+
+/** Apprentice NMW rates by April table (kept identical to lib/nmw/nmw-shared.ts NMW_TABLES). */
+export const APPRENTICE_RATES: { from: string; rate: number }[] = [
+  { from: "2020-04-01", rate: 4.15 },
+  { from: "2021-04-01", rate: 4.3 },
+  { from: "2022-04-01", rate: 4.81 },
+  { from: "2023-04-01", rate: 5.28 },
+  { from: "2024-04-01", rate: 6.4 },
+  { from: "2025-04-01", rate: 7.55 },
+  { from: "2026-04-01", rate: 8.0 },
+]
+
+export function apprenticeRateOn(date: string): number | null {
+  let r: number | null = null
+  for (const t of APPRENTICE_RATES) if (t.from <= date) r = t.rate
+  return r
+}
+
+/** A payroll observation: rate × hours paid on a date (from payroll rate basis or a stored payslip). */
+export type RateObservation = { date: string; rate: number; hours: number; source: string }
+
+/** Apprentice only when EVERY observation's rate equals the apprentice rate in force (±1p) and hours > 0. */
+export function payrollTypeFor(obs: readonly RateObservation[]): { type: "apprentice" | "employed"; basis: string } {
+  if (!obs.length) return { type: "employed", basis: "on payroll; payroll as read shows no rate × hours, so the apprentice pattern cannot be shown → Employed" }
+  const mismatch = obs.find((o) => {
+    const a = apprenticeRateOn(o.date)
+    return !(o.hours > 0) || a == null || Math.abs(o.rate - a) > 0.01
+  })
+  const fmt = (o: RateObservation) => `£${o.rate.toFixed(2)} × ${o.hours}h on ${o.date} (${o.source}; apprentice rate then £${apprenticeRateOn(o.date)?.toFixed(2) ?? "n/a"})`
+  if (mismatch) return { type: "employed", basis: `pay does not match the apprentice rate pattern: ${fmt(mismatch)} → Employed` }
+  return { type: "apprentice", basis: `pay matches the apprentice rate pattern: ${obs.map(fmt).join("; ")} → Apprentice` }
+}
+
+export type PayrollTypeRow = {
+  barberId: number
+  name: string
+  /** person_attribute_history row (attr employmentType, value employed) re-recorded with payroll evidence. */
+  rowIds: number[]
+  obs: RateObservation[]
+  /** Set barbers.is_apprentice = true (only for leavers; it is a current-status flag). */
+  setApprenticeFlag?: boolean
+  note?: string
+}
+
+const PS = "stored payslip"
+const PR = "payroll rate basis"
+
+export const PAYROLL_TYPE_ROWS: PayrollTypeRow[] = [
+  { barberId: 28, name: "Daniel Somerset", rowIds: [196], obs: [] },
+  { barberId: 1, name: "Cosmin", rowIds: [198], obs: [] },
+  { barberId: 48, name: "David Adrian", rowIds: [200], obs: [] },
+  { barberId: 3, name: "Ravi", rowIds: [202], obs: [{ date: "2021-04-23", rate: 4.3, hours: 37.5, source: PR }, { date: "2022-09-30", rate: 4.81, hours: 37.5, source: PR }], note: "Apprentice flag not set: Ravi is active and now self-employed; the flag is current status." },
+  { barberId: 44, name: "Rowan Stancer", rowIds: [204], obs: [{ date: "2021-04-30", rate: 4.3, hours: 37.5, source: PR }], setApprenticeFlag: true },
+  { barberId: 47, name: "James Collins", rowIds: [205], obs: [], note: "£161.25/week equals £4.30 × 37.5h, but payroll as read shows no rate or hours, so the pattern is not established." },
+  { barberId: 49, name: "James Ingram", rowIds: [206], obs: [] },
+  { barberId: 27, name: "Connor Breen", rowIds: [125], obs: [{ date: "2022-08-12", rate: 4.81, hours: 37.5, source: PR }] },
+  { barberId: 31, name: "Archie Barnes", rowIds: [208], obs: [] },
+  { barberId: 29, name: "Tom Wood", rowIds: [209], obs: [], note: "Existing apprentice flag (Martin's list, 23 Dec) kept; payroll as read has no rate × hours to establish it." },
+  { barberId: 19, name: "Finlay Wattam", rowIds: [210], obs: [{ date: "2025-01-03", rate: 6.4, hours: 16.8, source: PS }, { date: "2025-03-07", rate: 6.4, hours: 42, source: PS }] },
+  { barberId: 10, name: "Logan", rowIds: [35], obs: [{ date: "2025-05-09", rate: 7.55, hours: 30, source: PS }, { date: "2025-11-07", rate: 7.55, hours: 30, source: PS }], note: "Apprentice result from the pay-rate pattern only; no apprenticeship agreement or DOB is held. Recorded in evidence text, NOT fed to the NMW engine; apprentice flag not set (active, now self-employed). Flagged for HR." },
+  { barberId: 11, name: "Leland Procter", rowIds: [41], obs: [{ date: "2025-11-14", rate: 7.55, hours: 16, source: PS }, { date: "2026-05-08", rate: 8.0, hours: 16, source: PS }] },
+  { barberId: 20, name: "Taylor Wright Bennett", rowIds: [83], obs: [{ date: "2025-06-20", rate: 7.55, hours: 19, source: PS }] },
+  { barberId: 21, name: "Leighton Beaumont Linnett", rowIds: [88], obs: [{ date: "2026-03-27", rate: 7.55, hours: 16, source: PS }] },
+  { barberId: 46, name: "Morgan Herring", rowIds: [212], obs: [] },
+  { barberId: 4, name: "Luke", rowIds: [157], obs: [{ date: "2022-06-10", rate: 4.81, hours: 37.5, source: PR }], note: "Apprentice flag not set: Luke is active and now self-employed." },
+  { barberId: 55, name: "Bradley Allott", rowIds: [214], obs: [] },
+  { barberId: 14, name: "Martin Wallis-Keyworth", rowIds: [216, 55], obs: [], note: "Monthly salary (£1,047.50 on stored payslips, no hourly rate)." },
+]
+
+/** #191 checklist items payroll answers, matched by label prefix, with what payroll says. */
+export const CHECKLIST_191_AUTO: { prefix: string; answer: string }[] = [
+  { prefix: "Pull the payroll / accountant list", answer: "LTZ Barbers Ltd Employee Pay Details for tax years 2020-21 to 2025-26 pulled and applied (PR #87)." },
+  { prefix: "Compare it with the apprentice/employed list", answer: "Compared person by person in PR #87; spells re-recorded from payroll." },
+  { prefix: "Add a record for anyone missing", answer: "Bradley Allott (#55) created; nobody else on payroll is missing a record." },
+  { prefix: "HR (23 Dec populate): Cosmin — Martin said payroll ended Feb 2022", answer: "Payroll overrides the Feb 2022 statement: on payroll to ~4 Nov 2022. The uncertain exact last date stays open as its own item." },
+  { prefix: "HR (23 Dec populate): Martin — listed as employed 2017", answer: "Payroll shows Martin paid monthly throughout all six years to date: current status Employed." },
+]
