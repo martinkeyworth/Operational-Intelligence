@@ -36,14 +36,18 @@ test("evidence never carries NI numbers", () => {
   for (const e of PAYSLIP_EVIDENCE) assert.equal("niNumber" in e, false)
 })
 
-test("Cosmin and Daniel on payroll from April 2021; Connor is a shell apprentice record", () => {
-  assert.equal(period("cosmin-employed").fromMonth, "2021-04")
+test("payroll overrides: Cosmin and Daniel on payroll from Jul 2020 (not Apr 2021); Connor Aug–Dec 2022", () => {
+  assert.equal(period("cosmin-employed").fromMonth, "2020-07")
   assert.equal(period("cosmin-employed").periodTo, "2022-10-25")
-  assert.equal(period("daniel-somerset-employed").fromMonth, "2021-04")
+  assert.equal(period("daniel-somerset-employed").fromMonth, "2020-07")
+  assert.equal(period("daniel-somerset-employed").toMonth, "2022-04")
+  assert.doesNotMatch(period("daniel-somerset-employed").note ?? "", /from April 2021/)
   const c = period("connor-breen-apprentice")
   assert.equal(c.barberId, 27)
   assert.equal(c.kind, "apprentice")
+  assert.equal(c.toMonth, "2022-12")
   const gaps = periodGaps(c, { dateOfBirth: null, apprenticeStartDate: null, payslips: 0, wageWeeks: 0, evidenceWeeks: 1 })
-  assert.ok(gaps.includes("start date"))
+  assert.ok(gaps.includes("exact start date (first payroll payment 12 Aug 2022)"))
+  assert.ok(gaps.includes("exact end date (last payroll payment ~9 Dec 2022 (uncertain))"))
   assert.ok(gaps.some((g) => g.includes("rest of the period") && g.includes("1 week on file")))
 })

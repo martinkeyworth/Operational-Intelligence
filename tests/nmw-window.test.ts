@@ -58,13 +58,15 @@ test("Archie Barnes: left 11 Jan 2023, start and type flagged, no self-employmen
   assert.ok(!STATED_PERIODS.some((p) => p.key.startsWith("archie") && p.kind === "self-employed"))
 })
 
-test("Rowan Stancer: 28 May 2021 payslip passes, YTD explained not flagged", () => {
+test("Rowan Stancer: 28 May 2021 payslip passes; it was his fifth LTZ payslip, YTD is LTZ's own pay", () => {
   const e = PAYSLIP_EVIDENCE.find((x) => x.key === "rowan-2021-w8")!
   assert.equal(e.payDate, "2021-05-28")
   const c = checkPayslipEvidence(e)
   assert.equal(c.result, "PASS")
   assert.equal(c.shortfall, 0)
-  assert.match(e.ytdNote ?? "", /previous employer|P45/i)
+  assert.match(e.ytdNote ?? "", /FIFTH LTZ payslip/)
+  assert.match(e.ytdNote ?? "", /LTZ's own payments/)
+  assert.doesNotMatch(e.ytdNote ?? "", /carried forward on his P45/)
   assert.ok(evidenceInWindow(e, WINDOW))
 })
 
@@ -88,7 +90,7 @@ test("Rowan Stancer: exact start 26 Apr 2021 replaces the w/c 17 May estimate", 
 })
 
 test("historical people from the consolidated list are recorded with gaps flagged", () => {
-  const keys = ["adam-guest-apprentice", "morgan-herring-listed", "james-collins-listed", "david-adrian-employed", "james-ingram-listed"]
+  const keys = ["morgan-herring-listed", "james-collins-listed", "david-adrian-employed", "james-ingram-listed"]
   for (const k of keys) {
     const p = byKey(k)
     assert.ok(p, k)
