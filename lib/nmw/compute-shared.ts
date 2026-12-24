@@ -32,6 +32,7 @@ export type RawWageWeek = {
   lines: WageLineLite[]
   grossPay: number | null
   hoursStatus: string | null
+  payrollLocked?: boolean
 }
 
 export type RawPayslip = {
@@ -77,6 +78,10 @@ export type PersonWeek = {
   outcome: NmwWeekOutcome
   confirmations: WeekConfirmation[]
   hrException: string | null
+  /** Wage record whose figures were locked to payroll. */
+  payrollLocked?: boolean
+  /** Records for the same pay week folded into this one (counted once). */
+  alsoEvidencedBy?: string[]
 }
 
 const isoMinusDays = (iso: string, days: number) => {
@@ -115,6 +120,7 @@ export function wageWeekToPersonWeek(
     outcome,
     confirmations,
     hrException,
+    payrollLocked: !!w.payrollLocked,
   }
 }
 
@@ -178,6 +184,38 @@ export function summarise(weeks: PersonWeek[]): PersonSummary {
   }
   s.topGaps = [...gapCount.entries()].sort((a, b) => b[1] - a[1]).map(([g, n]) => `${g} (${n})`)
   return s
+}
+
+/**
+ * One pay week is counted once. When a wage-record week and a payslip whose
+ * stated pay period covers that week both exist, the payroll figures win:
+ * a payroll-locked wage record (it already carries the payroll figures and the
+ * week's confirmations) is kept and the payslip is folded into it; an unlocked
+ * wage record is replaced by the payslip. Payslips without a stated period are
+ * never matched, so they always stay in the list.
+ */
+export function dedupePayWeeks(weeks: PersonWeek[]): PersonWeek[] {
+  const drop = new Set<PersonWeek>()
+  const evidencedBy = new Map<PersonWeek, string[]>()
+  for (const slip of weeks) {
+    if (slip.source !== "payslip" || slip.periodStart == null || slip.periodEnd == null) continue
+    const covered = weeks.filter(
+      (w) => w.source === "wage-record" && !drop.has(w) && w.periodEnd != null && slip.periodStart! <= w.periodEnd && w.periodEnd <= slip.periodEnd!,
+    )
+    if (covered.length === 0) continue
+    const locked = covered.filter((w) => w.payrollLocked)
+    if (locked.length > 0) {
+      drop.add(slip)
+      for (const w of locked) evidencedBy.set(w, [...(evidencedBy.get(w) ?? []), slip.ref])
+      for (const w of covered) if (!w.payrollLocked) drop.add(w)
+    } else {
+      for (const w of covered) drop.add(w)
+      evidencedBy.set(slip, [...(evidencedBy.get(slip) ?? []), ...covered.map((w) => w.ref)])
+    }
+  }
+  return weeks
+    .filter((w) => !drop.has(w))
+    .map((w) => (evidencedBy.has(w) ? { ...w, alsoEvidencedBy: [...(w.alsoEvidencedBy ?? []), ...evidencedBy.get(w)!] } : w))
 }
 
 /**

@@ -2,6 +2,7 @@ import "server-only"
 import { pool } from "@/lib/db"
 import {
   nmwWeekFor,
+  dedupePayWeeks,
   payslipToPersonWeek,
   summarise,
   wageWeekToPersonWeek,
@@ -113,7 +114,7 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
 
     const wages = (
       await client.query(
-        `select w.barber_id, w.week_ending, w.lines, w.gross_pay, h.status
+        `select w.barber_id, w.week_ending, w.lines, w.gross_pay, w.payroll_locked_at, h.status
            from apprentice_wage_records w
            left join apprentice_weekly_hours h on h.id = w.hours_id
           where w.week_ending >= $1
@@ -193,7 +194,7 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
           .map((c) => ({ side: c.side, byName: c.confirmed_by_name, at: new Date(c.confirmed_at).toISOString(), outcome: c.outcome ?? null }))
         const ex = exceptions.find((e) => e.barber_id === b.id && d(e.week_ending) === we)
         weeks.push(
-          wageWeekToPersonWeek(person, { weekEnding: we, lines: w.lines ?? [], grossPay: n(w.gross_pay), hoursStatus: w.status ?? null }, firstDay, wc, ex?.reason ?? null),
+          wageWeekToPersonWeek(person, { weekEnding: we, lines: w.lines ?? [], grossPay: n(w.gross_pay), hoursStatus: w.status ?? null, payrollLocked: w.payroll_locked_at != null }, firstDay, wc, ex?.reason ?? null),
         )
       }
       for (const s of payslips.filter((p) => p.barber_id === b.id)) {
@@ -223,6 +224,9 @@ export async function loadNmwReport(today: string): Promise<NmwReport> {
           ),
         )
       }
+      const deduped = dedupePayWeeks(weeks)
+      weeks.length = 0
+      weeks.push(...deduped)
       weeks.sort((a, z) => (a.periodEnd ?? a.payDate ?? "").localeCompare(z.periodEnd ?? z.payDate ?? ""))
       const evidence = { dateOfBirth: person.dateOfBirth, apprenticeStartDate: person.apprenticeStartDate, payslips: weeks.filter((w) => w.source === "payslip").length, wageWeeks: weeks.filter((w) => w.source === "wage-record").length }
       const mine = stated.filter((p) => p.barberId === b.id)
