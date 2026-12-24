@@ -152,6 +152,16 @@ export const CRON_REGISTER: CronEntry[] = [
     purpose: "Apprentice/HR compliance checks and HR reminders.",
   },
   {
+    id: "pay-confirm-chase",
+    route: "/api/cron/team",
+    step: "pay-confirm-chase",
+    schedules: ["0 8,9 * * *"],
+    uk: { kind: "at", hour: 9, minute: 0, days: DAILY },
+    ukTime: "Daily 09:00",
+    owner: "HR",
+    purpose: "24-hour chase to each person with outstanding own weekly pay confirmations, until all are confirmed or disputed (individual only, never Martin).",
+  },
+  {
     id: "cpd-chase",
     route: "/api/cron/team",
     step: "cpd-chase",

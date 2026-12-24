@@ -42,7 +42,9 @@ function HistoryList({ history }: { history: RequestHistoryEntry[] }) {
           }`}
         >
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={h.source === "external" ? "outline" : "secondary"}>{REQUEST_SOURCE_LABEL[h.source]}</Badge>
+            <Badge variant={h.source === "external" ? "outline" : "secondary"}>
+              {h.source === "app" && h.chase ? "24-hour chase — sent by the app" : REQUEST_SOURCE_LABEL[h.source]}
+            </Badge>
             <span className="text-muted-foreground">{when(h.at)}</span>
           </div>
           {h.source === "app" ? (
