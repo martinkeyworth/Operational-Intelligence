@@ -627,18 +627,21 @@ export async function addTakingsLineEntry(args: {
   ) {
     return { ok: true, duplicate: true }
   }
-  await db.insert(takingsLineEntries).values({
-    barberId: args.barberId,
-    siteId: args.siteId,
-    date: args.date,
-    amount: String(amount),
-    method,
-    kind,
-    noShowPaid: null,
-    enteredByUserId: args.enteredByUserId ?? null,
-  })
+  const [inserted] = await db
+    .insert(takingsLineEntries)
+    .values({
+      barberId: args.barberId,
+      siteId: args.siteId,
+      date: args.date,
+      amount: String(amount),
+      method,
+      kind,
+      noShowPaid: null,
+      enteredByUserId: args.enteredByUserId ?? null,
+    })
+    .returning({ id: takingsLineEntries.id })
   await recomputeDailyFromLines(args.barberId, args.siteId, args.date, args.enteredByUserId)
-  return { ok: true }
+  return { ok: true, id: inserted?.id ?? null }
 }
 
 /**

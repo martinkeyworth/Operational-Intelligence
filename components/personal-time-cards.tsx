@@ -1,7 +1,8 @@
 import Link from "next/link"
-import { CalendarDays, ChevronRight, Thermometer } from "lucide-react"
+import { CalendarDays, Camera, ChevronRight, Thermometer } from "lucide-react"
 import { MY_HOLIDAYS_HREF, MY_HOLIDAYS_LABEL } from "@/lib/my-holidays-shared"
 import { MY_SICKNESS_HREF, MY_SICKNESS_LABEL } from "@/lib/my-sickness-shared"
+import { CONTENT_UPLOAD_HREF, CONTENT_UPLOAD_LABEL } from "@/lib/content-upload-shared"
 
 const CARDS = [
   {
@@ -16,12 +17,18 @@ const CARDS = [
     detail: "Report sickness and see your own sickness record.",
     Icon: Thermometer,
   },
+  {
+    href: CONTENT_UPLOAD_HREF,
+    label: CONTENT_UPLOAD_LABEL,
+    detail: "Send photos and videos of your work to the team, not your own Google storage.",
+    Icon: Camera,
+  },
 ] as const
 
-/** Holidays + Sickness, shown on every front screen for every user. */
+/** Holidays, Sickness and Upload content, shown on every front screen for every user. */
 export function PersonalTimeCards({ className = "" }: { className?: string }) {
   return (
-    <nav aria-label="Holidays and sickness" className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${className}`}>
+    <nav aria-label="Holidays, sickness and content" className={`grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 ${className}`}>
       {CARDS.map(({ href, label, detail, Icon }) => (
         <Link
           key={href}

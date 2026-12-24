@@ -4,6 +4,7 @@
 // access flags only — page-level guards remain the real authorisation.
 
 import {
+  Camera,
   ClipboardList,
   Inbox,
   CalendarCheck,
@@ -43,6 +44,13 @@ import {
 import { canSeeApprenticeRota } from "./access-rules"
 import { MY_HOLIDAYS_HREF, MY_HOLIDAYS_LABEL, hasMyHolidays } from "./my-holidays-shared"
 import { canSeeAutomationHub } from "./ownership-shared"
+import {
+  CONTENT_QUEUE_HREF,
+  CONTENT_QUEUE_LABEL,
+  CONTENT_UPLOAD_HREF,
+  CONTENT_UPLOAD_LABEL,
+  canViewContentQueue,
+} from "./content-upload-shared"
 import { canSeeFeedHealth, canSeeFeeds } from "./feeds/access-shared"
 import { canSeeRaid } from "./raid/raid-shared"
 
@@ -140,6 +148,8 @@ export function buildNavSections(user: NavUser): NavSection[] {
       { href: "/me", label: "Me", icon: UserRound },
       { href: "/this-week", label: "This week", icon: CalendarCheck },
       ...(hasMyHolidays(user) ? [{ href: MY_HOLIDAYS_HREF, label: MY_HOLIDAYS_LABEL, icon: Plane }] : []),
+      { href: CONTENT_UPLOAD_HREF, label: CONTENT_UPLOAD_LABEL, icon: Camera },
+      ...(canViewContentQueue(user.email) ? [{ href: CONTENT_QUEUE_HREF, label: CONTENT_QUEUE_LABEL, icon: Camera }] : []),
     ],
   })
 

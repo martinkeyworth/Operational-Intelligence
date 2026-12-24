@@ -35,7 +35,7 @@ export async function submitDeclaration(input: {
   weekEnding: string
   role: "manager" | "apprentice"
   answers: unknown
-}): Promise<Result> {
+}): Promise<Result & { id?: number }> {
   const user = await requireUser()
   const { weekEnding, role } = input
   if (role !== "manager" && role !== "apprentice") return { ok: false, error: "Unknown declaration." }
@@ -110,7 +110,7 @@ export async function submitDeclaration(input: {
   revalidatePath("/team")
   revalidatePath("/team/declarations")
   revalidatePath("/admin/compliance")
-  return { ok: true }
+  return { ok: true, id: row.id }
 }
 
 // --- Stage 06: cash receipts ------------------------------------------------

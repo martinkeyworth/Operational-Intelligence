@@ -10,6 +10,7 @@ import {
   unique,
   jsonb,
   customType,
+  bigint,
 } from "drizzle-orm/pg-core"
 
 // --- Better Auth required tables -------------------------------------------
@@ -1593,4 +1594,29 @@ export const customerSignals = pgTable("customer_signals", {
   enteredByName: text("entered_by_name").notNull(),
   entryMethod: text("entry_method").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+})
+
+// Staff content uploads (scripts/content-uploads.sql — applied by Martin at go-live).
+// Files sit in the private Blob store; served only via /api/content-upload/file/[id].
+export const contentUploads = pgTable("content_uploads", {
+  id: serial("id").primaryKey(),
+  barberId: integer("barber_id"),
+  uploaderUserId: text("uploader_user_id").notNull(),
+  uploaderName: text("uploader_name").notNull(),
+  location: text("location").notNull(), // soresby | woodseats | training
+  siteId: integer("site_id").notNull(),
+  note: text("note"),
+  blobPathname: text("blob_pathname").notNull().unique(),
+  fileUrl: text("file_url").notNull(),
+  fileName: text("file_name").notNull(),
+  contentType: text("content_type").notNull(),
+  fileType: text("file_type").notNull(), // photo | video
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  status: text("status").notNull().default("awaiting-grading"),
+  sourceKind: text("source_kind"), // takings-line | apprentice-declaration
+  sourceId: integer("source_id"),
+  service: text("service"),
+  serviceDate: date("service_date"),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+  uploadedOnLondon: date("uploaded_on_london").notNull(),
 })

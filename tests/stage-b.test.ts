@@ -163,7 +163,11 @@ for (const [role, user] of Object.entries(roles)) {
   test(`nav (${role}): hubs first, unique section ids, no duplicate hrefs in a section`, () => {
     const sections = buildNavSections(user)
     assert.equal(sections[0].id, "hubs")
-    assert.deepEqual(sections[0].items.map((i) => i.href), ["/me", "/this-week", "/my-holidays"])
+    const leader = role === "hrLead" || role === "owner"
+    assert.deepEqual(
+      sections[0].items.map((i) => i.href),
+      ["/me", "/this-week", "/my-holidays", "/content-upload", ...(leader ? ["/content-upload/queue"] : [])],
+    )
     const ids = sections.map((s) => s.id)
     assert.equal(new Set(ids).size, ids.length, `duplicate ids: ${ids.join(",")}`)
     for (const s of sections) {

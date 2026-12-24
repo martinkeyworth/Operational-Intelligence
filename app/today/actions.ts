@@ -70,7 +70,7 @@ export async function addTakingsLine(formData: FormData) {
   if (amount <= 0) return { ok: false as const, error: "Enter an amount." }
 
   const before = await dailySnapshot(barber.id, date)
-  await addTakingsLineEntry({
+  const added = await addTakingsLineEntry({
     barberId: barber.id,
     siteId: barber.siteId,
     date,
@@ -89,7 +89,9 @@ export async function addTakingsLine(formData: FormData) {
   })
 
   revalidateTakings(barber.siteId)
-  return { ok: true as const }
+  // The new line's id lets a completed cut start the content flow ("Add a photo of this cut").
+  const lineId = added && "id" in added && typeof added.id === "number" ? added.id : null
+  return { ok: true as const, lineId, kind }
 }
 
 /** Remove a line (own entries only) — current week, before the manager signs
