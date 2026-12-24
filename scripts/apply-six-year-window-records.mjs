@@ -31,7 +31,7 @@ const SORESBY = 1
 
 const NEW_PEOPLE = [
   { name: "Rowan Stancer", role: "Apprentice", leaving: null, note: "Apprentice, Soresby/Chesterfield. Exact start 26 Apr 2021. Payslip wk 8 paid 28 May 2021 £4.30 × 37.50h = £161.25; YTD £806.25 = previous employer earnings via P45 after transfer (Martin, 23 Dec 2026)." },
-  { name: "Adam Guest", role: "Apprentice", leaving: null, note: "Apprentice; dates not stated." },
+  // Adam Guest removed: deleted by apply-payroll-overrides-2026-12-24.mjs (Martin, 24 Dec 2026 — no payroll, no revenue/RTB data). Never re-create.
   { name: "Morgan Herring", role: "To be confirmed", leaving: null, note: "Role to be confirmed; dates not stated." },
   { name: "James Collins", role: "Not stated", leaving: "2021-12-30", note: "Left 30 Dec 2021; start and role not stated." },
   { name: "David Adrian", role: "Senior Barber", leaving: null, note: "Senior barber, Sheffield; dates not stated." },

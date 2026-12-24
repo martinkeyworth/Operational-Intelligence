@@ -35,10 +35,12 @@ test("Cosmin: employed Apr 2021 to 25 Oct 2022, self-employed from 26 Oct 2022, 
   assert.equal(periodCheckable(coo, { ...noEvidence, dateOfBirth: "1990-01-01", payslips: 5 }), false)
 })
 
-test("Daniel Somerset left: employed 2021-2024 period is closed", () => {
+test("Daniel Somerset left: employed Jul 2020 – Apr 2022 (payroll), period closed", () => {
   const d = byKey("daniel-somerset-employed")
   assert.equal(d.status, "closed")
   assert.equal(d.barberId, 28)
+  assert.equal(d.fromMonth, "2020-07")
+  assert.equal(d.toYear, 2022)
   assert.match(d.note ?? "", /Left the business/)
 })
 
@@ -56,12 +58,18 @@ test("Luke and Ravi: apprentice period NMW-checked, self-employed period not", (
   }
 })
 
-test("Tom Woods: historical inactive record #29, every gap flagged", () => {
+test("Tom Wood: historical inactive record #29, payroll dates in the gaps, end uncertain", () => {
   const t = byKey("tom-woods-apprentice")
   assert.equal(t.barberId, 29)
   assert.equal(t.kind, "apprentice")
   const gaps = periodGaps(t, noEvidence)
-  for (const g of ["start date", "end date", "date of birth", "apprenticeship start date", "weekly gross pay for the period"]) {
+  for (const g of [
+    "exact start date (first payroll payment 28 Jul 2023)",
+    "exact end date (last payroll payment spring 2024 (only 4 payments in 2024-25; exact last date uncertain))",
+    "date of birth",
+    "apprenticeship start date",
+    "weekly gross pay for the period",
+  ]) {
     assert.ok(gaps.includes(g), g)
   }
   assert.ok(!gaps.some((g) => g.startsWith("personnel record")))
@@ -109,7 +117,8 @@ test("Martin's list: years recorded, unstated type flagged, Brodie closed 2018",
   const by = (k: string) => STATED_PERIODS.find((p) => p.key === k)!
   assert.equal(by("luke-apprentice").fromYear, 2019)
   assert.equal(by("ravi-apprentice").fromYear, 2021)
-  assert.equal(by("ravi-apprentice").toYear ?? null, null)
+  assert.equal(by("ravi-apprentice").fromMonth, "2021-04")
+  assert.equal(by("ravi-apprentice").toYear, 2022)
   assert.equal(by("martin-listed").fromYear, 2017)
   assert.deepEqual([by("brodie-best-listed").fromYear, by("brodie-best-listed").toYear], [2017, 2018])
   assert.ok(nmwApplies("apprentice-or-employed"))

@@ -14,6 +14,7 @@
 
 import { ZERO_HEADROOM_PER_HOUR, tableOn } from "@/lib/nmw/nmw-shared"
 import { NMW_MIN_YEARS, subtractCalendar } from "@/lib/retention-shared"
+import { PAYROLL_SOURCE, fmtPayrollDate, payrollFor, payrollSummary, type PayrollSpell } from "@/lib/nmw/payroll-overrides-shared"
 
 /** "self-employed" and "officer" periods are recorded for context; NMW does not apply. */
 /** "apprentice-or-employed": on Martin's list, but which of the two was not stated. */
@@ -48,6 +49,8 @@ export type EmploymentPeriod = {
   source: string
   statedOn: string
   note?: string
+  /** LTZ Barbers Ltd payroll spell (Martin ruling 24 Dec 2026: payroll overrides earlier statements). */
+  payroll?: PayrollSpell
 }
 
 export function nmwApplies(kind: PeriodKind): boolean {
@@ -84,8 +87,9 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     toYear: 2022,
     status: "closed",
     datesEvidenced: true,
-    source: `${MARTIN_STATEMENT}; start from LTZ email 31 Oct 2019`,
-    note: "Apprentice/employed from 29 Oct 2019 (start rate £3.90/hr, the April 2019 apprentice rate) to 3 Jun 2022, then self-employed. Only the part from the start of the six-year window is checked.",
+    source: `${MARTIN_STATEMENT}; start from LTZ email 31 Oct 2019; ${PAYROLL_SOURCE}`,
+    note: "Apprentice/employed from 29 Oct 2019 (start rate £3.90/hr, the April 2019 apprentice rate) to 3 Jun 2022, then self-employed. Payroll: apprentice-rate pay £180.38/week (£4.81 × 37.5h) continues to 10 Jun 2022 (pay in arrears). One one-off payroll payment of £323.23 in Jun–Dec 2022 was holiday pay (Martin, 24 Dec 2026). Only the part from the start of the six-year window is checked.",
+    payroll: payrollFor("luke-dilly"),
   },
   {
     ...base,
@@ -109,9 +113,13 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     kind: "apprentice",
     role: "Apprentice barber",
     fromYear: 2021,
+    fromMonth: "2021-04",
+    toYear: 2022,
+    toMonth: "2022-09",
     status: "closed",
-    source: CORRECTED,
-    note: "Apprentice from 2021 (corrected by Martin 23 Dec 2026; earlier list said 2020). End date unknown. Apprentice first; NMW record covers this period only.",
+    source: PAYROLL_SOURCE,
+    note: "Apprentice on payroll from 23 Apr 2021 (first payment £161.25/week = £4.30 × 37.5h) to ~30 Sep 2022 (uncertain; last payment £180.38/week = £4.81 × 37.5h). Date the rate rose to £4.81 not established. Then self-employed. NMW record covers this period only.",
+    payroll: payrollFor("ravi-bhachoo"),
   },
   {
     ...base,
@@ -131,21 +139,26 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Tom Wood",
     kind: "apprentice",
     role: "Apprentice barber",
-    status: "unknown",
-    source: LISTED,
-    note: "Historical record in the app (inactive, no login, LTZ Soresby), created 23 Dec 2026 from Martin's statement; every date and pay figure is a gap. Earlier statement spelt the surname \"Woods\"; spelling to confirm from payroll.",
+    fromYear: 2023,
+    fromMonth: "2023-07",
+    toYear: 2024,
+    status: "closed",
+    source: PAYROLL_SOURCE,
+    note: "Historical record in the app (inactive, no login, LTZ Soresby). Payroll: first paid 28 Jul 2023; last paid spring 2024 (only 4 payments in 2024-25; exact last date uncertain — flagged for HR). Earlier statement spelt the surname \"Woods\".",
+    payroll: payrollFor("tom-wood"),
   },
   {
     ...base,
     key: "martin-listed",
     barberId: 14,
     personName: "Martin Wallis-Keyworth",
-    kind: "apprentice-or-employed",
-    role: "Not stated",
+    kind: "employed",
+    role: "On monthly payroll",
     fromYear: 2017,
     status: "current",
-    source: LISTED,
-    note: "Listed by Martin as 2017 to date.",
+    source: `${LISTED}; ${PAYROLL_SOURCE}`,
+    note: "Listed by Martin as 2017 to date. Payroll: on LTZ Barbers Ltd monthly payroll throughout all six years (2020-21 to 2025-26).",
+    payroll: payrollFor("martin-wallis-keyworth"),
   },
   {
     ...base,
@@ -171,10 +184,13 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     kind: "apprentice-or-employed",
     role: "Not stated",
     periodTo: "2023-01-11",
+    fromYear: 2022,
+    fromMonth: "2022-09",
     toYear: 2023,
     status: "closed",
-    source: MARTIN_STATEMENT,
-    note: "Left 11 Jan 2023. Start date and employment type (apprentice or employed) are unknown and flagged for HR. Historical record in the app (inactive, no login, LTZ Soresby).",
+    source: `${MARTIN_STATEMENT}; ${PAYROLL_SOURCE}`,
+    note: "Payroll: first paid 9 Sep 2022, last paid ~13 Jan 2023 (uncertain). Left 11 Jan 2023 stands (consistent with payroll). Employment type (apprentice or employed) still unknown and flagged for HR. Historical record in the app (inactive, no login, LTZ Soresby).",
+    payroll: payrollFor("archie-barnes"),
   },
   {
     ...base,
@@ -188,19 +204,9 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     fromMonth: "2021-04",
     status: "closed",
     datesEvidenced: true,
-    source: "Payslip 28 May 2021 via Martin 23 Dec 2026; exact start date from Martin statement 23 Dec 2026",
-    note: "Started 26 Apr 2021 (exact date stated by Martin 23 Dec 2026; replaces the approximate w/c 17 May 2021 estimate). Transferred from another business. End date unknown — take it from the accountants' extract. Historical record in the app (inactive, no login, LTZ Soresby / Chesterfield). A \"Rowan Stancer\" is also a 21 Dec 2026 recruitment crawl candidate; possibly the same person, not merged.",
-  },
-  {
-    ...base,
-    key: "adam-guest-apprentice",
-    barberId: null,
-    personName: "Adam Guest",
-    kind: "apprentice",
-    role: "Apprentice barber",
-    status: "closed",
-    source: MARTIN_STATEMENT,
-    note: "Former apprentice (alumni), LTZ Soresby. Start and end dates unknown — flagged for HR. Historical record in the app (inactive, no login).",
+    source: `Exact start date from Martin statement 23 Dec 2026; ${PAYROLL_SOURCE}`,
+    note: "Started 26 Apr 2021 (exact date stated by Martin 23 Dec 2026 — stands). First LTZ pay 30 Apr 2021 (payroll). The 28 May 2021 payslip was his fifth LTZ payslip, not his first. End date unknown — take it from the accountants' extract. Historical record in the app (inactive, no login, LTZ Soresby / Chesterfield). A \"Rowan Stancer\" is also a 21 Dec 2026 recruitment crawl candidate; possibly the same person, not merged.",
+    payroll: payrollFor("rowan-stancer"),
   },
   {
     ...base,
@@ -209,9 +215,14 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Morgan Herring",
     kind: "apprentice",
     role: "To be confirmed (understood to be a former apprentice)",
+    fromYear: 2021,
+    toYear: 2021,
+    fromMonth: "2021-08",
+    toMonth: "2021-08",
     status: "closed",
-    source: MARTIN_STATEMENT,
-    note: "Understood to be a former apprentice; role to be confirmed. Site, start and end dates unknown — flagged for HR. Historical record in the app (inactive, no login; held under LTZ Soresby until the site is confirmed).",
+    source: `${MARTIN_STATEMENT}; ${PAYROLL_SOURCE}`,
+    note: "Payroll: a single week's pay, week of 13 Aug 2021, £141.90 (hours not on payroll as read). Role to be confirmed. Historical record in the app (inactive, no login; held under LTZ Soresby until the site is confirmed).",
+    payroll: payrollFor("morgan-herring"),
   },
   {
     ...base,
@@ -221,10 +232,13 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     kind: "apprentice-or-employed",
     role: "Not stated",
     periodTo: "2021-12-30",
+    fromYear: 2021,
+    fromMonth: "2021-11",
     toYear: 2021,
     status: "closed",
-    source: MARTIN_STATEMENT,
-    note: "Left 30 Dec 2021. Role, site and start date unknown — flagged for HR. Historical record in the app (inactive, no login; held under LTZ Soresby until the site is confirmed).",
+    source: `${MARTIN_STATEMENT}; ${PAYROLL_SOURCE}`,
+    note: "Payroll: first paid 26 Nov 2021, last paid 14 Jan 2022, £161.25/week. Left 30 Dec 2021 stands (final pay in arrears). Role and site unknown — flagged for HR. Historical record in the app (inactive, no login; held under LTZ Soresby until the site is confirmed).",
+    payroll: payrollFor("james-collins"),
   },
   {
     ...base,
@@ -233,9 +247,14 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "David Adrian",
     kind: "employed",
     role: "Senior barber – Sheffield (shop since closed)",
+    fromYear: 2021,
+    fromMonth: "2021-08",
+    toYear: 2022,
+    toMonth: "2022-04",
     status: "closed",
-    source: MARTIN_STATEMENT,
-    note: "Senior barber at the Sheffield shop, which has since closed (it has no site in the app). Start and end dates unknown — flagged for HR. Historical record in the app (inactive, no login; held under LTZ Soresby because the closed shop has no site row).",
+    source: `${MARTIN_STATEMENT}; ${PAYROLL_SOURCE}`,
+    note: "Payroll: employed, first paid 20 Aug 2021, last paid 1 Apr 2022. Senior barber at the Sheffield shop, which has since closed (no site in the app). Historical record in the app (inactive, no login; held under LTZ Soresby because the closed shop has no site row).",
+    payroll: payrollFor("david-adrian"),
   },
   {
     ...base,
@@ -245,10 +264,13 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     kind: "apprentice-or-employed",
     role: "Not stated",
     periodTo: "2022-06-19",
+    fromYear: 2021,
+    fromMonth: "2021-04",
     toYear: 2022,
     status: "closed",
-    source: MARTIN_STATEMENT,
-    note: "Left 19 Jun 2022. Role, site and start date unknown — flagged for HR. Historical record in the app (inactive, no login; held under LTZ Soresby until the site is confirmed).",
+    source: `${MARTIN_STATEMENT}; ${PAYROLL_SOURCE}`,
+    note: "Payroll: first paid 30 Apr 2021, last paid ~24 Jun 2022 (uncertain). Left 19 Jun 2022 stands (consistent with payroll). Payroll spells the surname \"Ingman\" in 2021-22 and \"Ingram\" in 2022-23. Role and site unknown — flagged for HR. Historical record in the app (inactive, no login; held under LTZ Soresby until the site is confirmed).",
+    payroll: payrollFor("james-ingram"),
   },
   {
     ...base,
@@ -257,9 +279,14 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Leighton Beaumont Linnett",
     kind: "apprentice",
     role: "Apprentice barber",
-    status: "unknown",
-    source: LISTED,
-    note: "On the system as an apprentice; dates unknown.",
+    fromYear: 2026,
+    toYear: 2026,
+    fromMonth: "2026-03",
+    toMonth: "2026-03",
+    status: "closed",
+    source: `${LISTED}; ${PAYROLL_SOURCE}`,
+    note: "Payroll: a single payment of £120.80 in Mar 2026 (week uncertain; matches the stored payslip of 27 Mar 2026).",
+    payroll: payrollFor("leighton-beaumont-linnett"),
   },
   {
     ...base,
@@ -268,9 +295,14 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Finlay Wattam",
     kind: "apprentice",
     role: "Apprentice barber",
-    status: "unknown",
-    source: LISTED,
-    note: "On the system as an apprentice; dates unknown.",
+    fromYear: 2024,
+    fromMonth: "2024-08",
+    toYear: 2025,
+    toMonth: "2025-03",
+    status: "closed",
+    source: `${LISTED}; ${PAYROLL_SOURCE}`,
+    note: "Payroll: first paid 2 Aug 2024, last paid ~Mar 2025 (uncertain). Only the Jan–Mar 2025 payslips are held in the app.",
+    payroll: payrollFor("finlay-wattam"),
   },
   {
     ...base,
@@ -292,12 +324,14 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Daniel Somerset",
     kind: "employed",
     role: "Senior barber / manager (on payroll)",
-    fromYear: 2021,
-    fromMonth: "2021-04",
-    toYear: 2024,
+    fromYear: 2020,
+    fromMonth: "2020-07",
+    toYear: 2022,
+    toMonth: "2022-04",
     status: "closed",
-    source: EVIDENCED,
-    note: "On payroll from April 2021 (Martin, 23 Dec 2026, from Aug 2022 payroll). Left the business (alumni) in 2024. Employed period closed.",
+    source: PAYROLL_SOURCE,
+    note: "Employed. Payroll: first paid 10 Jul 2020, last paid 1 Apr 2022. Replaces the earlier April 2021 start and 2021–2024 span. Left the business (alumni). Employed period closed.",
+    payroll: payrollFor("daniel-somerset"),
   },
   {
     ...base,
@@ -306,9 +340,14 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     personName: "Connor Breen",
     kind: "apprentice",
     role: "Apprentice barber",
-    status: "unknown",
-    source: EVIDENCED,
-    note: "Historical record in the app (inactive, no login, LTZ Soresby), created 23 Dec 2026. On LTZ Barbers Ltd payroll in Aug 2022 (week 19 payslip) at the apprentice rate. Start and end dates, DOB and other payslips are gaps.",
+    fromYear: 2022,
+    fromMonth: "2022-08",
+    toYear: 2022,
+    toMonth: "2022-12",
+    status: "closed",
+    source: `${EVIDENCED}; ${PAYROLL_SOURCE}`,
+    note: "Historical record in the app (inactive, no login, LTZ Soresby). Payroll: first paid 12 Aug 2022, last paid ~9 Dec 2022 (uncertain), £180.38/week = £4.81 × 37.5h, the correct apprentice rate (replaces the earlier £4.30 reading). DOB and the other payslips are gaps.",
+    payroll: payrollFor("connor-breen"),
   },
   {
     ...base,
@@ -318,12 +357,13 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     kind: "employed",
     role: "Senior barber / manager (on payroll)",
     periodTo: "2022-10-25",
-    fromYear: 2021,
-    fromMonth: "2021-04",
+    fromYear: 2020,
+    fromMonth: "2020-07",
     toYear: 2022,
     status: "closed",
-    source: `${EVIDENCED}; end date ${MARTIN_STATEMENT}`,
-    note: "On payroll from April 2021 (day not evidenced) to 25 Oct 2022, then self-employed from 26 Oct 2022 (Martin statement 23 Dec 2026). This replaces the earlier Feb 2022 payroll-end version; the Aug 2022 payslip is consistent with it, so the conflict is resolved.",
+    source: `${PAYROLL_SOURCE}; end date ${MARTIN_STATEMENT}`,
+    note: "Employed spell starts Jul 2020 (first paid 10 Jul 2020) and runs to 25 Oct 2022, then self-employed from 26 Oct 2022 (unchanged). Last payroll payment ~4 Nov 2022 (uncertain; pay in arrears). Replaces the earlier April 2021 start.",
+    payroll: payrollFor("cosmin-sustar"),
   },
   {
     ...base,
@@ -351,6 +391,23 @@ export const STATED_PERIODS: EmploymentPeriod[] = [
     status: "current",
     source: CORRECTED,
     note: "COO from July 2025. Not part of the NMW-checked period.",
+  },
+  {
+    ...base,
+    key: "bradley-allott-payroll",
+    barberId: null,
+    personName: "Bradley Allott",
+    kind: "apprentice-or-employed",
+    role: "To be identified",
+    fromYear: 2021,
+    toYear: 2021,
+    fromMonth: "2021-08",
+    toMonth: "2021-10",
+    status: "closed",
+    source: PAYROLL_SOURCE,
+    statedOn: "2026-12-24",
+    note: "On LTZ Barbers Ltd payroll Aug–Oct 2021: first paid 13 Aug 2021, last paid 29 Oct 2021 (~£3,386 total). Full name Bradley Allott (Martin, 24 Dec 2026). FLAGGED FOR HR to identify and complete (role, site, apprentice or employed, DOB). Basic record (external, inactive, no login, held under LTZ Soresby).",
+    payroll: payrollFor("bradley-allott"),
   },
 ]
 
@@ -406,11 +463,11 @@ export const PAYSLIP_EVIDENCE: PayslipEvidencePoint[] = [
     net: 161.25,
     ytd: 806.25,
     ytdNote:
-      "Explained by Martin, 23 Dec 2026: Rowan transferred from another business, so the YTD figure includes earnings from his previous employer carried forward on his P45. It is not LTZ pay.",
+      "Payroll (Martin ruling 24 Dec 2026: payroll overrides): this was Rowan's FIFTH LTZ payslip — first LTZ pay 30 Apr 2021 — so the YTD £806.25 (5 × £161.25) is LTZ's own payments. This replaces the 23 Dec 2026 note that it carried a previous employer's pay forward.",
     deductions: "None",
     versions: [],
     correction: null,
-    source: "Payslip 28 May 2021 via Martin 23 Dec 2026",
+    source: `Payslip 28 May 2021 via Martin 23 Dec 2026; ${PAYROLL_SOURCE}`,
   },
   {
     key: "ravi-2021-w19",
@@ -428,7 +485,7 @@ export const PAYSLIP_EVIDENCE: PayslipEvidencePoint[] = [
     net: 161.25,
     ytd: 2775.65,
     ytdNote:
-      "The YTD suggests he was on payroll from about the start of the 2021/22 tax year. His start and end dates are not taken from it; they stay flagged for the accountants.",
+      "Payroll confirms the first payment on 23 Apr 2021 (£161.25 = £4.30 × 37.5h), consistent with this YTD. Last payroll ~30 Sep 2022 (uncertain).",
     deductions: "None",
     versions: [],
     correction: null,
@@ -495,7 +552,7 @@ export const PAYSLIP_EVIDENCE: PayslipEvidencePoint[] = [
       { label: "Revised payslip after breaks adjustment (15 min morning + 15 min afternoon unpaid)", rate: 4.3, hours: 37.5, gross: 161.25 },
     ],
     correction:
-      "The payslip showed £4.30/hr in error (the Apr 2021–Mar 2022 apprentice rate). Connor was put on £4.81/hr, the same rate as Ravi Bhachoo (the apprentice rate from Apr 2022) — Martin Wallis-Keyworth, 23 Dec 2026. The check runs at £4.81; both £4.30 versions are kept for audit.",
+      "The payslip showed £4.30/hr in error (the Apr 2021–Mar 2022 apprentice rate). Connor was put on £4.81/hr, the same rate as Ravi Bhachoo (the apprentice rate from Apr 2022) — Martin Wallis-Keyworth, 23 Dec 2026. The check runs at £4.81; both £4.30 versions are kept for audit. Payroll confirms £180.38/week = £4.81 × 37.5h for Aug–Dec 2022, which replaces the earlier £4.30 reading (Martin ruling 24 Dec 2026: payroll overrides).",
     source: SCREENSHOTS,
   },
 ]
@@ -557,6 +614,11 @@ export function periodLabel(p: EmploymentPeriod): string {
   return `${from ?? "start not recorded"} to ${end}${exact ? "" : " (as stated; exact dates not recorded)"}`
 }
 
+/** Payroll line shown with a period (null when the period has no payroll spell). */
+export function periodPayrollLine(p: EmploymentPeriod): string | null {
+  return p.payroll ? payrollSummary(p.payroll) : null
+}
+
 /** Everything HR must still supply before NMW can be checked for this period. */
 export function periodGaps(p: EmploymentPeriod, e: PeriodEvidence): string[] {
   if (p.kind === "not-recorded") {
@@ -567,9 +629,30 @@ export function periodGaps(p: EmploymentPeriod, e: PeriodEvidence): string[] {
   }
   const g: string[] = []
   if (p.kind === "apprentice-or-employed") g.push("whether apprentice or employed (sets the NMW rate)")
-  if (!p.periodFrom) g.push(p.fromMonth ? `exact start date (stated ${monthLabel(p.fromMonth)})` : p.fromYear ? `exact start date (stated year ${p.fromYear})` : "start date")
+  const pay = p.payroll
+  if (!p.periodFrom) {
+    g.push(
+      pay?.firstPaid
+        ? `exact start date (first payroll payment ${fmtPayrollDate(pay.firstPaid)})`
+        : p.fromMonth
+          ? `exact start date (stated ${monthLabel(p.fromMonth)})`
+          : p.fromYear
+            ? `exact start date (stated year ${p.fromYear})`
+            : "start date",
+    )
+  }
   if (!p.periodTo && p.status !== "current") {
-    g.push(p.toMonth ? `exact end date (stated ${monthLabel(p.toMonth)})` : p.toYear ? `exact end date (stated year ${p.toYear})` : "end date")
+    g.push(
+      pay?.lastPaidLabel
+        ? `exact end date (last payroll payment ${pay.lastPaidLabel})`
+        : pay?.lastPaid
+          ? `exact end date (last payroll payment ${fmtPayrollDate(pay.lastPaid)})`
+          : p.toMonth
+            ? `exact end date (stated ${monthLabel(p.toMonth)})`
+            : p.toYear
+              ? `exact end date (stated year ${p.toYear})`
+              : "end date",
+    )
   }
   if (!e.dateOfBirth) g.push("date of birth")
   if (p.kind === "apprentice" && !e.apprenticeStartDate && !p.periodFrom) g.push("apprenticeship start date")
