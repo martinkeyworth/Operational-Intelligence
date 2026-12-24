@@ -585,6 +585,7 @@ export type PayrollTypeRow = {
 
 const PS = "stored payslip"
 const PR = "payroll rate basis"
+export const JAMES_INGRAM_SOURCE = "payroll weekly gross ÷ 37.5h, Martin instruction 24 Dec 2026"
 
 export const PAYROLL_TYPE_ROWS: PayrollTypeRow[] = [
   { barberId: 28, name: "Daniel Somerset", rowIds: [196], obs: [] },
@@ -593,7 +594,17 @@ export const PAYROLL_TYPE_ROWS: PayrollTypeRow[] = [
   { barberId: 3, name: "Ravi", rowIds: [202], obs: [{ date: "2021-04-23", rate: 4.3, hours: 37.5, source: PR }, { date: "2022-09-30", rate: 4.81, hours: 37.5, source: PR }], note: "Apprentice flag not set: Ravi is active and now self-employed; the flag is current status." },
   { barberId: 44, name: "Rowan Stancer", rowIds: [204], obs: [{ date: "2021-04-30", rate: 4.3, hours: 37.5, source: PR }], setApprenticeFlag: true },
   { barberId: 47, name: "James Collins", rowIds: [205], obs: [], note: "£161.25/week equals £4.30 × 37.5h, but payroll as read shows no rate or hours, so the pattern is not established." },
-  { barberId: 49, name: "James Ingram", rowIds: [206], obs: [] },
+  {
+    barberId: 49,
+    name: "James Ingram",
+    rowIds: [206],
+    obs: [
+      { date: "2021-04-30", rate: 4.3, hours: 37.5, source: JAMES_INGRAM_SOURCE },
+      { date: "2022-06-24", rate: 4.81, hours: 37.5, source: JAMES_INGRAM_SOURCE },
+    ],
+    setApprenticeFlag: true,
+    note: "Weekly gross £161.25 (2021-22) = £4.30 × 37.5h and £180.38 (2022-23) = £4.81 × 37.5h, as stated by Martin 24 Dec 2026. The 2022-23 observation is dated at the uncertain last payment (~24 Jun 2022); the exact first 2022-23 pay date is not held.",
+  },
   { barberId: 27, name: "Connor Breen", rowIds: [125], obs: [{ date: "2022-08-12", rate: 4.81, hours: 37.5, source: PR }] },
   { barberId: 31, name: "Archie Barnes", rowIds: [208], obs: [] },
   { barberId: 29, name: "Tom Wood", rowIds: [209], obs: [], note: "Existing apprentice flag (Martin's list, 23 Dec) kept; payroll as read has no rate × hours to establish it." },
