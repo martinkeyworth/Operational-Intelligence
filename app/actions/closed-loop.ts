@@ -11,6 +11,7 @@ import {
   canWorkAction,
   cleanReference,
   sourceNoteFor,
+  statusAfterChecklist,
   toggleChecklist,
   validateExternalInstruction,
   type ChecklistItem,
@@ -23,7 +24,8 @@ export type ClosedLoopResult = { ok: boolean; error?: string; message?: string }
 function revalidate() {
   revalidatePath("/governance")
   revalidatePath("/my-work")
-  revalidatePath("/")
+  // Every to-do view (My actions, header count) reads action status.
+  revalidatePath("/", "layout")
 }
 
 /**
@@ -87,6 +89,7 @@ async function loadWorkable(id: number) {
     .select({
       id: actions.id,
       title: actions.title,
+      status: actions.status,
       ownerUserId: actions.ownerUserId,
       coOwnerUserIds: actions.coOwnerUserIds,
       checklist: actions.checklist,
@@ -133,14 +136,33 @@ export async function setActionChecklistItem(formData: FormData): Promise<void> 
   const items = (a.checklist ?? []) as ChecklistItem[]
   const next = toggleChecklist(items, index, done, me.name || me.email, new Date().toISOString())
   if (next === items) return
-  await db.update(actions).set({ checklist: next }).where(eq(actions.id, id))
+  const nextStatus = statusAfterChecklist(next, a.status)
+  await db
+    .update(actions)
+    .set({ checklist: next, updatedAt: new Date(), ...(nextStatus ? { status: nextStatus } : {}) })
+    .where(eq(actions.id, id))
+  const actor = { id: me.id, name: me.name || me.email }
   await audit({
     barberId: null,
     entity: "action",
     entityId: id,
     action: done ? "checklist-done" : "checklist-undone",
     summary: `${done ? "Ticked" : "Unticked"} "${items[index]?.label}" on "${a.title}"`,
-    actor: { id: me.id, name: me.name || me.email },
+    actor,
   })
+  if (nextStatus) {
+    await audit({
+      barberId: null,
+      entity: "action",
+      entityId: id,
+      action: nextStatus === "Closed" ? "completed" : "reopened",
+      summary:
+        nextStatus === "Closed"
+          ? `Completed "${a.title}" (all checklist items done)`
+          : `Reopened "${a.title}" (checklist item unticked)`,
+      detail: { before: a.status, after: nextStatus },
+      actor,
+    })
+  }
   revalidate()
 }
