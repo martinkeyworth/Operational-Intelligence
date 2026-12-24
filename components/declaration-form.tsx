@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { submitDeclaration } from "@/app/team/hr-actions"
+import { AddPhotoPrompt } from "@/components/content-upload/add-photo-prompt"
+import { addPhotoHref } from "@/lib/content-upload-shared"
 import {
   DECLARATION_QUESTIONS,
   MAX_DECLARATION_COMMENT,
@@ -29,6 +31,7 @@ export function DeclarationForm({
   const [comment, setComment] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const [photoForId, setPhotoForId] = useState<number | null>(null)
 
   const flagged = DECLARATION_QUESTIONS.filter((q) => answers[q.key] === q.concernAnswer)
 
@@ -37,9 +40,27 @@ export function DeclarationForm({
     setError(null)
     startTransition(async () => {
       const res = await submitDeclaration({ barberId, weekEnding, role, answers: { ...answers, comment } })
-      if (res.ok) router.refresh()
-      else setError(res.error)
+      if (!res.ok) {
+        setError(res.error)
+        return
+      }
+      // An apprentice's own submission offers the content step before the page moves on.
+      if (role === "apprentice" && typeof res.id === "number") setPhotoForId(res.id)
+      else router.refresh()
     })
+  }
+
+  if (photoForId != null) {
+    return (
+      <AddPhotoPrompt
+        href={addPhotoHref("apprentice-declaration", photoForId)}
+        message="Declaration submitted. Want to add a photo of a cut from this week?"
+        onSkip={() => {
+          setPhotoForId(null)
+          router.refresh()
+        }}
+      />
+    )
   }
 
   return (

@@ -26,6 +26,8 @@ import type {
   TakingsBreakdown,
 } from "@/lib/daily-takings"
 import type { TodayWeekDay } from "@/lib/today"
+import { AddPhotoPrompt } from "@/components/content-upload/add-photo-prompt"
+import { addPhotoHref } from "@/lib/content-upload-shared"
 
 type Method = "cash" | "card"
 
@@ -90,6 +92,7 @@ export function TodayInputCard({
   const [method, setMethod] = useState<Method>("cash")
   const [kind, setKind] = useState<TakingsKind>("cut")
   const [error, setError] = useState<string | null>(null)
+  const [lastCutId, setLastCutId] = useState<number | null>(null)
 
   const isToday = selectedDate === today
   const locked = weekConfirmed
@@ -125,6 +128,7 @@ export function TodayInputCard({
         return
       }
       setAmount("")
+      setLastCutId(res && res.ok && res.kind === "cut" ? res.lineId : null)
       router.refresh()
     })
   }
@@ -319,6 +323,13 @@ export function TodayInputCard({
                 </div>
               )}
               {error && <p className="text-xs text-rag-red">{error}</p>}
+              {lastCutId != null && (
+                <AddPhotoPrompt
+                  href={addPhotoHref("takings-line", lastCutId)}
+                  message="Cut saved. Got a photo or video of it?"
+                  onSkip={() => setLastCutId(null)}
+                />
+              )}
             </div>
           </>
         )}
