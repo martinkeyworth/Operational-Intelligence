@@ -102,7 +102,7 @@ export const EXTERNAL_NOTE_MIN = 5
 export const EXTERNAL_NOTE_MAX = 500
 
 export type RequestHistoryEntry =
-  | { source: "app"; id: number; at: string; status: string }
+  | { source: "app"; id: number; at: string; status: string; chase?: boolean }
   | { source: "external"; id: number; at: string; note: string; loggedBy: string }
 
 export const REQUEST_SOURCE_LABEL: Record<RequestHistoryEntry["source"], string> = {

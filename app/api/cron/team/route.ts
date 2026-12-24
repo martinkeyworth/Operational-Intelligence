@@ -89,6 +89,14 @@ async function handleCron(req: Request) {
     return NextResponse.json({ ok: true, step, result: await runContractSweep({ apply: searchParams.get("dry") !== "1" }) })
   }
 
+  // --- 24-hour own pay-confirmation chase (Martin, 24 Dec 2026). Daily 09:00 UK
+  // (08:00 + 09:00 UTC, UK-hour gate above). Sends only on production; dry=1
+  // computes the plan without sending or writing.
+  if (step === "pay-confirm-chase") {
+    const { runPayConfirmChase } = await import("@/lib/pay-confirm-chase")
+    return NextResponse.json({ ok: true, step, result: await runPayConfirmChase({ dry: searchParams.get("dry") === "1" }) })
+  }
+
   if (step === "retention") {
     const { runRetention } = await import("@/lib/retention")
     return NextResponse.json({ ok: true, step, result: await runRetention({ requestedLive: searchParams.get("live") === "1" }) })

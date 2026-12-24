@@ -9,6 +9,7 @@ import {
   mergeRequestHistory,
   type RequestHistoryEntry,
 } from "@/lib/pay-confirm-request-shared"
+import { PAY_CONFIRM_CHASE_KIND } from "@/lib/pay-confirm-chase-shared"
 
 type Row = Record<string, unknown>
 const rows = async (q: ReturnType<typeof sql>) => ((await db.execute(q)) as unknown as { rows: Row[] }).rows
@@ -65,10 +66,10 @@ export async function requestHistoryFor(barberIds: number[]): Promise<Map<number
   const idList = sql.join(barberIds.map((id) => sql`${id}`), sql`, `)
   const [app, ext] = await Promise.all([
     rows(sql`
-      select b.id as barber_id, l.id, l.status, l.created_at
+      select b.id as barber_id, l.id, l.status, l.created_at, l.kind
       from barbers b
       join "user" u on u.id = b.user_id
-      join email_log l on l.kind = ${PAY_CONFIRM_REQUEST_KIND} and lower(l.recipient) = lower(u.email)
+      join email_log l on l.kind in (${PAY_CONFIRM_REQUEST_KIND}, ${PAY_CONFIRM_CHASE_KIND}) and lower(l.recipient) = lower(u.email)
       where b.id in (${idList})`),
     rows(sql`
       select barber_id, id, detail, summary, actor_name, created_at
@@ -84,6 +85,7 @@ export async function requestHistoryFor(barberIds: number[]): Promise<Map<number
         id: Number(x.id),
         at: new Date(String(x.created_at)).toISOString(),
         status: String(x.status),
+        chase: String(x.kind) === PAY_CONFIRM_CHASE_KIND,
       }))
     const e = ext
       .filter((x) => Number(x.barber_id) === id)
