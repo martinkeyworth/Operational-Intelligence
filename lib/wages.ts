@@ -11,6 +11,7 @@ import {
   sites,
 } from "@/lib/db/schema"
 import { londonToday } from "@/lib/pay-rates"
+import { isPayrollLocked } from "@/lib/payroll-lock-shared"
 import { resolveWeekQualifying, sspLinesForWeek } from "@/lib/ssp"
 import { addDaysIso } from "@/lib/rota-shared"
 import { dayPaidMinutes, holidayMinutes, type HoursDay } from "@/lib/hours-shared"
@@ -177,6 +178,7 @@ export async function recheckMinimumWage(barberId?: number): Promise<number> {
   const profiles = new Map<number, BandProfile>()
   let changed = 0
   for (const r of records) {
+    if (isPayrollLocked(r)) continue
     if (!profiles.has(r.barberId)) profiles.set(r.barberId, await bandProfile(r.barberId))
     const result = checkMinimumWage((r.lines as WageLine[]) ?? [], profiles.get(r.barberId)!, minimums)
     const same =
@@ -199,6 +201,23 @@ export async function calculateWageRecord(hoursId: number): Promise<void> {
   if (!hours || hours.status !== "confirmed") return
   const weekEnding = String(hours.weekEnding)
   const priced = await priceWeek(hours.barberId, hours.days as HoursDay[])
+  const [existing] = await db
+    .select()
+    .from(apprenticeWageRecords)
+    .where(and(eq(apprenticeWageRecords.barberId, hours.barberId), eq(apprenticeWageRecords.weekEnding, weekEnding)))
+  if (existing && isPayrollLocked(existing)) {
+    // Payroll figures stand; only the hours-sheet calculation shown beside them is refreshed.
+    await db
+      .update(apprenticeWageRecords)
+      .set({
+        hoursId: hours.id,
+        calculatedPaidMins: priced.paidMins,
+        calculatedGrossPay: priced.grossPay == null ? null : priced.grossPay.toFixed(2),
+        calculatedLines: priced.lines,
+      })
+      .where(eq(apprenticeWageRecords.id, existing.id))
+    return
+  }
   const values = {
     hoursId: hours.id,
     paidMins: priced.paidMins,
@@ -257,6 +276,9 @@ function toView(
     payments,
     hoursConfirmed,
     status: wageStatus({ grossPay, paidTotal, balance, dueDate, today }),
+    payrollLocked: isPayrollLocked(r),
+    payrollSource: r.payrollSource ?? null,
+    calculatedGrossPay: r.calculatedGrossPay == null ? null : Number(r.calculatedGrossPay),
   }
 }
 

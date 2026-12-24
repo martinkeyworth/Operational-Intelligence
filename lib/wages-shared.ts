@@ -46,7 +46,7 @@ export function checkMinimumWage(
   const issues = new Set<string>()
   const checked = lines.map((line) => {
     // SSP is a statutory weekly amount, not an hourly wage — minimum wage doesn't apply.
-    if (line.kind === "ssp") return line
+    if (line.kind === "ssp" || line.kind === "payroll") return line
     const { band, missing, reason } = bandFor(profile, line.date)
     const minimumRate = band ? minimumInForce(minimums, band, line.date) : null
     if (line.hourlyRate == null) issues.add("No hourly rate is set for one or more paid days.")
@@ -68,6 +68,7 @@ export function checkMinimumWage(
 export function doublePaidDates(lines: Pick<WageLine, "date" | "kind" | "amount">[]): string[] {
   const kinds = new Map<string, Set<string>>()
   for (const l of lines) {
+    if (l.kind === "payroll") continue
     if (l.kind === "ssp" && !l.amount) continue
     const set = kinds.get(l.date) ?? new Set<string>()
     set.add(l.kind)
@@ -111,7 +112,8 @@ export function wageTotals(lines: Pick<WageLine, "kind" | "amount">[]) {
   const worked = sum("worked")
   const holiday = sum("holiday")
   const ssp = sum("ssp")
-  return { worked, holiday, ssp, gross: Math.round((worked + holiday + ssp) * 100) / 100 }
+  const payroll = sum("payroll")
+  return { worked, holiday, ssp, payroll, gross: Math.round((worked + holiday + ssp + payroll) * 100) / 100 }
 }
 
 /**
@@ -122,7 +124,7 @@ export function reconcileWageLines(grossPay: number | null, lines: Pick<WageLine
   if (grossPay == null) return null
   const t = wageTotals(lines)
   if (Math.abs(t.gross - grossPay) > 0.004)
-    return `Gross pay £${grossPay.toFixed(2)} doesn't match its lines (worked £${t.worked.toFixed(2)} + holiday £${t.holiday.toFixed(2)} + SSP £${t.ssp.toFixed(2)} = £${t.gross.toFixed(2)}).`
+    return `Gross pay £${grossPay.toFixed(2)} doesn't match its lines (worked £${t.worked.toFixed(2)} + holiday £${t.holiday.toFixed(2)} + SSP £${t.ssp.toFixed(2)}${t.payroll ? ` + payroll £${t.payroll.toFixed(2)}` : ""} = £${t.gross.toFixed(2)}).`
   return null
 }
 
@@ -131,7 +133,15 @@ export const WAGE_DUE_AFTER_DAYS = 7
 
 export type WageLine = {
   date: string
-  kind: "worked" | "holiday" | "ssp"
+  /**
+   * "payroll" = the difference between the payroll provider's payslip and the
+   * hours-sheet calculation, on a week locked to payroll. It is pay for time
+   * not worked (e.g. a sick day paid as basic), so it never counts as working
+   * time or working pay for minimum wage.
+   */
+  kind: "worked" | "holiday" | "ssp" | "payroll"
+  /** For payroll lines: where the figure came from. */
+  note?: string
   /** For SSP lines: why the day was paid or unpaid (see SSP_STATUS_LABEL). */
   sspStatus?: string
   /** For SSP lines: how the day was judged a working day (see QUALIFYING_SOURCE_LABEL). */
@@ -176,6 +186,11 @@ export type WageView = {
   /** False when HR has reopened the hours since this was calculated. */
   hoursConfirmed: boolean
   status: WageStatus
+  /** True when the week's figures are locked to the payroll provider's payslip. */
+  payrollLocked: boolean
+  payrollSource: string | null
+  /** The hours-sheet calculation the payroll figures superseded (locked weeks only). */
+  calculatedGrossPay: number | null
 }
 
 export function wageStatus(w: {
