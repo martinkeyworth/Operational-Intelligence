@@ -136,15 +136,18 @@ async function userEmails(): Promise<Map<string, { email: string; name: string }
 }
 
 export async function loadAgendaInput(meetingDate: string, nowMs: number) {
-  const [raidLoad, actionRows, users, events, breachRows, taxRows, hrRows] = await Promise.all([
+  const [raidLoad, actionRows, users, events, breachRows, taxRows, hrRows, siteRows] = await Promise.all([
     loadRaid(nowMs),
-    rows(sql`select id, title, owner, owner_user_id, due_date, status, escalated from actions where status <> 'Closed' and duplicate_of_id is null`),
+    rows(sql`select a.id, a.title, a.owner, a.owner_user_id, a.due_date, a.status, a.escalated, a.entry_type, a.is_risk, a.priority, a.function_area, s.name as site_name
+      from actions a left join sites s on s.id = a.site_id where a.status <> 'Closed' and a.duplicate_of_id is null`),
     userEmails(),
     loadEvents("leaders-meeting"),
     rows(sql`select count(*)::int as n from breaches`),
     rows(sql`select week_end, status from taxassist_payroll_runs order by id desc limit 1`),
     rows(sql`select count(*)::int as n from actions where status <> 'Closed' and function_area = 'HR' and (title ilike '%NMW%' or title ilike '%pay%' or title ilike '%wage%')`),
+    rows(sql`select id, name from sites`),
   ])
+  const siteName = new Map(siteRows.map((r) => [Number(r.id), String(r.name)]))
   const raid: RaidInput[] =
     raidLoad.mode === "live"
       ? raidLoad.items.filter(isLive).map((i) => ({
@@ -157,11 +160,20 @@ export async function loadAgendaInput(meetingDate: string, nowMs: number) {
           state: i.state,
           severity: i.severity,
           escalated: escalationFor(i, nowMs).level > 0,
+          area: i.area,
+          siteName: i.siteId == null ? null : siteName.get(i.siteId) ?? null,
         }))
       : []
   const actions: ActionInput[] = actionRows.map((r) => {
     const u = users.get(String(r.owner_user_id ?? ""))
-    return { id: Number(r.id), title: String(r.title), ownerName: u?.name || String(r.owner), ownerEmail: u?.email ?? null, dueDate: ymd(r.due_date), status: String(r.status), escalated: r.escalated === true }
+    return { id: Number(r.id), title: String(r.title), ownerName: u?.name || String(r.owner), ownerEmail: u?.email ?? null, dueDate: ymd(r.due_date), status: String(r.status),
+      escalated: r.escalated === true,
+      entryType: r.entry_type == null ? undefined : String(r.entry_type),
+      isRisk: r.is_risk === true,
+      priority: r.priority == null ? null : String(r.priority),
+      area: r.function_area == null ? null : String(r.function_area),
+      siteName: r.site_name == null ? null : String(r.site_name),
+    }
   })
   const decisions: DecisionInput[] = viewAll(SEED_DECISIONS, events, new Date(nowMs)).flatMap((d) => (d.decideBy ? [{ ...d, decideBy: d.decideBy }] : [])).map((d) => ({
     id: d.id,

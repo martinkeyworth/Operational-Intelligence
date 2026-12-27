@@ -38,6 +38,7 @@ import { canConfirmAreaWeek } from "@/lib/lead-routing-shared"
 import { currentSiteWeekValues, reattestSiteWeek, recordAttestationAudited } from "@/lib/reattestation"
 import { siteWeekKey } from "@/lib/reattestation-shared"
 import { kpiActionDueDate } from "@/lib/closed-loop-shared"
+import { checkSmart, joinDoneWhen, smartError } from "@/lib/action-smart-shared"
 
 /**
  * Resolve the default owner for an action into a { id, name } record, using the
@@ -327,15 +328,15 @@ export async function confirmTrainingWeek(formData: FormData) {
  * area, scope, owner, priority, due date, RAG and the RAID entry type, and
  * optionally flags it as a risk for the weekly operational meeting.
  */
-export async function createAction(formData: FormData) {
+export async function createAction(formData: FormData): Promise<{ error?: string }> {
   const u = await requireUser()
   const title = String(formData.get("title") ?? "").trim()
   const functionArea = String(formData.get("functionArea") ?? "").trim()
   if (!title || !functionArea) {
-    throw new Error("Title and area are required")
+    return { error: "Title and area are required." }
   }
 
-  const description = String(formData.get("description") ?? "").trim() || null
+  const description = joinDoneWhen(String(formData.get("description") ?? ""), String(formData.get("doneWhen") ?? ""))
   const siteId = Number(formData.get("siteId")) || null
   let ownerUserId = String(formData.get("ownerUserId") ?? "").trim() || null
 
@@ -378,6 +379,9 @@ export async function createAction(formData: FormData) {
     ownerName = owner?.name ?? "Unassigned"
   }
 
+  const smart = checkSmart({ title, description, checklist: null, dueDate, ownerUserId })
+  if (!smart.ok) return { error: smartError(smart) }
+
   await db.insert(actions).values({
     title,
     description,
@@ -396,7 +400,8 @@ export async function createAction(formData: FormData) {
   })
 
   revalidatePath("/governance")
-  revalidatePath("/")
+  revalidatePath("/", "layout")
+  return {}
 }
 
 export async function setActionStatus(formData: FormData) {
@@ -518,24 +523,53 @@ export async function setActionRag(formData: FormData) {
  * the register. Priority feeds the auto-RAG escalation, so changing it can
  * change the computed colour. Owner, due date and RAG have their own actions.
  */
-export async function editActionDetails(formData: FormData) {
+export async function editActionDetails(formData: FormData): Promise<{ error?: string }> {
   await requireUser()
   const id = Number(formData.get("id"))
-  if (!id) return
-  const title = String(formData.get("title") ?? "").trim()
-  if (!title) return
-  const description = String(formData.get("description") ?? "").trim() || null
+  if (!id) return { error: "Missing action." }
+  const [row] = await db
+    .select({
+      title: actions.title,
+      description: actions.description,
+      dueDate: actions.dueDate,
+      ownerUserId: actions.ownerUserId,
+      checklist: actions.checklist,
+    })
+    .from(actions)
+    .where(eq(actions.id, id))
+  if (!row) return { error: "Action not found." }
+  const title = formData.has("title") ? String(formData.get("title") ?? "").trim() : row.title
+  if (!title) return { error: "Title is required." }
+  const rawDescription = formData.has("description") ? String(formData.get("description") ?? "") : row.description ?? ""
+  const description = formData.has("doneWhen")
+    ? joinDoneWhen(rawDescription, String(formData.get("doneWhen") ?? ""))
+    : rawDescription.trim() || null
   const priorityRaw = String(formData.get("priority") ?? "Medium").trim()
   const priority = ["High", "Medium", "Low"].includes(priorityRaw)
     ? priorityRaw
     : "Medium"
+
+  // Changing the wording must leave a SMART action. A priority-only change
+  // does not touch the wording, so existing actions are never forced rewrites.
+  const wordingChanged = title !== row.title || (description ?? "") !== (row.description ?? "").trim()
+  if (wordingChanged) {
+    const smart = checkSmart({
+      title,
+      description,
+      checklist: row.checklist,
+      dueDate: row.dueDate ? String(row.dueDate).slice(0, 10) : null,
+      ownerUserId: row.ownerUserId,
+    })
+    if (!smart.ok) return { error: smartError(smart) }
+  }
 
   await db
     .update(actions)
     .set({ title, description, priority, updatedAt: new Date() })
     .where(eq(actions.id, id))
   revalidatePath("/governance")
-  revalidatePath("/")
+  revalidatePath("/", "layout")
+  return {}
 }
 
 /**
