@@ -54,13 +54,19 @@ export function AddActionDialog({
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [ownerId, setOwnerId] = useState(UNASSIGNED)
+  const [error, setError] = useState<string | null>(null)
   const router = useRouter()
 
   async function action(formData: FormData) {
     formData.set("ownerUserId", ownerId === UNASSIGNED ? "" : ownerId)
     setPending(true)
     try {
-      await createAction(formData)
+      const result = await createAction(formData)
+      if (result.error) {
+        setError(result.error)
+        return
+      }
+      setError(null)
       setOpen(false)
       setOwnerId(UNASSIGNED)
       router.refresh()
@@ -101,6 +107,18 @@ export function AddActionDialog({
                 name="description"
                 placeholder="What needs to happen, and why?"
               />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="doneWhen">Done when (measurable outcome)</Label>
+              <Input
+                id="doneWhen"
+                name="doneWhen"
+                placeholder="e.g. Second barber signed and on the Woodseats rota"
+                required
+              />
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {"Every action must be SMART: start the title with what will be done, say how you'll know it's done, pick an owner and an action date."}
+              </p>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
@@ -187,6 +205,11 @@ export function AddActionDialog({
               </div>
             </div>
           </div>
+          {error ? (
+            <p role="alert" className="text-sm text-destructive leading-relaxed">
+              {error}
+            </p>
+          ) : null}
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" />}>
               Cancel

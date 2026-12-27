@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { splitDoneWhen } from "@/lib/action-smart-shared"
 import { Flag, Pencil } from "lucide-react"
 import {
   Dialog,
@@ -208,13 +209,20 @@ export function EditActionDialog({
 }) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const router = useRouter()
+  const { body, doneWhen } = splitDoneWhen(action.description)
 
   async function submit(formData: FormData) {
     formData.set("id", String(action.id))
     setPending(true)
     try {
-      await editActionDetails(formData)
+      const result = await editActionDetails(formData)
+      if (result.error) {
+        setError(result.error)
+        return
+      }
+      setError(null)
       setOpen(false)
       router.refresh()
     } finally {
@@ -292,8 +300,17 @@ export function EditActionDialog({
               <Textarea
                 id={`description-${action.id}`}
                 name="description"
-                defaultValue={action.description ?? ""}
+                defaultValue={body}
                 placeholder="What needs to happen, and why?"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor={`doneWhen-${action.id}`}>Done when (measurable outcome)</Label>
+              <Input
+                id={`doneWhen-${action.id}`}
+                name="doneWhen"
+                defaultValue={doneWhen}
+                placeholder="How will you know it is done?"
               />
             </div>
             <div className="grid gap-2">
@@ -310,6 +327,11 @@ export function EditActionDialog({
               </select>
             </div>
           </div>
+          {error ? (
+            <p role="alert" className="text-sm text-destructive leading-relaxed">
+              {error}
+            </p>
+          ) : null}
           <DialogFooter className="mt-4">
             <DialogClose render={<Button type="button" variant="outline" />}>
               Close

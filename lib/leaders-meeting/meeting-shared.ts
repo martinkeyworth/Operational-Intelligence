@@ -209,8 +209,34 @@ export const SECTIONS: { key: SectionKey; title: string; hint: string }[] = [
   { key: "standing", title: "Standing items", hint: "Pay and NMW exceptions, breaches, TaxAssist status." },
 ]
 
-export type RaidInput = { id: number; type: string; title: string; ownerName: string; ownerEmail: string; dueDate: string | null; state: string; severity: string; escalated: boolean }
-export type ActionInput = { id: number; title: string; ownerName: string; ownerEmail: string | null; dueDate: string | null; status: string; escalated: boolean }
+export type RaidInput = {
+  id: number
+  type: string
+  title: string
+  ownerName: string
+  ownerEmail: string
+  dueDate: string | null
+  state: string
+  severity: string
+  escalated: boolean
+  area?: string | null
+  siteName?: string | null
+}
+export type ActionInput = {
+  id: number
+  title: string
+  ownerName: string
+  ownerEmail: string | null
+  dueDate: string | null
+  status: string
+  escalated: boolean
+  /** Action-register RAID type: "Action" | "Risk" | "Issue". Risks and Issues are RAID register entries. */
+  entryType?: string
+  isRisk?: boolean
+  priority?: string | null
+  area?: string | null
+  siteName?: string | null
+}
 export type DecisionInput = { id: string; title: string; ownerName: string; ownerEmail: string | null; decideBy: string; status: string }
 export type StandingInput = { key: string; title: string; summary: string; owner: Person }
 
@@ -234,7 +260,27 @@ export type AgendaItem = {
   dueDate: string | null
   daysOverdue: number
   ref: { kind: "raid" | "action" | "decision" | "standing"; id: string }
+  /** High / Medium / Low only — no "Critical", no RAG. */
+  priority?: string | null
+  /** Area and scope, e.g. "Governance · F.AF Cavendish" or "HR · Group". */
+  scope?: string | null
 }
+
+/** Is this action-register row a RAID register entry (Risk or Issue)? */
+export const isRegisterRaid = (a: Pick<ActionInput, "entryType" | "isRisk">) =>
+  a.entryType === "Issue" || a.entryType === "Risk" || a.isRisk === true
+
+/** Priority label without "Critical": critical/high → High. */
+export function priorityLabel(p: string | null | undefined): string | null {
+  const v = (p ?? "").trim().toLowerCase()
+  if (v === "critical" || v === "high") return "High"
+  if (v === "medium") return "Medium"
+  if (v === "low") return "Low"
+  return null
+}
+
+const scopeLabel = (area: string | null | undefined, site: string | null | undefined) =>
+  area || site ? `${area || "General"} · ${site || "Group"}` : null
 
 export type Agenda = {
   meetingDate: string
@@ -273,20 +319,50 @@ export function buildAgenda(input: AgendaInput): Agenda {
     b.daysOverdue - a.daysOverdue || a.owner.name.localeCompare(b.owner.name) || (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.id.localeCompare(b.id)
 
   const raidOpen = input.raid.filter((r) => RAID_OPEN.has(r.state))
-  // Each RAID item / action appears once: escalated ones sit only under "Escalations to Cosmin".
-  const raidItems = raidOpen.filter((r) => !r.escalated).map((r): AgendaItem => {
-    const late = daysLate(r.dueDate, on)
-    return {
-      id: `raid:${r.id}`,
-      section: "raid",
-      title: `${RAID_TYPE[r.type] ?? "Item"} #${r.id}: ${r.title}`,
-      owner: ownerOrCosmin(personFor(r.ownerName, r.ownerEmail)),
-      updatesOn: late ? `Progress and a new date (${late} day${late === 1 ? "" : "s"} overdue)` : "Progress against the next action",
-      dueDate: r.dueDate,
-      daysOverdue: late,
-      ref: { kind: "raid", id: String(r.id) },
-    }
-  })
+  const openActions = input.actions.filter((a) => !ACTION_CLOSED.has(a.status.toLowerCase()))
+  const raidUpdatesOn = (late: number, escalated: boolean) =>
+    [
+      late ? `Progress and a new date (${late} day${late === 1 ? "" : "s"} overdue)` : "Progress against the next action",
+      escalated ? "escalated to Cosmin — what Cosmin needs to decide" : null,
+    ]
+      .filter(Boolean)
+      .join("; ")
+  // The RAID section mirrors the open RAID register exactly: every live RAID
+  // item (escalated or not) plus every open Risk/Issue on the action register.
+  // Each appears once; escalation is noted on the item, not moved elsewhere.
+  const raidItems: AgendaItem[] = [
+    ...raidOpen.map((r): AgendaItem => {
+      const late = daysLate(r.dueDate, on)
+      return {
+        id: `raid:${r.id}`,
+        section: "raid",
+        title: `${RAID_TYPE[r.type] ?? "Item"} #${r.id}: ${r.title}`,
+        owner: ownerOrCosmin(personFor(r.ownerName, r.ownerEmail)),
+        updatesOn: raidUpdatesOn(late, r.escalated),
+        dueDate: r.dueDate,
+        daysOverdue: late,
+        ref: { kind: "raid", id: String(r.id) },
+        priority: priorityLabel(r.severity),
+        scope: scopeLabel(r.area, r.siteName),
+      }
+    }),
+    ...openActions.filter(isRegisterRaid).map((a): AgendaItem => {
+      const late = daysLate(a.dueDate, on)
+      const kind = a.entryType === "Issue" ? "Issue" : "Risk"
+      return {
+        id: `raid:action:${a.id}`,
+        section: "raid",
+        title: `${kind} — Action #${a.id}: ${a.title}`,
+        owner: ownerOrCosmin(personFor(a.ownerName, a.ownerEmail)),
+        updatesOn: raidUpdatesOn(late, a.escalated),
+        dueDate: a.dueDate,
+        daysOverdue: late,
+        ref: { kind: "action", id: String(a.id) },
+        priority: priorityLabel(a.priority),
+        scope: scopeLabel(a.area, a.siteName),
+      }
+    }),
+  ]
   // By owner, overdue first: owners with the most-overdue item lead.
   const ownerLead = new Map<string, number>()
   for (const i of raidItems) ownerLead.set(i.owner.email, Math.max(ownerLead.get(i.owner.email) ?? 0, i.daysOverdue))
@@ -302,21 +378,9 @@ export function buildAgenda(input: AgendaInput): Agenda {
   const esc: AgendaItem[] = []
   const escUpdatesOn = (late: number) =>
     `Why it was escalated and what Cosmin needs to decide${late ? ` (${late} day${late === 1 ? "" : "s"} overdue)` : ""}`
-  for (const r of raidOpen.filter((r) => r.escalated)) {
-    const late = daysLate(r.dueDate, on)
-    esc.push({
-      id: `escalation:raid:${r.id}`,
-      section: "escalations",
-      title: `${RAID_TYPE[r.type] ?? "Item"} #${r.id}: ${r.title}`,
-      owner: ownerOrCosmin(personFor(r.ownerName, r.ownerEmail)),
-      updatesOn: escUpdatesOn(late),
-      dueDate: r.dueDate,
-      daysOverdue: late,
-      ref: { kind: "raid", id: String(r.id) },
-    })
-  }
-  const openActions = input.actions.filter((a) => !ACTION_CLOSED.has(a.status.toLowerCase()))
-  for (const a of openActions.filter((a) => a.escalated)) {
+  // RAID register entries stay in the RAID section (escalation noted there);
+  // this section lists escalated plain actions only.
+  for (const a of openActions.filter((a) => a.escalated && !isRegisterRaid(a))) {
     const late = daysLate(a.dueDate, on)
     esc.push({
       id: `escalation:action:${a.id}`,
@@ -333,7 +397,7 @@ export function buildAgenda(input: AgendaInput): Agenda {
 
   items.push(
     ...openActions
-      .filter((a) => !a.escalated && a.dueDate && a.dueDate <= on)
+      .filter((a) => !a.escalated && !isRegisterRaid(a) && a.dueDate && a.dueDate <= on)
       .map(
         (a): AgendaItem => ({
           id: `action:${a.id}`,

@@ -41,9 +41,10 @@ export function OperationsActionCard({
   const [pending, startTransition] = useTransition()
   const router = useRouter()
 
-  function run(fn: () => Promise<void>) {
+  function run(fn: () => Promise<void | { error?: string }>) {
     startTransition(async () => {
-      await fn()
+      const result = await fn()
+      if (result && result.error) window.alert(result.error)
       router.refresh()
     })
   }
