@@ -94,6 +94,21 @@ export function buildPartialCloseAcceptance(input: {
   }
 }
 
+export function fmtAcceptedAt(iso: string): string {
+  return new Date(iso).toLocaleString("en-GB", {
+    timeZone: "Europe/London",
+    dateStyle: "medium",
+    timeStyle: "short",
+  })
+}
+
+/** Report lines for each accepted section: "<label>: not signed off (accepted by X, <time>)". */
+export function notSignedOffLines(p: PartialCloseAcceptance): string[] {
+  return p.notSignedOff.map(
+    (n) => `${n.label}: not signed off (accepted by ${p.acceptedBy}, ${fmtAcceptedAt(p.acceptedAt)})`,
+  )
+}
+
 function addDays(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number)
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)

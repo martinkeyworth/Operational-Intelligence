@@ -12,6 +12,9 @@ import {
   statusForBrand,
 } from "@/lib/leadership/rollup-shared"
 import { FeedsFrame, Section, StatusPill } from "@/components/feeds/frame"
+import { BoardCloseException } from "@/components/board-close-exception"
+import { loadBoardClose } from "@/lib/board-close"
+import { COO_EMAIL } from "@/lib/access-types"
 
 export const metadata = { title: "Weekly leadership view" }
 export const dynamic = "force-dynamic"
@@ -29,7 +32,9 @@ export default async function LeadershipWeeklyPage({
   const sp = await searchParams
   const week = parseWeek(sp.week, new Date().toISOString().slice(0, 10))
   const brand = parseBrandFilter(sp.brand)
-  const data = allowed ? await loadLeadershipRollup(week) : null
+  const [data, close] = allowed
+    ? await Promise.all([loadLeadershipRollup(week), loadBoardClose(week)])
+    : [null, null]
   const statuses = data ? data.statuses.map((s) => statusForBrand(s, brand)) : []
   const owners = exceptionsByOwner(statuses)
   const href = (b: BrandBucket | "all") => `/leadership/weekly?week=${week}${b === "all" ? "" : `&brand=${b}`}`
@@ -56,6 +61,15 @@ export default async function LeadershipWeeklyPage({
               </Link>
             ))}
           </nav>
+
+          {close?.exception && (
+            <BoardCloseException
+              exception={close.exception}
+              gate={close.gate}
+              acceptance={close.acceptance}
+              canAccept={user.email.toLowerCase() === COO_EMAIL}
+            />
+          )}
 
           {data.issues.length > 0 && (
             <Section title="Roll-up integrity problems" description="Inputs that are missing, duplicated or without provenance.">

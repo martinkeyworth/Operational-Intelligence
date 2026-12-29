@@ -26,6 +26,21 @@ import { OWNER_EMAILS, COO_EMAIL, CEO_EMAIL, ESCALATION_EMAILS } from "@/lib/acc
 import { defaultOwnerEmailForArea } from "@/lib/area-owners"
 import { leadEmailForSubmission } from "@/lib/lead-routing-shared"
 import {
+  evaluateGeneration,
+  notSignedOffLines,
+  type PartialCloseAcceptance,
+} from "@/lib/board-close-shared"
+
+function notSignedOffHtml(p: PartialCloseAcceptance): string {
+  const lines = notSignedOffLines(p)
+    .map((l) => `<li>${esc(l)}</li>`)
+    .join("")
+  return `<div style="margin:0 0 12px;padding:10px 12px;border:1px solid #f59e0b;border-radius:8px;color:#92400e;">
+    <p style="margin:0 0 6px;font-weight:600;">Not signed off</p>
+    <ul style="margin:0;padding-left:18px;">${lines}</ul>
+  </div>`
+}
+import {
   currentWeekEnding,
   getOrCreateReport,
   getCompanyRecipients,
@@ -775,10 +790,14 @@ export async function sendBoardReport(weekEnding = currentWeekEnding()) {
         } not yet submitted; this review reflects the data available so far.</p>`
       : ""
 
+  const partial = (report.cadenceState as CadenceState | null)?.partialClose
+  const notSignedOffNote = partial ? notSignedOffHtml(partial) : ""
+
   const html = emailShell(
     `Weekly board report · w/e ${fmtWeekLong(weekEnding)}`,
     `<p style="margin:0 0 8px;">Overall: <strong>${report.overallPct ?? "—"}%</strong></p>
      ${missingNote}
+     ${notSignedOffNote}
      <table style="width:100%;border-collapse:collapse;font-size:13px;margin:12px 0 20px;">
        <thead><tr style="color:#6b7280;text-align:left;font-size:11px;text-transform:uppercase;">
          <th style="padding:0 0 6px;">Area</th>
@@ -1511,6 +1530,26 @@ type CadenceState = {
   collection?: CadencePhase
   narrative?: CadencePhase
   response?: CadencePhase
+  /** COO acceptance of non-financial sign-offs left outstanding. */
+  partialClose?: PartialCloseAcceptance
+}
+
+/** Stored COO partial-close acceptance for a week, if any. */
+export async function getPartialCloseAcceptance(weekEnding: string): Promise<PartialCloseAcceptance | null> {
+  const [r] = await db
+    .select({ cadenceState: weeklyReports.cadenceState })
+    .from(weeklyReports)
+    .where(eq(weeklyReports.weekEnding, weekEnding))
+  return ((r?.cadenceState as CadenceState | null)?.partialClose as PartialCloseAcceptance | undefined) ?? null
+}
+
+/** Record the COO's acceptance. Only adds the acceptance; no other timestamps change. */
+export async function savePartialCloseAcceptance(weekEnding: string, acceptance: PartialCloseAcceptance) {
+  const report = await getOrCreateReport(weekEnding)
+  if (report.reportSentAt) throw new Error("This week's board report has already been sent.")
+  const state: CadenceState = (report.cadenceState as CadenceState) ?? {}
+  state.partialClose = acceptance
+  await saveCadenceState(weekEnding, state)
 }
 
 async function saveCadenceState(weekEnding: string, state: CadenceState) {
@@ -1922,7 +1961,10 @@ export async function advanceWeeklyCadence(weekEnding = mostRecentWeekEnding()) 
 
   // STAGE 0 — collection. Dominant activity: chase until everything is in.
   const status = await getSubmissionStatus(weekEnding)
-  if (!status.complete) {
+  // Financial items always block. Non-financial items block unless the COO
+  // accepted them as outstanding (they are then reported as "not signed off").
+  const gate = evaluateGeneration(status.outstanding, state.partialClose)
+  if (!status.complete && !gate.canGenerate) {
     state.collection ??= {}
     const did = await runCollectionChase(state.collection, now, weekEnding)
     await saveCadenceState(weekEnding, state)
