@@ -278,6 +278,86 @@ export function mergeRegistrationGaps<R extends { barberId: number; missingLabel
   })
 }
 
+/** Every required field counted for completeness: six personal details + the three new fields. */
+export const REQUIRED_FIELD_COUNT = STEP2_REQUIRED_COUNT
+
+export type CompletionInputRow = {
+  barberId: number
+  name: string
+  active: boolean
+  hasLogin: boolean
+  /** Personal-details keys already found missing (existing completion loader). */
+  missing: PersonalKey[]
+}
+
+export type CompletionRow = CompletionInputRow & {
+  missingLabels: string[]
+  complete: boolean
+  /** Any required field missing, for every record — not only ones created through registration. */
+  registrationIncomplete: boolean
+  awaitingPerson: boolean
+  stateLabel: string
+}
+
+/**
+ * HR gaps view over ALL records: a person is only complete when all nine required
+ * fields are present. Existing records with the three new fields empty show them as
+ * gaps. Who is asked follows the existing pattern: a person with a login and an active
+ * record is asked for what they can supply themselves; everything else is HR to complete.
+ */
+export function buildCompletionRows(
+  rows: CompletionInputRow[],
+  registration: Map<number, { status: RegistrationStatus | null; extras: RegistrationExtras }>,
+): CompletionRow[] {
+  return rows.map((r) => {
+    const reg = registration.get(r.barberId)
+    const extras = reg?.extras ?? EMPTY_EXTRAS
+    const extraGaps = missingExtras(extras)
+    const missingLabels = [
+      ...r.missing.map((k) => fieldLabel(k).toLowerCase()),
+      ...extraGaps.map((k) => gapLabelForExtra(k, extras).toLowerCase()),
+    ]
+    const complete = missingLabels.length === 0
+    const selfCanSupply =
+      r.missing.length > 0 || (reg?.status === "incomplete" && extraGaps.includes("qualificationsHeld"))
+    const awaitingPerson = !complete && r.hasLogin && r.active && selfCanSupply
+    const stateLabel = complete
+      ? "Complete"
+      : awaitingPerson
+        ? "Asked of the person"
+        : r.hasLogin
+          ? "HR to complete"
+          : "HR to complete (no login)"
+    return { ...r, missingLabels, complete, registrationIncomplete: !complete, awaitingPerson, stateLabel }
+  })
+}
+
+export function completionSummary(rows: CompletionRow[]): string {
+  const complete = rows.filter((r) => r.complete).length
+  const open = rows.length - complete
+  const awaiting = rows.filter((r) => r.awaitingPerson).length
+  return `${complete} of ${rows.length} people have complete details (all ${REQUIRED_FIELD_COUNT} required fields) · ${open} registration${open === 1 ? "" : "s"} incomplete · ${awaiting} asked of the person in their own area · ${open - awaiting} HR to complete.`
+}
+
+/**
+ * The "Mark registration complete" control on the Step 2 page. Always shown; disabled
+ * with the missing fields named while anything required is missing, or once complete.
+ */
+export function completeControl(
+  status: RegistrationStatus | null,
+  gaps: { label: string }[],
+): { visible: true; disabled: boolean; label: string; reason: string | null } {
+  if (status === "complete") return { visible: true, disabled: true, label: "Registration complete", reason: "This registration is already marked complete." }
+  if (gaps.length)
+    return {
+      visible: true,
+      disabled: true,
+      label: "Mark registration complete",
+      reason: `Can't be marked complete yet. Still missing: ${gaps.map((g) => g.label).join(", ")}. Save the missing details first.`,
+    }
+  return { visible: true, disabled: false, label: "Mark registration complete", reason: null }
+}
+
 /** UK date for display, e.g. "29 Dec 2026". Pure, timezone-independent for yyyy-mm-dd. */
 export function ukDate(iso: string | null | undefined): string {
   if (!iso) return ""

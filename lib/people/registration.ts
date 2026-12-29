@@ -94,6 +94,21 @@ export async function loadIncompleteRegistrations(): Promise<Map<number, Registr
   return out
 }
 
+/** Registration status + new-field values for EVERY record, for the HR gaps view. */
+export async function loadAllRegistrationFields(): Promise<Map<number, { status: RegistrationStatus | null; extras: RegistrationExtras }>> {
+  const out = new Map<number, { status: RegistrationStatus | null; extras: RegistrationExtras }>()
+  if (!(await registrationSchemaReady())) return out
+  const list = await rows(sql`
+    select id, registration_status, qualifications_held, right_to_work_seen, right_to_work_seen_on::text as right_to_work_seen_on, training_requirement
+    from barbers`)
+  for (const r of list)
+    out.set(Number(r.id), {
+      status: r.registration_status === "incomplete" || r.registration_status === "complete" ? r.registration_status : null,
+      extras: toExtras(r),
+    })
+  return out
+}
+
 export type Option<T> = { id: T; name: string }
 
 /** Sites and managers offered in Step 1. Managers = anyone already managing someone, site managers, and the company team. */
@@ -209,13 +224,12 @@ export async function completeRegistration(barberId: number, actor: Actor): Prom
   const [reg, personal] = await Promise.all([loadRegistration(barberId), loadPersonalDetails(barberId)])
   if (!reg || !personal?.ready) return { ok: false, error: "Registration isn't switched on yet." }
   if (reg.status === "complete") return { ok: true }
-  if (reg.status !== "incomplete") return { ok: false, error: "This record wasn't created through registration." }
   const check = canCompleteRegistration(personal.details, reg.extras ?? EMPTY_EXTRAS)
   if (!check.ok) return { ok: false, error: check.error }
 
   await db.execute(sql`
     update barbers set registration_status = 'complete', registration_completed_at = now(), registration_completed_by = ${actor.name}
-    where id = ${barberId} and registration_status = 'incomplete'`)
+    where id = ${barberId} and (registration_status is null or registration_status = 'incomplete')`)
   await audit({
     barberId,
     entity: "person_registration",

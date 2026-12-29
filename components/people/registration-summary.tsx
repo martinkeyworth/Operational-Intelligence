@@ -25,12 +25,18 @@ export function RegistrationSummary({
   details: PersonalDetails
   completedAt: string | null
 }) {
-  const gaps = status === "incomplete" ? registrationGaps(details, extras) : []
+  const gaps = status === "complete" ? [] : registrationGaps(details, extras)
   const missing = (v: string | null, required: boolean) =>
     v ?? (
       <span className={required ? "font-medium text-destructive" : "text-muted-foreground"}>{required ? "Missing — not supplied" : "Not recorded"}</span>
     )
-  const required = status === "incomplete"
+  const required = gaps.length > 0
+  const heading =
+    status === "complete"
+      ? REGISTRATION_STATE_LABEL.complete
+      : gaps.length
+        ? REGISTRATION_STATE_LABEL.incomplete
+        : "Qualifications, right to work and training"
   const rtw =
     extras.rightToWorkSeen === true
       ? `Evidence seen${extras.rightToWorkSeenOn ? ` on ${ukDate(extras.rightToWorkSeenOn)}` : ""}`
@@ -42,10 +48,10 @@ export function RegistrationSummary({
     <Card id="registration" className="flex flex-col gap-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-foreground">
-          {status ? REGISTRATION_STATE_LABEL[status] : "Qualifications, right to work and training"}
+          {heading}
         </h2>
         <Link href={registrationHref(barberId)} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">
-          {status === "incomplete" ? "Continue registration" : "Edit"}
+          {gaps.length ? "Continue registration" : "Edit"}
         </Link>
       </div>
       {status === "complete" && completedAt && <p className="text-xs text-muted-foreground">Completed {ukDate(completedAt)}</p>}
