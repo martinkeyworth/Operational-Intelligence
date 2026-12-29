@@ -117,10 +117,13 @@ describe("(c) effective-dated, append-only history with set-by / date audit", ()
     assert.match(validateEmploymentTypeChange(loganRows, input({ effectiveFrom: "2025-11-08" }), ctx) ?? "", /append-only/)
     assert.match(validateEmploymentTypeChange(loganRows, input({ effectiveFrom: "2025-01-01" }), ctx) ?? "", /append-only/)
   })
-  test("the store only inserts (never updates or deletes) and writes an audit row", () => {
+  test("the store only inserts (never deletes; the one update is the audited date correction) and writes an audit row", () => {
     const src = readFileSync("lib/people/employment-type.ts", "utf8")
     assert.match(src, /insert into person_attribute_history/i)
-    assert.doesNotMatch(src, /update person_attribute_history|delete from person_attribute_history/i)
+    assert.doesNotMatch(src, /delete from person_attribute_history/i)
+    const updates = src.match(/update person_attribute_history/gi) ?? []
+    assert.equal(updates.length, 1)
+    assert.match(src, /with changed as \(\s*update person_attribute_history set effective_from[\s\S]*?insert into hr_audit_log[\s\S]*?from changed/)
     assert.match(src, /from "@\/lib\/hr-audit"/)
     assert.match(src, /await audit\(/)
   })

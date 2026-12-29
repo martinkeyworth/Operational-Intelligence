@@ -6,8 +6,13 @@ import { db } from "@/lib/db"
 import { audit } from "@/lib/hr-audit"
 import type { EmploymentType } from "@/lib/people/types"
 import {
+  buildDateCorrectionAudit,
+  correctionFromAudit,
+  DATE_CORRECTION_ACTION,
   employmentStatus,
   employmentValueLabel,
+  type EffectiveDateCorrection,
+  type EffectiveDateCorrectionInput,
   type EmploymentRow,
   type EmploymentStatus,
   type EmploymentTypeInput,
@@ -59,6 +64,7 @@ export async function loadEmploymentStatuses(today: string, barberIds?: number[]
     rows(sql`select id, active from barbers`),
   ])
   const userName = new Map(users.map((u) => [String(u.id), String(u.name)]))
+  const correctionsByEntry = await loadDateCorrections(hist.map((h) => Number(h.id)))
   const byBarber = new Map<number, EmploymentRow[]>()
   for (const h of hist) {
     const id = Number(h.barber_id)
@@ -75,6 +81,7 @@ export async function loadEmploymentStatuses(today: string, barberIds?: number[]
       actorUserId: actor,
       actorName: userName.get(actor) ?? ACTOR_LABEL[actor] ?? actor,
       recordedAt: h.created_at instanceof Date ? h.created_at.toISOString() : String(h.created_at),
+      corrections: correctionsByEntry.get(Number(h.id)) ?? [],
     })
     byBarber.set(id, list)
   }
@@ -87,6 +94,64 @@ export async function loadEmploymentStatuses(today: string, barberIds?: number[]
     out.set(id, employmentStatus(byBarber.get(id) ?? [], today, { profitSplitInForce: basis?.kind === "profit-split", inactive: inactive.has(id) }))
   }
   return out
+}
+
+/** Effective-date corrections per history entry id, oldest first (from hr_audit_log). */
+async function loadDateCorrections(entryIds: number[]): Promise<Map<number, EffectiveDateCorrection[]>> {
+  const out = new Map<number, EffectiveDateCorrection[]>()
+  if (entryIds.length === 0) return out
+  const ids = entryIds.map((i) => String(i))
+  const log = await rows(sql`
+    select entity_id, detail, actor_name, created_at from hr_audit_log
+    where entity = 'person_attribute_history' and action = ${DATE_CORRECTION_ACTION}
+      and entity_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+    order by created_at, id`)
+  for (const l of log) {
+    const at = l.created_at instanceof Date ? l.created_at.toISOString() : String(l.created_at)
+    const c = correctionFromAudit(jsonVal(l.detail), l.actor_name == null ? null : String(l.actor_name), at)
+    if (!c) continue
+    const id = Number(l.entity_id)
+    out.set(id, [...(out.get(id) ?? []), c])
+  }
+  return out
+}
+
+/**
+ * Correct one entry's effective date. The update and its audit line are one SQL
+ * statement, so the date never changes without the record of old/new date, reason,
+ * who and when. The update only applies if the entry still has the date HR saw.
+ */
+export async function correctEmploymentEffectiveDate(
+  entry: EmploymentRow,
+  input: EffectiveDateCorrectionInput,
+  actor: { id: string; name: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const lock = employmentWriteBlock()
+  if (lock) return { ok: false, error: lock }
+  if (!(await historyReady())) return { ok: false, error: "People history is not available." }
+  const a = buildDateCorrectionAudit(entry, input, actor, new Date())
+  try {
+    const res = await rows(sql`
+      with changed as (
+        update person_attribute_history set effective_from = ${input.newDate}
+        where id = ${entry.id} and barber_id = ${input.barberId} and attr = 'employmentType'
+          and effective_from = ${entry.effectiveFrom}
+        returning id
+      )
+      insert into hr_audit_log (barber_id, entity, entity_id, action, summary, detail, actor_user_id, actor_name)
+      select ${input.barberId}, 'person_attribute_history', id::text, ${a.action}, ${a.summary},
+             ${JSON.stringify(a.detail)}::jsonb, ${actor.id}, ${actor.name}
+      from changed
+      returning id`)
+    if (res.length === 0) return { ok: false, error: "That entry changed since you opened it. Reload the page and try again." }
+    return { ok: true }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    if (msg.includes("person_attribute_history_barber_id_attr_effective_from_key"))
+      return { ok: false, error: "Another entry is already effective from that date. Nothing was changed." }
+    console.error("[employment] date correction failed", e)
+    return { ok: false, error: "The correction could not be saved. Nothing was changed." }
+  }
 }
 
 /** Append one validated employment-type row and its HR audit entry. Caller validates first. */
