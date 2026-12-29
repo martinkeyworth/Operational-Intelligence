@@ -6,6 +6,7 @@
 // Cosmin's Muse reads it from the app and distributes it.
 
 import { createHash } from "node:crypto"
+import { isRaidEntry, raidKind } from "../raid-entry-shared"
 
 export const TZ = "Europe/London"
 
@@ -266,9 +267,8 @@ export type AgendaItem = {
   scope?: string | null
 }
 
-/** Is this action-register row a RAID register entry (Risk or Issue)? */
-export const isRegisterRaid = (a: Pick<ActionInput, "entryType" | "isRisk">) =>
-  a.entryType === "Issue" || a.entryType === "Risk" || a.isRisk === true
+/** Is this action-register row a RAID register entry (Risk, Assumption, Issue or Dependency)? */
+export const isRegisterRaid = (a: Pick<ActionInput, "entryType" | "isRisk">) => isRaidEntry(a)
 
 /** Priority label without "Critical": critical/high → High. */
 export function priorityLabel(p: string | null | undefined): string | null {
@@ -348,7 +348,7 @@ export function buildAgenda(input: AgendaInput): Agenda {
     }),
     ...openActions.filter(isRegisterRaid).map((a): AgendaItem => {
       const late = daysLate(a.dueDate, on)
-      const kind = a.entryType === "Issue" ? "Issue" : "Risk"
+      const kind = raidKind(a) ?? "Risk"
       return {
         id: `raid:action:${a.id}`,
         section: "raid",

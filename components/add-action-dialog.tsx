@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog"
 import { createAction } from "@/app/actions/governance"
 import type { AssignableOwner } from "@/lib/data"
+import { ENTRY_TYPES } from "@/lib/access-types"
 import type { SiteOption } from "@/lib/registers-types"
 
 const AREAS = [
@@ -129,9 +130,11 @@ export function AddActionDialog({
                   defaultValue="Action"
                   className={fieldClass()}
                 >
-                  <option value="Action">Action</option>
-                  <option value="Risk">Risk</option>
-                  <option value="Issue">Issue</option>
+                  {ENTRY_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="grid gap-2">

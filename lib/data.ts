@@ -33,6 +33,7 @@ import {
   trainingRevenueTarget,
 } from "@/lib/training-config"
 import { effectiveBarberPct } from "@/lib/split-config"
+import { countOpenRaid, raidKind } from "@/lib/raid-entry-shared"
 import { loadRoleTimelines, FULL_STATUS, type RoleTimeline } from "@/lib/apprentice-target"
 import { effectiveWeeklyTarget, rtbHeadcount, weekTargetStatus, type WeekTargetStatus } from "@/lib/apprentice-target-shared"
 import { rtbPerBarberFor, siteRtbExpected } from "@/lib/rtb-target-shared"
@@ -1043,7 +1044,11 @@ export type FunctionAreaSummary = {
   overdue: number
   risks: number
   // Open RAID counts by entry type, for the area cards.
+  assumptions: number
   issues: number
+  dependencies: number
+  /** Every open RAID item of any of the four types. */
+  raidOpen: number
   actionItems: number
   // The single worst open action title, for an at-a-glance headline.
   topIssue: string | null
@@ -1063,11 +1068,8 @@ export async function getFunctionAreaSummaries(): Promise<FunctionAreaSummary[]>
     const amber = open.filter((a) => a.rag === "amber")
     const escalated = open.filter((a) => a.escalated)
     const overdue = open.filter((a) => a.overdue)
-    const risks = open.filter((a) => (a.entryType ?? "Action") === "Risk" || a.isRisk)
-    const issues = open.filter((a) => (a.entryType ?? "Action") === "Issue")
-    const actionItems = open.filter(
-      (a) => (a.entryType ?? "Action") === "Action" && !a.isRisk,
-    )
+    const raid = countOpenRaid(open)
+    const actionItems = open.filter((a) => raidKind(a) === null)
 
     // Worst-status roll-up across open items; no open items = green.
     const rag: Rag =
@@ -1091,8 +1093,11 @@ export async function getFunctionAreaSummaries(): Promise<FunctionAreaSummary[]>
       amber: amber.length,
       escalated: escalated.length,
       overdue: overdue.length,
-      risks: risks.length,
-      issues: issues.length,
+      risks: raid.Risk,
+      assumptions: raid.Assumption,
+      issues: raid.Issue,
+      dependencies: raid.Dependency,
+      raidOpen: raid.total,
       actionItems: actionItems.length,
       topIssue,
     }

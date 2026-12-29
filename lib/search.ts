@@ -8,8 +8,9 @@ import { FUNCTION_AREAS } from "@/lib/function-areas"
 import { getStaffLinksForUser } from "@/lib/staff-links"
 import { staffLinkHost } from "@/lib/staff-links-shared"
 import { searchPayslips } from "@/lib/payslips"
+import { raidKind } from "@/lib/raid-entry-shared"
 
-export type SearchResultType = "Page" | "Person" | "Site" | "Action" | "Risk" | "Issue" | "Decision" | "Area" | "External" | "Payslip"
+export type SearchResultType = "Page" | "Person" | "Site" | "Action" | "Risk" | "Assumption" | "Issue" | "Dependency" | "Decision" | "Area" | "External" | "Payslip"
 
 export type SearchResult = {
   type: SearchResultType
@@ -94,7 +95,7 @@ export async function searchForUser(user: AccessUser, raw: string): Promise<Sear
       results.push({ type: "Site", title: s.name, subtitle: s.location, href: `/sites/${s.id}` })
     }
     for (const a of actionRows) {
-      const type = (a.type === "Risk" || a.type === "Issue" ? a.type : "Action") as SearchResultType
+      const type = (raidKind({ entryType: a.type }) ?? "Action") as SearchResultType
       results.push({
         type,
         title: a.title,
