@@ -360,6 +360,10 @@ export function buildNavSections(user: NavUser): NavSection[] {
     )
   }
 
+  if (user.canViewDashboard || user.isOwner || user.isHrLead) {
+    programmeItems.push({ href: "/booksy-import", label: "Booksy weekly import", icon: Inbox, group: "Data feeds" })
+  }
+
   if (canSeeAutomationHub(feedViewer)) {
     const g = "Automation"
     programmeItems.push(
