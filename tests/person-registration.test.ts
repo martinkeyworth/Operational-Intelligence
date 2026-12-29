@@ -213,3 +213,87 @@ test("migration is additive only", () => {
   const sql = readFileSync("scripts/person-registration.sql", "utf8")
   assert.doesNotMatch(sql, /\bdrop\s+(table|column)\b|\bdelete\s+from\b|\btruncate\b/i)
 })
+
+// ── Follow-up: gaps view counts all nine fields for every record; complete control always shown ──
+import { buildCompletionRows, completionSummary, completeControl, REQUIRED_FIELD_COUNT } from "../lib/people/registration-shared"
+
+test("gaps view: existing record with six personal details but empty new fields is NOT complete", () => {
+  const rows = buildCompletionRows(
+    [{ barberId: 4, name: "Existing Person", active: true, hasLogin: true, missing: [] }],
+    new Map([[4, { status: null, extras: EMPTY_EXTRAS }]]),
+  )
+  assert.equal(REQUIRED_FIELD_COUNT, 9)
+  assert.equal(rows[0].complete, false)
+  assert.equal(rows[0].registrationIncomplete, true)
+  assert.equal(rows[0].missingLabels.length, 3)
+  assert.ok(rows[0].missingLabels.some((l) => l.includes("qualifications")))
+  assert.ok(rows[0].missingLabels.some((l) => l.includes("right to work")))
+  assert.ok(rows[0].missingLabels.some((l) => l.includes("training")))
+})
+
+test("gaps view: record not in registration map (no new fields) still counts the three new fields", () => {
+  const rows = buildCompletionRows([{ barberId: 7, name: "Old", active: false, hasLogin: false, missing: [] }], new Map())
+  assert.equal(rows[0].complete, false)
+  assert.equal(rows[0].stateLabel, "HR to complete (no login)")
+})
+
+test("gaps view: complete only with all nine fields; summary counts all nine", () => {
+  const rows = buildCompletionRows(
+    [
+      { barberId: 1, name: "Full", active: true, hasLogin: true, missing: [] },
+      { barberId: 2, name: "Gaps", active: true, hasLogin: true, missing: ["niNumber"] },
+      { barberId: 3, name: "New fields only", active: true, hasLogin: false, missing: [] },
+    ],
+    new Map([
+      [1, { status: null, extras: fullExtras }],
+      [2, { status: null, extras: fullExtras }],
+      [3, { status: null, extras: { ...fullExtras, trainingRequirement: null } }],
+    ]),
+  )
+  assert.deepEqual(rows.map((r) => r.complete), [true, false, false])
+  assert.equal(rows[1].awaitingPerson, true)
+  assert.equal(rows[2].awaitingPerson, false)
+  const s = completionSummary(rows)
+  assert.match(s, /^1 of 3 people have complete details \(all 9 required fields\)/)
+  assert.doesNotMatch(s, /\b(critical|red|amber|green|rag)\b/i)
+})
+
+test("complete control: always visible; disabled naming missing fields while gaps exist", () => {
+  const gaps = registrationGaps({ ...fullDetails, niNumber: null }, { ...fullExtras, qualificationsHeld: null })
+  const c = completeControl("incomplete", gaps)
+  assert.equal(c.visible, true)
+  assert.equal(c.disabled, true)
+  assert.equal(c.label, "Mark registration complete")
+  for (const g of gaps) assert.ok(c.reason!.includes(g.label))
+  const legacy = completeControl(null, gaps)
+  assert.equal(legacy.visible, true)
+  assert.equal(legacy.disabled, true)
+})
+
+test("complete control: enabled with no gaps; shows complete once complete", () => {
+  assert.equal(completeControl("incomplete", []).disabled, false)
+  assert.equal(completeControl(null, []).disabled, false)
+  const done = completeControl("complete", [])
+  assert.equal(done.disabled, true)
+  assert.equal(done.label, "Registration complete")
+})
+
+test("step 2 form renders the complete control unconditionally with its reason; page passes gaps", () => {
+  const form = readFileSync("components/people/registration-step2-form.tsx", "utf8")
+  assert.match(form, /completeControl\(status, gaps\)/)
+  assert.doesNotMatch(form, /status === "incomplete" && \(\s*<Button/)
+  assert.match(form, /\{control\.label\}/)
+  assert.match(form, /\{control\.reason\}/)
+  const page = readFileSync("app/people/register/[id]/page.tsx", "utf8")
+  assert.match(page, /gaps=\{gaps\.map/)
+  const server = readFileSync("lib/people/registration.ts", "utf8")
+  assert.ok(server.indexOf("canCompleteRegistration") < server.indexOf("registration_status = 'complete'"))
+})
+
+test("record card shows Registration incomplete for any record with gaps, gaps panel uses all-records loader", () => {
+  const card = readFileSync("components/people/registration-summary.tsx", "utf8")
+  assert.match(card, /status === "complete" \? \[\] : registrationGaps/)
+  const panel = readFileSync("components/people/personal-details-completion.tsx", "utf8")
+  assert.match(panel, /loadAllRegistrationFields/)
+  assert.match(panel, /buildCompletionRows/)
+})

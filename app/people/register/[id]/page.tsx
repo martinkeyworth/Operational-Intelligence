@@ -42,7 +42,12 @@ export default async function RegistrationStep2Page({ params }: { params: Promis
   }
 
   const gaps = registrationGaps(personal.details, reg.extras)
-  const statusLabel = reg.status ? REGISTRATION_STATE_LABEL[reg.status] : "Registration details"
+  const statusLabel =
+    reg.status === "complete"
+      ? REGISTRATION_STATE_LABEL.complete
+      : gaps.length
+        ? REGISTRATION_STATE_LABEL.incomplete
+        : "Registration details"
 
   return (
     <AppShell user={user}>
@@ -89,6 +94,7 @@ export default async function RegistrationStep2Page({ params }: { params: Promis
             details={personal.details}
             extras={reg.extras}
             status={reg.status}
+            gaps={gaps.map((g) => ({ label: g.label }))}
             writeBlock={registrationWriteBlock()}
           />
         </Card>
