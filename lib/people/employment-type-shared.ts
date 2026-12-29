@@ -6,14 +6,14 @@
 // (attr = 'employmentType'); validation reuses validateAttrChange so the
 // Stage 10 history rules (append-only, reason, HR only) apply unchanged.
 // A missing or null value is NEVER treated as employed: it shows
-// "Assumed — not evidenced" and needs HR input.
+// "No employment type recorded" and needs HR input.
 
 import { isHrUser, type RuleUser } from "../access-rules"
 import { validateAttrChange } from "./history-shared"
 import { PAYROLL_TYPE_EVIDENCE } from "../nmw/payroll-overrides-shared"
 import type { AttrChange, EmploymentType, ISODate } from "./types"
 
-export const UNEVIDENCED_LABEL = "Assumed — not evidenced"
+export const UNEVIDENCED_LABEL = "No employment type recorded"
 
 export const EMPLOYMENT_LABEL: Record<EmploymentType, string> = {
   employed: "Employed",
@@ -96,6 +96,23 @@ export function payrollLeaverType(inForce: readonly EmploymentRow[]): "Employed"
   const prev = [...inForce].reverse().find((r) => r.value !== null)
   if (prev?.value !== "employed" || !prev.evidence?.startsWith(PAYROLL_TYPE_EVIDENCE)) return null
   return prev.evidence.includes("Established: Apprentice") ? "Apprentice" : "Employed"
+}
+
+export const APPRENTICE_EMPLOYED_LABEL = "Apprentice · employed"
+
+/**
+ * The one label every view shows for a person's employment type, derived from
+ * the stored type plus the apprentice flag. A type derived from the pay basis
+ * (profit split) is never displayed as if recorded.
+ */
+export function employmentDisplayLabel(
+  status: Pick<EmploymentStatus, "kind" | "label" | "source" | "leftPayroll"> | null | undefined,
+  isApprentice: boolean,
+): string {
+  if (!status || status.source === "profit-split") return UNEVIDENCED_LABEL
+  if (status.kind === "employed" && isApprentice) return APPRENTICE_EMPLOYED_LABEL
+  if (status.kind === "unevidenced" && !status.leftPayroll) return UNEVIDENCED_LABEL
+  return status.label
 }
 
 /** Display label for any value in the history list (null = not evidenced). */

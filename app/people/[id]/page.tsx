@@ -62,8 +62,8 @@ import { OneToOneInputsSection } from "@/components/people/one-to-one-inputs"
 import {
   FIRST_HR_INPUT_BARBER_ID,
   FIRST_HR_INPUT_NOTE,
-  UNEVIDENCED_LABEL,
   canEditEmploymentType,
+  employmentDisplayLabel,
 } from "@/lib/people/employment-type-shared"
 
 export const dynamic = "force-dynamic"
@@ -293,7 +293,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
               ["Site", person.siteName],
               ["Manager", person.managerName ?? "Not set"],
               ["Status", personStatus(person)],
-              ["Employment type", employment?.label ?? UNEVIDENCED_LABEL],
+              ["Employment type", employmentDisplayLabel(employment, person.isApprentice)],
             ].map(([k, v]) => (
               <div key={k} className="flex flex-col gap-1 bg-card px-4 py-3">
                 <dt className="text-xs text-muted-foreground">{k}</dt>

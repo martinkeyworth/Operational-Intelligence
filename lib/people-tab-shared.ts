@@ -8,11 +8,11 @@
 //  - Everyone else: their own record only.
 
 import { canManageApprentice, isAdminUser, isHrUser, type RuleUser } from "./access-rules"
-import { UNEVIDENCED_LABEL, type EmploymentStatus } from "./people/employment-type-shared"
+import { employmentDisplayLabel, type EmploymentStatus } from "./people/employment-type-shared"
 
 /** Directory/record label for a person's employment type. */
-export const employmentLabelFor = (p: Pick<DirectoryPerson, "employment">): string =>
-  p.employment?.label ?? UNEVIDENCED_LABEL
+export const employmentLabelFor = (p: { employment?: EmploymentStatus | null; isApprentice?: boolean }): string =>
+  employmentDisplayLabel(p.employment, p.isApprentice ?? false)
 
 export type DirectoryPerson = {
   id: number
@@ -26,7 +26,7 @@ export type DirectoryPerson = {
   active: boolean
   suspended: boolean
   isApprentice: boolean
-  /** Current employment type; unevidenced shows "Assumed — not evidenced", never employed. */
+  /** Current employment type; unevidenced shows "No employment type recorded", never employed. */
   employment?: EmploymentStatus
 }
 
