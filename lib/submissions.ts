@@ -18,6 +18,7 @@ import {
   type ConfirmationDeadline,
 } from "@/lib/site-closures-shared"
 import { CEO_EMAIL } from "@/lib/access-types"
+import { siteManagerLabel } from "@/lib/canonical-sites-shared"
 import { normalizeSiteName } from "@/lib/brands"
 import { isChaseable } from "@/lib/lead-routing-shared"
 import {
@@ -252,7 +253,7 @@ export async function getSubmissionStatus(
         key: `takings-${s.id}`,
         category: "Takings",
         label: `${s.name} — barber takings`,
-        ownerRole: s.managerName ? `${s.managerName} (Manager)` : "Site Manager",
+        ownerRole: siteManagerLabel(s.managerName),
         siteId: s.id,
         submitted: takingsSubmitted,
         awaitingConfirmation: false,

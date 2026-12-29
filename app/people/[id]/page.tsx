@@ -12,6 +12,8 @@ import { PayslipsCard } from "@/components/payslips-card"
 import { PayTimeline } from "@/components/pay/pay-timeline"
 import { PayConfirmRequestButton } from "@/components/pay/pay-confirm-request-button"
 import { VleReviewCard } from "@/components/people/vle-review-card"
+import { HolidayEntitlementCard } from "@/components/holiday-entitlement-card"
+import { getHolidayRecord } from "@/lib/holiday"
 import { loadVleRecord } from "@/lib/vle/vle-review"
 import { loginPersonFor, requestHistoryFor } from "@/lib/pay-confirm-request"
 import { maskEmail, requestWeeks } from "@/lib/pay-confirm-request-shared"
@@ -139,6 +141,8 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
   const personal = isHr ? await loadPersonalDetails(barberId).catch(() => null) : null
   const registration = isHr ? await loadRegistration(barberId).catch(() => null) : null
   const vleView = person.isApprentice && (isSelf || isHr || teamAdmin) ? await loadVleRecord(barberId).catch(() => null) : null
+  const holidayRecord =
+    person.isApprentice && (isSelf || isHr || teamAdmin) ? await getHolidayRecord(barberId, londonToday()).catch(() => null) : null
   const contractReady = isHr ? await contractSchemaReady().catch(() => false) : false
   const [contractHistory, contractActions, contractFlags] = contractReady
     ? await Promise.all([
@@ -455,6 +459,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
             <VleReviewCard view={vleView} />
           </section>
         )}
+        {holidayRecord && <HolidayEntitlementCard record={holidayRecord} />}
 
         <LinkList id="time-off" title="Holiday & sickness" links={time} />
         {oneToOneInputs && <OneToOneInputsSection inputs={oneToOneInputs} isSelf={isSelf} />}
