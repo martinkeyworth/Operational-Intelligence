@@ -12,6 +12,11 @@ import {
 } from "@/lib/db/schema"
 import { and, eq, gte, lte, sql } from "drizzle-orm"
 import { fmtWeekLong, isPastSubmissionDeadline } from "@/lib/format"
+import {
+  confirmationDeadlineFor,
+  isPastConfirmationDeadline,
+  type ConfirmationDeadline,
+} from "@/lib/site-closures-shared"
 import { CEO_EMAIL } from "@/lib/access-types"
 import { normalizeSiteName } from "@/lib/brands"
 import { isChaseable } from "@/lib/lead-routing-shared"
@@ -93,6 +98,8 @@ export type SubmissionSummary = {
    *  before the Saturday 6pm deadline. */
   overdue: SubmissionItem[]
   overdueCount: number
+  /** Sites whose confirmation deadline moved because they were closed. */
+  closureWeeks: ConfirmationDeadline[]
 }
 
 /** Build the full submission status for a given week. */
@@ -373,7 +380,19 @@ export async function getSubmissionStatus(
   // Submissions are only "overdue" once the 18:00 Saturday deadline has passed.
   // Before then, unsubmitted items are simply still awaited.
   const pastDeadline = isPastSubmissionDeadline(week)
-  const overdue = pastDeadline ? outstanding : []
+  // A site's confirmation deadline moves to its next open day when the site is
+  // closed on the deadline day, so a closure never reads as a missed sign-off.
+  const deadlineBySite = new Map(
+    siteRows.map((s) => [s.id, confirmationDeadlineFor(s.id, week)] as const),
+  )
+  const closureWeeks = [...deadlineBySite.values()].filter((d) => d.closureWeek)
+  const overdue = outstanding.filter((i) => {
+    if (i.category === "Confirmation" && i.siteId != null) {
+      const d = deadlineBySite.get(i.siteId)
+      if (d) return isPastConfirmationDeadline(d)
+    }
+    return pastDeadline
+  })
 
   const categories: SubmissionCategory[] = [
     "Takings",
@@ -409,6 +428,7 @@ export async function getSubmissionStatus(
     pastDeadline,
     overdue,
     overdueCount: overdue.length,
+    closureWeeks,
   }
 }
 

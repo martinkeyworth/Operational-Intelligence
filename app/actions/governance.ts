@@ -39,6 +39,7 @@ import { currentSiteWeekValues, reattestSiteWeek, recordAttestationAudited } fro
 import { siteWeekKey } from "@/lib/reattestation-shared"
 import { kpiActionDueDate } from "@/lib/closed-loop-shared"
 import { checkSmart, joinDoneWhen, smartError } from "@/lib/action-smart-shared"
+import { getSiteRtbTarget } from "@/lib/data"
 
 /**
  * Resolve the default owner for an action into a { id, name } record, using the
@@ -786,8 +787,7 @@ async function syncCapacityActions(
         ),
       )
     const rtbActual = Number(rentAgg?.rent ?? 0)
-    const perBarber = Number(site.rtbPerBarber ?? 500)
-    const expected = activeBarbers * perBarber
+    const { rtbHeadcount, perBarber, expected } = await getSiteRtbTarget(siteId, weekEnding)
     await syncKpiAction({
       open: expected > 0 && rtbActual < expected,
       title: `Revenue-To-Business below target — ${siteName}`,
@@ -796,7 +796,7 @@ async function syncCapacityActions(
       owner,
       description: `RTB for W/E ${fmtWeekLong(weekEnding)} was ${fmtGBP(
         rtbActual,
-      )} against an expected ${fmtGBP(expected)} (${activeBarbers} barbers x ${fmtGBP(
+      )} against an expected ${fmtGBP(expected)} (${rtbHeadcount} barbers x ${fmtGBP(
         perBarber,
       )}). Below the £${perBarber}/barber assumption.`,
     })

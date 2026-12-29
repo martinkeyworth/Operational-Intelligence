@@ -1,5 +1,6 @@
 import { Card } from "@/components/ui/card"
 import { fmtGBP, fmtWeekLong, type Rag } from "@/lib/format"
+import { displayedRtbDifference } from "@/lib/rtb-target-shared"
 import { Armchair, TrendingUp } from "lucide-react"
 
 type CapacityKpis = {
@@ -24,7 +25,9 @@ export function CapacityCard({
   week: string
   kpis: CapacityKpis
 }) {
-  const rtbShortfall = kpis.rtbExpected - kpis.rtbActual
+  // From the displayed (rounded) figures, so the shortfall always equals the
+  // arithmetic of what is shown (e.g. £1,055 − £1,500 = −£445, not −£446).
+  const rtbShortfall = -displayedRtbDifference(kpis.rtbActual, kpis.rtbExpected)
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
