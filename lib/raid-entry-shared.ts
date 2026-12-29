@@ -33,7 +33,9 @@ export function cleanEntryType(raw: unknown): EntryType {
   return (ENTRY_TYPES as readonly string[]).includes(t) ? (t as EntryType) : "Action"
 }
 
-const CLOSED = new Set(["closed", "done", "complete", "completed", "cancelled"])
+// Matches isOpenAction in lib/numbers-shared.ts: finished items and
+// unaccepted AI proposals are not open.
+const CLOSED = new Set(["closed", "done", "complete", "completed", "cancelled", "proposed"])
 
 export const isOpenEntry = (status: string | null | undefined) => !CLOSED.has(String(status ?? "").trim().toLowerCase())
 

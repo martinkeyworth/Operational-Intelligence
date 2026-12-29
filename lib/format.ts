@@ -45,10 +45,10 @@ export function fmtGBP(n: number, opts: { decimals?: boolean } = {}): string {
   }).format(n)
 }
 
-/** Format an ISO date (yyyy-mm-dd) as e.g. "24 Jan". */
+/** Format an ISO date (yyyy-mm-dd) as e.g. "24 Jan 2026". */
 export function fmtWeek(iso: string): string {
   const d = new Date(iso + "T00:00:00")
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 export function fmtWeekLong(iso: string): string {

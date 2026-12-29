@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation"
+import { siteManagerLabel } from "@/lib/canonical-sites-shared"
 import Link from "next/link"
 import { requireDashboard } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
@@ -13,6 +14,8 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ConfirmSiteDialog } from "@/components/confirm-site-dialog"
+import { BooksyImportHistory } from "@/components/booksy/booksy-import-history"
+import { loadSiteWeekImport } from "@/lib/booksy/import"
 import { getSiteConfirmReview } from "@/lib/site-confirm-review"
 import { EditSiteInfoDialog } from "@/components/edit-site-info-dialog"
 import { SubletCard } from "@/components/sublet-card"
@@ -67,6 +70,7 @@ export default async function SiteDetailPage({
     ? await getSiteConfirmReview(siteId, week)
     : undefined
   const barbers = week ? await getBarberWeek(week, siteId) : []
+  const booksyRows = week ? await loadSiteWeekImport(siteId, week) : []
   const reporting = barbers.filter((b) => b.reported)
 
   // Subletting KPI applies to F.AF sites (Cavendish and any F.AF site).
@@ -107,7 +111,7 @@ export default async function SiteDetailPage({
           </Link>
         }
         title={site.name}
-        subtitle={`${site.brand} · ${site.location}${site.region ? ` · ${site.region}` : ""} · Manager: ${site.managerName ?? "—"}`}
+        subtitle={`${site.brand} · ${site.location}${site.region ? ` · ${site.region}` : ""} · ${siteManagerLabel(site.managerName)}`}
       >
         
         {week && <WeekSelector weeks={weeks} current={week} />}
@@ -142,6 +146,13 @@ export default async function SiteDetailPage({
       </PageHeader>
 
       <div className="space-y-6 px-5 py-6 md:px-8">
+        {booksyRows.length > 0 && (
+          <BooksyImportHistory
+            rows={booksyRows}
+            sites={[{ id: siteId, name: site.name }]}
+            title="Booksy import for this week (unconfirmed until the site manager confirms)"
+          />
+        )}
         {week &&
           (siteOutstanding.length > 0 ? (
             <section className="rounded-lg border border-rag-amber/40 bg-rag-amber/10 p-4">

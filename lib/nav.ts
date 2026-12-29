@@ -310,6 +310,7 @@ export function buildNavSections(user: NavUser): NavSection[] {
         { href: "/openings", label: "Open Roles", icon: Megaphone, group: luke },
         { href: "/functions/Training", label: "Training", icon: GraduationCap, group: ravi },
         { href: "/learning/plans", label: "Learning Plans", icon: ClipboardCheck, group: ravi },
+        { href: "/learning/cpd-chase-preview", label: "CPD chase preview", icon: ClipboardCheck, group: ravi },
         { href: "/learning/courses", label: "Course Catalogue", icon: FileText, group: ravi },
         { href: "/training-funnel", label: "Training Funnel", icon: CalendarRange, group: ravi },
         { href: "/functions/RTB", label: "Revenue to Business (RTB)", icon: Banknote, group: mario },
@@ -357,6 +358,10 @@ export function buildNavSections(user: NavUser): NavSection[] {
       { href: "/feeds/sources", label: "Feed sources", icon: Inbox, group: "Data feeds" },
       ...(canSeeFeedHealth(feedViewer) ? [{ href: "/feeds/queue", label: "Queue health", icon: ShieldAlert, group: "Data feeds" }] : []),
     )
+  }
+
+  if (user.canViewDashboard || user.isOwner || user.isHrLead) {
+    programmeItems.push({ href: "/booksy-import", label: "Booksy weekly import", icon: Inbox, group: "Data feeds" })
   }
 
   if (canSeeAutomationHub(feedViewer)) {

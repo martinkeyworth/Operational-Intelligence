@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { Search } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
+import { isClosedAction, isOpenAction } from "@/lib/numbers-shared"
 
 type Filterable = {
   title: string
@@ -26,12 +27,12 @@ export function matchesQuery(item: Filterable, query: string): boolean {
 export function useRegisterFilter<T extends Filterable>(items: T[]) {
   const [query, setQuery] = useState("")
   const [showClosed, setShowClosed] = useState(false)
-  const openCount = items.filter((i) => i.status !== "Closed").length
-  const closedCount = items.length - openCount
+  const openCount = items.filter((i) => isOpenAction(i.status)).length
+  const closedCount = items.filter((i) => isClosedAction(i.status)).length
   const visible = useMemo(
     () =>
       items.filter(
-        (i) => (showClosed || i.status !== "Closed") && matchesQuery(i, query),
+        (i) => (showClosed || !isClosedAction(i.status)) && matchesQuery(i, query),
       ),
     [items, query, showClosed],
   )

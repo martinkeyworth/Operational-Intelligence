@@ -8,6 +8,7 @@ import {
   getLeadershipDefaultWeek,
   fmtWeekLong,
 } from "@/lib/data"
+import { ESCALATED_BASIS } from "@/lib/numbers-shared"
 
 export default async function FunctionsPage() {
   const user = await requireDashboard()
@@ -38,9 +39,9 @@ export default async function FunctionsPage() {
       />
       <div className="space-y-8 px-5 py-6 md:px-8">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard label="Open items" value={totalOpen} sub="Across all areas" />
-          <StatCard label="Overdue items" value={totalOverdue} sub="Past due date" />
-          <StatCard label="Escalated items" value={totalEscalated} sub="Lead or CEO" />
+          <StatCard label="Open actions" value={totalOpen} sub="Not completed or closed" />
+          <StatCard label="Overdue actions" value={totalOverdue} sub="Open, due before today (UK)" />
+          <StatCard label="Escalated actions" value={totalEscalated} sub={ESCALATED_BASIS} />
           <StatCard
             label="Areas with overdue items"
             value={`${areasWithOverdue}/${areas.length}`}

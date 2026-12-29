@@ -14,6 +14,7 @@ import type {
 import type { SubmissionSummary } from "@/lib/submissions"
 import { ArrowRight, CheckCircle2, Clock } from "lucide-react"
 import { StatusLabel } from "@/components/status-label"
+import { COMBINED_INCOME_LABEL, isOpenAction } from "@/lib/numbers-shared"
 
 function barFill(rag: "green" | "amber" | "red") {
   return rag === "green"
@@ -78,7 +79,7 @@ export function GroupDashboard({
   submissions: SubmissionSummary
 }) {
   const risks = actions
-    .filter((a) => a.status !== "Closed" && (a.escalated || a.overdue))
+    .filter((a) => isOpenAction(a.status) && (a.escalated || a.overdue))
     .slice(0, 5)
 
   // The overview measures against ONE consistent yardstick: the current
@@ -101,7 +102,7 @@ export function GroupDashboard({
         <Link href="/reports/submissions" aria-label="View weekly submissions">
           <StatusLabel label={
               // Data completeness only — never read as an outcome/assurance signal.
-              `Data in: ${summary.confirmedSites}/${summary.siteCount} sites · ${submissions.outstandingCount} submissions outstanding`
+              `Data in: ${summary.confirmedSites}/${summary.confirmRequiredSites} barbershops confirmed · ${submissions.outstandingCount} submissions outstanding`
             } className="px-3 py-1 text-sm" />
         </Link>
         <WeekSelector weeks={weeks} current={summary.week} />
@@ -191,9 +192,9 @@ export function GroupDashboard({
           />
           <StatCard
             label="Sites Confirmed"
-            value={`${summary.confirmedSites}/${summary.siteCount}`}
+            value={`${summary.confirmedSites}/${summary.confirmRequiredSites}`}
             sub={
-              summary.confirmedSites < summary.siteCount ? (
+              summary.confirmedSites < summary.confirmRequiredSites ? (
                 <span className="flex items-center gap-1 text-rag-amber">
                   <Clock className="h-3 w-3" />
                   Awaiting confirmation
@@ -207,6 +208,19 @@ export function GroupDashboard({
             }
           />
         </div>
+
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Confirmations count barbershops required to confirm the week. Takings
+          are barbers&apos; takings only;{" "}
+          <span className="text-foreground">
+            {COMBINED_INCOME_LABEL}: {fmtGBP(summary.combinedIncome)}
+          </span>
+          . Actions:{" "}
+          <Link href="/governance" className="text-foreground underline underline-offset-2">
+            {summary.openActions} open, {summary.overdueActions} overdue
+          </Link>
+          .
+        </p>
 
         {/* Group weekly takings: actual vs target */}
         <Card className="p-5">

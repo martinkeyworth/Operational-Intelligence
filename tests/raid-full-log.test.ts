@@ -10,6 +10,15 @@ import {
 } from "../lib/raid-entry-shared"
 import { checkSmart } from "../lib/action-smart-shared"
 import { buildAgenda } from "../lib/leaders-meeting/meeting-shared"
+import { isOpenAction } from "../lib/numbers-shared"
+
+test("RAID open counts agree with the shared open-action rule", () => {
+  const statuses = ["Open", "In Progress", "Blocked", "Closed", "Completed", "Done", "Proposed"]
+  const rows = statuses.map((status) => ({ status, entryType: "Dependency" }))
+  const expected = statuses.filter((s) => isOpenAction(s)).length
+  assert.equal(countOpenRaid(rows).Dependency, expected)
+  assert.equal(countOpenRaid(rows).total, expected)
+})
 
 test("the log holds all four RAID types plus actions", () => {
   assert.deepEqual([...RAID_ENTRY_TYPES], ["Risk", "Assumption", "Issue", "Dependency"])

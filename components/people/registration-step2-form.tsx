@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { saveRegistrationStep2, type Step2State } from "@/app/people/register/actions"
 import { GAP_LABEL, PERSONAL_FIELDS, formatNi, type PersonalDetails } from "@/lib/personal-details-shared"
-import { qualificationsList, ukDate, type RegistrationExtras, type RegistrationStatus } from "@/lib/people/registration-shared"
+import { completeControl, qualificationsList, ukDate, type RegistrationExtras, type RegistrationStatus } from "@/lib/people/registration-shared"
 
 function Current({ value }: { value: string | null }) {
   return value ? (
@@ -22,15 +22,18 @@ export function RegistrationStep2Form({
   details,
   extras,
   status,
+  gaps,
   writeBlock,
 }: {
   barberId: number
   details: PersonalDetails
   extras: RegistrationExtras
   status: RegistrationStatus | null
+  gaps: { label: string }[]
   writeBlock: string | null
 }) {
   const [state, action, pending] = useActionState<Step2State, FormData>(saveRegistrationStep2, null)
+  const control = completeControl(status, gaps)
   const rtwCurrent =
     extras.rightToWorkSeen === true
       ? `Seen${extras.rightToWorkSeenOn ? ` on ${ukDate(extras.rightToWorkSeenOn)}` : " — date not recorded"}`
@@ -118,7 +121,7 @@ export function RegistrationStep2Form({
 
       {writeBlock && <p className="text-sm text-muted-foreground">{writeBlock}</p>}
       {state && (
-        <p role="status" className={state.ok ? "text-sm text-foreground" : "text-sm text-destructive"}>
+        <p role={state.ok ? "status" : "alert"} className={state.ok ? "text-sm text-foreground" : "text-sm text-destructive"}>
           {state.ok ? state.message : state.error}
         </p>
       )}
@@ -126,12 +129,22 @@ export function RegistrationStep2Form({
         <Button type="submit" name="intent" value="save" variant="outline" disabled={pending || !!writeBlock} className="min-h-11 w-full sm:w-auto">
           {pending ? "Saving…" : "Save — finish later"}
         </Button>
-        {status === "incomplete" && (
-          <Button type="submit" name="intent" value="complete" disabled={pending || !!writeBlock} className="min-h-11 w-full sm:w-auto">
-            Save and complete registration
-          </Button>
-        )}
+        <Button
+          type="submit"
+          name="intent"
+          value="complete"
+          disabled={pending || !!writeBlock || control.disabled}
+          aria-describedby={control.reason ? "r2-complete-reason" : undefined}
+          className="min-h-11 w-full sm:w-auto"
+        >
+          {control.label}
+        </Button>
       </div>
+      {control.reason && (
+        <p id="r2-complete-reason" className="text-sm leading-relaxed text-muted-foreground">
+          {control.reason}
+        </p>
+      )}
     </form>
   )
 }

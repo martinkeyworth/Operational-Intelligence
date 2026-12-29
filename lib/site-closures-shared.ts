@@ -122,6 +122,7 @@ export function fmtDeadline(d: ConfirmationDeadline): string {
     weekday: "short",
     day: "numeric",
     month: "short",
+    year: "numeric",
     timeZone: "UTC",
   })
   return `${label} ${d.hour}:00`

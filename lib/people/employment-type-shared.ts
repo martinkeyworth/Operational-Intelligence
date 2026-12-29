@@ -6,14 +6,14 @@
 // (attr = 'employmentType'); validation reuses validateAttrChange so the
 // Stage 10 history rules (append-only, reason, HR only) apply unchanged.
 // A missing or null value is NEVER treated as employed: it shows
-// "Assumed — not evidenced" and needs HR input.
+// "No employment type recorded" and needs HR input.
 
 import { isHrUser, type RuleUser } from "../access-rules"
 import { validateAttrChange } from "./history-shared"
 import { PAYROLL_TYPE_EVIDENCE } from "../nmw/payroll-overrides-shared"
 import type { AttrChange, EmploymentType, ISODate } from "./types"
 
-export const UNEVIDENCED_LABEL = "Assumed — not evidenced"
+export const UNEVIDENCED_LABEL = "No employment type recorded"
 
 export const EMPLOYMENT_LABEL: Record<EmploymentType, string> = {
   employed: "Employed",
@@ -27,6 +27,16 @@ export const EMPLOYMENT_OPTIONS: EmploymentType[] = ["employed", "self-employed"
 export const FIRST_HR_INPUT_BARBER_ID = 10
 export const FIRST_HR_INPUT_NOTE = "Raised by Luke Dilly (HR lead), 21 Dec 2026: no evidenced employment type and no payslips since 7 Nov 2025."
 
+/** One HR correction of an entry's effective date, read back from hr_audit_log. */
+export type EffectiveDateCorrection = {
+  oldDate: ISODate
+  newDate: ISODate
+  reason: string
+  correctedBy: string
+  /** ISO timestamp. */
+  correctedAt: string
+}
+
 /** One row of person_attribute_history for attr = 'employmentType'. */
 export type EmploymentRow = {
   id: number
@@ -38,6 +48,8 @@ export type EmploymentRow = {
   actorUserId: string
   actorName: string | null
   recordedAt: string
+  /** Effective-date corrections on this entry, oldest first. Empty = never corrected. */
+  corrections?: EffectiveDateCorrection[]
 }
 
 export type EmploymentKind = EmploymentType | "unevidenced"
@@ -96,6 +108,23 @@ export function payrollLeaverType(inForce: readonly EmploymentRow[]): "Employed"
   const prev = [...inForce].reverse().find((r) => r.value !== null)
   if (prev?.value !== "employed" || !prev.evidence?.startsWith(PAYROLL_TYPE_EVIDENCE)) return null
   return prev.evidence.includes("Established: Apprentice") ? "Apprentice" : "Employed"
+}
+
+export const APPRENTICE_EMPLOYED_LABEL = "Apprentice · employed"
+
+/**
+ * The one label every view shows for a person's employment type, derived from
+ * the stored type plus the apprentice flag. A type derived from the pay basis
+ * (profit split) is never displayed as if recorded.
+ */
+export function employmentDisplayLabel(
+  status: Pick<EmploymentStatus, "kind" | "label" | "source" | "leftPayroll"> | null | undefined,
+  isApprentice: boolean,
+): string {
+  if (!status || status.source === "profit-split") return UNEVIDENCED_LABEL
+  if (status.kind === "employed" && isApprentice) return APPRENTICE_EMPLOYED_LABEL
+  if (status.kind === "unevidenced" && !status.leftPayroll) return UNEVIDENCED_LABEL
+  return status.label
 }
 
 /** Display label for any value in the history list (null = not evidenced). */
@@ -160,4 +189,120 @@ export function validateEmploymentTypeChange(
     },
     { today: ctx.today, actorIsHr: true },
   )
+}
+
+// ── Effective-date correction ────────────────────────────────────────────────
+// HR may correct the effective date of an existing entry. The value, evidence and
+// original reason never change; the old date, new date, reason, who and when go to
+// hr_audit_log (action below) in the same statement as the change, and the entry
+// shows it was corrected. Nothing is ever overwritten silently.
+
+export const DATE_CORRECTION_ACTION = "employment-date-corrected"
+export const CORRECTION_REASON_MIN = 5
+export const CORRECTION_REASON_MAX = 500
+
+export type EffectiveDateCorrectionInput = {
+  barberId: number
+  entryId: number
+  newDate: string
+  reason: string
+}
+
+const ISO_RE = /^\d{4}-\d{2}-\d{2}$/
+const isRealIsoDate = (s: string): boolean => {
+  if (!ISO_RE.test(s)) return false
+  const d = new Date(`${s}T12:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+}
+
+/** UK display date, e.g. "4 Nov 2025". */
+export const ukDateLabel = (iso: ISODate): string =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" })
+
+/** UK display date and time, e.g. "29 Dec 2026, 21:13". */
+export const ukDateTimeLabel = (iso: string): string =>
+  new Date(iso).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/London",
+  })
+
+export const isCorrected = (row: EmploymentRow): boolean => (row.corrections?.length ?? 0) > 0
+
+/**
+ * Why an HR effective-date correction must be refused, or null.
+ * The entry keeps its place in the history: the new date must fall strictly between
+ * its neighbours and must not clash with another entry (history keys on person + date).
+ */
+export function validateEffectiveDateCorrection(
+  rows: readonly EmploymentRow[],
+  input: EffectiveDateCorrectionInput,
+  ctx: { actor: RuleUser },
+): string | null {
+  if (!canEditEmploymentType(ctx.actor)) return "Only HR leads (Martin, Cosmin, Luke) can correct an effective date."
+  if (!Number.isInteger(input.barberId) || input.barberId <= 0) return "Unknown person."
+  const sorted = [...rows].sort(byDate)
+  const idx = sorted.findIndex((r) => r.id === input.entryId)
+  if (idx < 0) return "That history entry was not found for this person."
+  const entry = sorted[idx]
+  const reason = input.reason.trim()
+  if (reason.length < CORRECTION_REASON_MIN) return "Give a reason for the correction (who confirmed the right date, and how)."
+  if (reason.length > CORRECTION_REASON_MAX) return `Reason must be ${CORRECTION_REASON_MAX} characters or fewer.`
+  if (!isRealIsoDate(input.newDate)) return "Enter a valid corrected date."
+  if (input.newDate === entry.effectiveFrom) return `The entry is already effective from ${ukDateLabel(entry.effectiveFrom)}.`
+  const clash = sorted.find((r) => r.id !== entry.id && r.effectiveFrom === input.newDate)
+  if (clash)
+    return `Another entry (#${clash.id}, ${employmentValueLabel(clash.value)}) is already effective from ${ukDateLabel(input.newDate)}. Two entries can't share a date; correct or review that entry instead.`
+  const prev = sorted[idx - 1]
+  const next = sorted[idx + 1]
+  if (prev && input.newDate <= prev.effectiveFrom)
+    return `The corrected date must be after the previous entry (${employmentValueLabel(prev.value)} from ${ukDateLabel(prev.effectiveFrom)}), so the order of the history stays the same.`
+  if (next && input.newDate >= next.effectiveFrom)
+    return `The corrected date must be before the next entry (${employmentValueLabel(next.value)} from ${ukDateLabel(next.effectiveFrom)}), so the order of the history stays the same.`
+  return null
+}
+
+/** The hr_audit_log line written with every correction: old date, new date, reason, who and when. */
+export function buildDateCorrectionAudit(
+  entry: EmploymentRow,
+  input: EffectiveDateCorrectionInput,
+  actor: { id: string; name: string },
+  at: Date,
+): {
+  action: typeof DATE_CORRECTION_ACTION
+  summary: string
+  detail: { entryId: number; value: EmploymentType | null; oldDate: ISODate; newDate: ISODate; reason: string; correctedBy: string; correctedById: string; correctedAt: string }
+} {
+  const reason = input.reason.trim()
+  return {
+    action: DATE_CORRECTION_ACTION,
+    summary: `Effective date of ${employmentValueLabel(entry.value)} entry corrected from ${ukDateLabel(entry.effectiveFrom)} to ${ukDateLabel(input.newDate)}`,
+    detail: {
+      entryId: entry.id,
+      value: entry.value,
+      oldDate: entry.effectiveFrom,
+      newDate: input.newDate,
+      reason,
+      correctedBy: actor.name,
+      correctedById: actor.id,
+      correctedAt: at.toISOString(),
+    },
+  }
+}
+
+/** Read one audit detail back into a correction (null if it isn't one). */
+export function correctionFromAudit(detail: unknown, actorName: string | null, createdAt: string): EffectiveDateCorrection | null {
+  if (!detail || typeof detail !== "object") return null
+  const d = detail as Record<string, unknown>
+  if (typeof d.oldDate !== "string" || typeof d.newDate !== "string") return null
+  return {
+    oldDate: d.oldDate,
+    newDate: d.newDate,
+    reason: typeof d.reason === "string" ? d.reason : "",
+    correctedBy: typeof d.correctedBy === "string" ? d.correctedBy : actorName ?? "Unknown",
+    correctedAt: typeof d.correctedAt === "string" ? d.correctedAt : createdAt,
+  }
 }

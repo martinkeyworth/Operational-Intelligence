@@ -18,6 +18,11 @@ import {
   fmtWeekLong,
 } from "@/lib/data"
 import { ArrowRight, CheckCircle2, Clock } from "lucide-react"
+import {
+  CONFIRMATION_BASIS,
+  confirmationTally,
+  takingsFromSites,
+} from "@/lib/numbers-shared"
 
 export default async function SitesPage({
   searchParams,
@@ -43,7 +48,7 @@ export default async function SitesPage({
         ),
       )
     : {}
-  const confirmedCount = sites.filter((s) => s.confirmed).length
+  const confirmTally = confirmationTally(sites)
 
   return (
     <AppShell user={user}>
@@ -61,12 +66,13 @@ export default async function SitesPage({
           <StatCard label="Total sites" value={sites.length} />
           <StatCard
             label="Confirmed this week"
-            value={`${confirmedCount}/${sites.length}`}
-            sub={week ? `W/E ${fmtWeekLong(week)}` : undefined}
+            value={`${confirmTally.confirmed}/${confirmTally.required}`}
+            sub={`${CONFIRMATION_BASIS}${week ? ` · W/E ${fmtWeekLong(week)}` : ""}`}
           />
           <StatCard
             label="Week takings"
-            value={fmtGBP(sites.reduce((a, s) => a + s.weekRevenue, 0))}
+            value={fmtGBP(takingsFromSites(sites))}
+            sub="Takings only (subletting excluded)"
           />
           <StatCard
             label="Chair capacity"

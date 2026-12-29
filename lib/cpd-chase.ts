@@ -19,6 +19,13 @@ import {
   type CpdSummaryStage,
 } from "@/lib/cpd-chase-summary-shared"
 import {
+  buildCpdPreview,
+  buildCpdRunLog,
+  nextCpdRunAt,
+  type CpdPreviewPerson,
+  type CpdRunLog,
+} from "@/lib/cpd-chase-preview-shared"
+import {
   CPD_KINDS,
   CPD_WHAT_NEEDED,
   ALL_CPD_KINDS,
@@ -211,6 +218,25 @@ export async function loadCpdSummaryConfirmations(): Promise<CpdSummaryConfirmat
       return runDate && leaderEmail ? { runDate, leaderEmail, confirmedAt: r.createdAt, confirmedByUserId: r.actorUserId, confirmedByName: r.actorName } : null
     })
     .filter((x): x is CpdSummaryConfirmation => !!x)
+}
+
+/**
+ * Read-only preview of the next scheduled run (08:00 UK) plus the log of what
+ * past runs actually sent. Uses the live detection/cadence/routing; sends nothing.
+ */
+export async function loadCpdChasePreview(now = new Date()): Promise<{ runAt: Date; sendEnabled: boolean; people: CpdPreviewPerson[]; runs: CpdRunLog[] }> {
+  const runAt = nextCpdRunAt(now)
+  const [history, flags, log] = await Promise.all([
+    loadCpdChaseHistory(runAt),
+    db.select({ id: barbers.id, isApprentice: barbers.isApprentice }).from(barbers),
+    db
+      .select({ kind: emailLog.kind, recipient: emailLog.recipient, subject: emailLog.subject, status: emailLog.status, createdAt: emailLog.createdAt })
+      .from(emailLog)
+      .where(inArray(emailLog.kind, [...ALL_CPD_KINDS, CPD_SUMMARY_KIND])),
+  ])
+  const apprentice = new Map(flags.map((f) => [f.id, f.isApprentice]))
+  const people = buildCpdPreview(history.map((h) => ({ ...h, isApprentice: apprentice.get(h.finding.barberId) ?? false })), runAt)
+  return { runAt, sendEnabled: cpdChaseSendEnabled(), people, runs: buildCpdRunLog(log) }
 }
 
 /** All CPD summary confirm actions (confirmed and not), with the runs behind them. */

@@ -2147,6 +2147,7 @@ function fmtUkDay(ms: number) {
     weekday: "short",
     day: "numeric",
     month: "short",
+    year: "numeric",
   })
 }
 

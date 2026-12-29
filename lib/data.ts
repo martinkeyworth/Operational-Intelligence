@@ -46,6 +46,17 @@ import {
 } from "@/lib/db/schema"
 import { FUNCTION_AREAS, canonicalAreaKey, ACTIONS_SCORED_AREAS } from "@/lib/function-areas"
 import {
+  confirmationTally,
+  countActions,
+  daysOverdueOf,
+  isOpenAction,
+  isOverdueAction,
+  takingsOnly,
+  combinedIncome,
+  type ReportWeekFigures,
+} from "@/lib/numbers-shared"
+import { londonToday } from "@/lib/dates-shared"
+import {
   kpisForArea,
   marketingKpisForSite,
   isMarketingSite,
@@ -184,9 +195,15 @@ export type GroupSummary = {
   totalCapacity: number
   capacityRag: Rag
   siteCount: number
+  /** Confirmed barbershops (numerator of the shared confirmation tally). */
   confirmedSites: number
+  /** Sites required to confirm this week (barbershops). */
+  confirmRequiredSites: number
+  /** Takings + subletting + training, labelled explicitly where shown. */
+  combinedIncome: number
   avgPerBarber: number
   openActions: number
+  overdueActions: number
   escalatedActions: number
   ragCounts: Record<Rag, number>
   // Group takings breakdown (chair + sublet + training).
@@ -329,13 +346,14 @@ export async function getGroupSummary(week: string): Promise<GroupSummary> {
 
   const siteRows = await getSiteWeek(week)
   const revenue = await getGroupRevenueBreakdown(week)
-  // Group takings = chair + sublet + training (all sites and income streams).
-  const weekRevenue = revenue.total
-  const weekTarget = revenue.totalTarget
+  // Takings = barbers' chair takings only (subletting and training excluded),
+  // so home agrees with the site cards. Combined income is a separate field.
+  const weekRevenue = takingsOnly(revenue)
+  const weekTarget = revenue.chairTarget
   const prevRevenue = prevWeek
     ? await getGroupRevenueBreakdown(prevWeek)
     : null
-  const prevWeekRevenue = prevRevenue?.total ?? 0
+  const prevWeekRevenue = prevRevenue ? takingsOnly(prevRevenue) : 0
   const reportingBarbers = siteRows.reduce((a, s) => a + s.reportingBarbers, 0)
 
   // Group chair staffing: sum of staffed chairs (headcount) vs total chair
@@ -351,14 +369,9 @@ export async function getGroupSummary(week: string): Promise<GroupSummary> {
     .from(barbers)
     .where(eq(barbers.active, true))
 
-  const [actionAgg] = await db
-    .select({
-      open: sql<number>`count(*) filter (where ${actions.status} not in ('Closed', 'Proposed'))`,
-      escalated: sql<number>`count(*) filter (where ${actions.escalated} = true and ${actions.status} not in ('Closed', 'Proposed'))`,
-    })
-    .from(actions)
-
-  const confirmedSites = siteRows.filter((s) => s.confirmed).length
+  const actionCounts = countActions(await getActions(), londonToday())
+  const confirmTally = confirmationTally(siteRows)
+  const confirmedSites = confirmTally.confirmed
 
   const ragCounts: Record<Rag, number> = { green: 0, amber: 0, red: 0 }
   for (const s of siteRows) ragCounts[s.rag]++
@@ -385,9 +398,12 @@ export async function getGroupSummary(week: string): Promise<GroupSummary> {
     capacityRag,
     siteCount: siteRows.length,
     confirmedSites,
+    confirmRequiredSites: confirmTally.required,
+    combinedIncome: combinedIncome(revenue),
     avgPerBarber: reportingBarbers > 0 ? weekRevenue / reportingBarbers : 0,
-    openActions: Number(actionAgg?.open ?? 0),
-    escalatedActions: Number(actionAgg?.escalated ?? 0),
+    openActions: actionCounts.open,
+    overdueActions: actionCounts.overdue,
+    escalatedActions: actionCounts.escalated,
     ragCounts,
     revenue,
   }
@@ -396,6 +412,40 @@ export async function getGroupSummary(week: string): Promise<GroupSummary> {
 // ---------------------------------------------------------------------------
 // Site-level weekly performance
 // ---------------------------------------------------------------------------
+
+/**
+ * The report week's own figures (A5). Every scorecard metric on the board
+ * report is computed from these, per week; nothing is static.
+ */
+export async function getReportWeekFigures(
+  week: string,
+): Promise<ReportWeekFigures> {
+  const [siteRows, revenue, hrResults, marketing] = await Promise.all([
+    getSiteWeek(week),
+    getGroupRevenueBreakdown(week),
+    getManualKpiResults("HR", week),
+    getMarketingResultsBySite(week),
+  ])
+  const shopRows = siteRows.filter((s) => s.siteType === "barbershop")
+  const marketingCells = marketing.flatMap((s) => s.kpis)
+  return {
+    week,
+    takings: takingsOnly(revenue),
+    rtbReturned: siteRows.reduce((a, s) => a + s.rtbActual, 0),
+    rtbExpected: siteRows.reduce((a, s) => a + s.rtbExpected, 0),
+    subletRevenue: revenue.subletRevenue,
+    subletTarget: revenue.subletTarget,
+    trainingRevenue: revenue.trainingRevenue,
+    trainingTarget: revenue.trainingTarget,
+    headcount: shopRows.reduce((a, s) => a + s.activeBarbers, 0),
+    chairs: shopRows.reduce((a, s) => a + s.chairCapacity, 0),
+    hrKpisEntered: hrResults.filter((k) => k.entered).length,
+    hrKpisTotal: hrResults.length,
+    marketingKpisEntered: marketingCells.filter((k) => k.entered).length,
+    marketingKpisTotal: marketingCells.length,
+    confirmation: confirmationTally(siteRows),
+  }
+}
 
 export type SiteWeekRow = {
   id: number
@@ -860,12 +910,13 @@ export function computeOverdue(
   status: string,
   now: Date = new Date(),
 ): { overdue: boolean; daysOverdue: number } {
-  if (!dueDate || status === "Closed") return { overdue: false, daysOverdue: 0 }
-  const due = new Date(dueDate + "T00:00:00")
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const diffMs = today.getTime() - due.getTime()
-  if (diffMs <= 0) return { overdue: false, daysOverdue: 0 }
-  return { overdue: true, daysOverdue: Math.floor(diffMs / 86_400_000) }
+  // Shared definition (lib/numbers-shared.ts): open and due before today (UK).
+  const today = londonToday(now)
+  const row = { status, dueDate }
+  return {
+    overdue: isOverdueAction(row, today),
+    daysOverdue: daysOverdueOf(row, today),
+  }
 }
 
 // Function areas that represent the 5x5 expansion plan. Any open item tagged to
@@ -1063,7 +1114,7 @@ export async function getFunctionAreaSummaries(): Promise<FunctionAreaSummary[]>
     const items = all.filter(
       (a) => canonicalAreaKey(a.functionArea) === area.key,
     )
-    const open = items.filter((a) => isLiveAction(a.status))
+    const open = items.filter((a) => isOpenAction(a.status))
     const red = open.filter((a) => a.rag === "red")
     const amber = open.filter((a) => a.rag === "amber")
     const escalated = open.filter((a) => a.escalated)
