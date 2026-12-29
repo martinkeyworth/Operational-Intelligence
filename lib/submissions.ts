@@ -21,6 +21,10 @@ import { CEO_EMAIL } from "@/lib/access-types"
 import { normalizeSiteName } from "@/lib/brands"
 import { isChaseable } from "@/lib/lead-routing-shared"
 import {
+  aggregateSubmissions,
+  type SubmissionUnitItem,
+} from "@/lib/numbers-shared"
+import {
   getManualKpiResults,
   getMarketingResultsBySite,
   getMarketingConfirmation,
@@ -46,6 +50,17 @@ function addDays(iso: string, delta: number): string {
 // Used by the in-app status board and the 18:00 leadership alert.
 // ---------------------------------------------------------------------------
 
+/** Map a board line to the shared unit model used by the header aggregates. */
+export function toUnitItem(i: SubmissionItem): SubmissionUnitItem {
+  return {
+    category: i.category,
+    submitted: i.submitted,
+    entered: i.entered ?? (i.submitted ? 1 : 0),
+    expected: i.expected ?? 1,
+    unit: i.unit ?? "items",
+  }
+}
+
 export type SubmissionCategory =
   | "Takings"
   | "Confirmation"
@@ -69,12 +84,21 @@ export type SubmissionItem = {
    *  not fresh data entry. Lets leadership tell "awaiting sign-off" apart from
    *  "nothing entered" on the submissions board. */
   awaitingConfirmation: boolean
+  /** Units entered/expected on this line (e.g. barbers entered). Omitted
+   *  lines count as one unit, entered when submitted. */
+  entered?: number
+  expected?: number
+  unit?: string
 }
 
 export type SubmissionCategorySummary = {
   category: SubmissionCategory
   total: number
   submitted: number
+  /** Sum of the per-line units the page displays (e.g. barbers entered). */
+  entered: number
+  expected: number
+  unit: string
 }
 
 export type SubmissionSummary = {
@@ -256,6 +280,9 @@ export async function getSubmissionStatus(
         siteId: s.id,
         submitted: takingsSubmitted,
         awaitingConfirmation: false,
+        entered: Math.min(reporting, expected),
+        expected,
+        unit: "barbers",
         detail:
           expected === 0
             ? "No active barbers rostered"
@@ -401,16 +428,22 @@ export async function getSubmissionStatus(
     "Training",
     "KPI",
   ]
-  const byCategory: SubmissionCategorySummary[] = categories
-    .map((category) => {
-      const inCat = items.filter((i) => i.category === category)
-      return {
-        category,
-        total: inCat.length,
-        submitted: inCat.filter((i) => i.submitted).length,
-      }
-    })
-    .filter((c) => c.total > 0)
+  const agg = aggregateSubmissions(items.map(toUnitItem))
+  const byCategory: SubmissionCategorySummary[] = categories.flatMap((category) => {
+    const c = agg.categories.find((x) => x.category === category)
+    return c
+      ? [
+          {
+            category,
+            total: c.items,
+            submitted: c.itemsComplete,
+            entered: c.entered,
+            expected: c.expected,
+            unit: c.unit,
+          },
+        ]
+      : []
+  })
 
   return {
     week,

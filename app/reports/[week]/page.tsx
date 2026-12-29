@@ -11,8 +11,12 @@ import { RootCausePanel } from "@/components/root-cause-panel"
 import { SendReportNow } from "@/components/send-report-now"
 import { fmtDate } from "@/lib/format"
 import { sanitizeStoredAiText } from "@/lib/muse/sanitize-shared"
-import { buildComparison, getOrCreateReport } from "@/lib/reporting"
-import { fmtWeekLong, type Rag } from "@/lib/data"
+import { getOrCreateReport } from "@/lib/reporting"
+import { fmtWeekLong, getReportWeekFigures } from "@/lib/data"
+import { reportScorecard } from "@/lib/numbers-shared"
+
+const gbp = (n: number) =>
+  `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 import {
   saveCosminNarrative,
   saveMartinResponse,
@@ -51,9 +55,8 @@ export default async function ReportPage({
     .from(weeklyReports)
     .where(eq(weeklyReports.weekEnding, week))
 
-  const { rows, current } = await buildComparison(week)
-  const overallRag = (report?.overallRag ?? current.overallRag) as Rag
-  const overallPct = report?.overallPct ?? current.overallPct
+  const figures = await getReportWeekFigures(week)
+  const scorecard = reportScorecard(figures)
 
   const isCosmin = user.email.toLowerCase().startsWith("cosmin@")
   const isMartin = user.email.toLowerCase().startsWith("martin@")
@@ -77,10 +80,11 @@ export default async function ReportPage({
         title="Weekly Board Report"
         subtitle="AI week-on-week analysis and leadership narrative. Figures are counts and values only."
       >
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col items-end">
           <span className="text-2xl font-bold tabular-nums text-foreground">
-            {overallPct}%
+            {gbp(figures.takings)}
           </span>
+          <span className="text-xs text-muted-foreground">Takings this week</span>
         </div>
       </PageHeader>
 
@@ -117,42 +121,60 @@ export default async function ReportPage({
           </a>
         )}
 
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold text-foreground">
+            Week figures · w/e {fmtWeekLong(week)}
+          </h2>
+          <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <dt className="text-xs text-muted-foreground">
+                Takings (subletting excluded)
+              </dt>
+              <dd className="text-lg font-semibold tabular-nums text-foreground">
+                {gbp(figures.takings)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">RTB returned</dt>
+              <dd className="text-lg font-semibold tabular-nums text-foreground">
+                {gbp(figures.rtbReturned)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">RTB expected</dt>
+              <dd className="text-lg font-semibold tabular-nums text-foreground">
+                {gbp(figures.rtbExpected)}
+              </dd>
+            </div>
+          </dl>
+        </Card>
+
         <Card className="overflow-hidden">
           <div className="border-b border-border px-5 py-3">
             <h2 className="text-sm font-semibold text-foreground">
-              Area scorecard — week on week
+              Scorecard — computed from this week&apos;s data
             </h2>
           </div>
-          <div className="divide-y divide-border">
-            {rows.map((r) => (
-              <div
-                key={r.area}
-                className="flex items-center justify-between gap-4 px-5 py-3 text-sm"
-              >
-                <span className="font-medium text-foreground">{r.area}</span>
-                <div className="flex items-center gap-4">
-                  <span className="tabular-nums text-foreground">
-                    {r.currPct}%
-                  </span>
-                  <span className="w-16 text-right tabular-nums text-muted-foreground">
-                    {r.prevPct === null ? "—" : `${r.prevPct}%`}
-                  </span>
-                  <span
-                    className={`w-20 text-right text-xs font-medium capitalize ${
-                      r.trend === "improving"
-                        ? "text-green-600"
-                        : r.trend === "declining"
-                          ? "text-red-600"
-                          : "text-muted-foreground"
-                    }`}
-                  >
-                    {r.trend}
-                  </span>
-                  
+          {scorecard.length === 0 ? (
+            <p className="px-5 py-3 text-sm text-muted-foreground">
+              No metric can be computed from this week&apos;s data yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {scorecard.map((m) => (
+                <div
+                  key={m.key}
+                  className="flex items-center justify-between gap-4 px-5 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground">{m.label}</p>
+                    <p className="text-xs text-muted-foreground">{m.detail}</p>
+                  </div>
+                  <span className="tabular-nums text-foreground">{m.pct}%</span>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </Card>
 
         <Card className="p-5">
