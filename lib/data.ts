@@ -35,6 +35,7 @@ import {
 import { effectiveBarberPct } from "@/lib/split-config"
 import { loadRoleTimelines, FULL_STATUS, type RoleTimeline } from "@/lib/apprentice-target"
 import { effectiveWeeklyTarget, rtbHeadcount, weekTargetStatus, type WeekTargetStatus } from "@/lib/apprentice-target-shared"
+import { rtbPerBarberFor, siteRtbExpected } from "@/lib/rtb-target-shared"
 import {
   trainingWeeks,
   user as userTable,
@@ -208,6 +209,30 @@ export type GroupRevenueBreakdown = {
 function statusFor(timelines: Map<number, RoleTimeline>, barberId: number, week: string): WeekTargetStatus {
   const t = timelines.get(barberId)
   return t ? weekTargetStatus(week, t.events, t.liveIsApprentice) : FULL_STATUS
+}
+
+/**
+ * The single source for a site's weekly RTB target (site page, Governance RTB
+ * action and dashboard all use this): apprentice-aware RTB headcount of the
+ * site's active barbers × the site's £ per barber (lib/rtb-target-shared.ts).
+ */
+export async function getSiteRtbTarget(
+  siteId: number,
+  week: string,
+  timelines?: Map<number, RoleTimeline>,
+): Promise<{ rtbHeadcount: number; perBarber: number; expected: number }> {
+  const tl = timelines ?? (await loadRoleTimelines())
+  const [site] = await db.select({ rtbPerBarber: sites.rtbPerBarber }).from(sites).where(eq(sites.id, siteId))
+  const team = await db
+    .select({ id: barbers.id })
+    .from(barbers)
+    .where(and(eq(barbers.siteId, siteId), eq(barbers.active, true)))
+  const headcount = rtbHeadcount(team.map((r) => statusFor(tl, r.id, week)))
+  return {
+    rtbHeadcount: headcount,
+    perBarber: rtbPerBarberFor(site?.rtbPerBarber),
+    expected: siteRtbExpected(headcount, site?.rtbPerBarber),
+  }
 }
 
 /** Active barbers' chair target for a week. Apprentice days carry no target. */
@@ -473,7 +498,7 @@ export async function getSiteWeek(week: string): Promise<SiteWeekRow[]> {
     )
     const utilisationRag = ragForUtilisation(staffedChairs, chairCapacity)
     const rtbActual = Number(rev?.rent ?? 0)
-    const rtbExpected = Number(t?.rtbHeadcount ?? 0) * Number(s.rtbPerBarber ?? 500)
+    const rtbExpected = siteRtbExpected(Number(t?.rtbHeadcount ?? 0), s.rtbPerBarber)
     const rtbReported = Number(rev?.reporting ?? 0) > 0
     // Not reported: red only once the Saturday 6pm deadline has passed,
     // otherwise amber (still awaited).
@@ -1794,14 +1819,10 @@ export async function getCapacityKpis(
     )
   const rtbActual = Number(rentAgg?.rent ?? 0)
   const rtbReported = Number(rentAgg?.reporting ?? 0) > 0
-  // RTB per barber per week is a flat board assumption of £500. A site's stored
-  // figure overrides it only if explicitly set higher. Expected RTB scales with
-  // every barber on the floor (not capped to chairs).
-  const rtbPerBarber = Math.max(
-    RTB_PER_BARBER_WEEKLY,
-    Number(site.rtbPerBarber ?? 0),
-  )
-  const rtbExpected = staffedBarbers * rtbPerBarber
+  // Expected RTB comes from the single shared source so the site page agrees
+  // with the dashboard and the Governance RTB action.
+  const { rtbHeadcount: rtbBarbers, perBarber: rtbPerBarber, expected: rtbExpected } =
+    await getSiteRtbTarget(siteId, week)
 
   // Training throughput for the week (academy sites only).
   const [tw] = await db
@@ -1824,7 +1845,7 @@ export async function getCapacityKpis(
     siteId,
     siteType: site.siteType ?? "barbershop",
     activeBarbers: staffedChairs,
-    rtbBarbers: staffedBarbers,
+    rtbBarbers,
     chairCapacity,
     utilisationPct,
     utilisationRag: ragForUtilisation(staffedChairs, chairCapacity),
