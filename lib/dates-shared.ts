@@ -14,6 +14,16 @@ const londonDateFormat = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 })
 
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+/** Display a calendar date (yyyy-mm-dd) in UK format with the year, e.g. "21 Dec 2026". */
+export function ukDate(iso: string | null | undefined): string {
+  if (!iso) return "—"
+  const d = String(iso).slice(0, 10)
+  if (!ISO_DATE.test(d)) return String(iso)
+  return `${Number(d.slice(8, 10))} ${MONTHS_SHORT[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`
+}
+
 /** Today's date (yyyy-mm-dd) on the UK wall clock. */
 export function londonToday(now: Date = new Date()): string {
   return londonDateFormat.format(now)

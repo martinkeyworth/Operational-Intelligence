@@ -96,7 +96,7 @@ export async function sweepAutoEscalations(): Promise<number> {
       a.createdAt &&
       a.createdAt <= fourteenDaysAgo
     ) {
-      reason = "Red for 2+ weeks without resolution"
+      reason = "Off target for 2+ weeks without resolution"
     }
     if (reason) {
       await db

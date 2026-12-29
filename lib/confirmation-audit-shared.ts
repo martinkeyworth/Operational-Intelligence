@@ -7,6 +7,8 @@
  * from the routing map, so the audit shows what really went out.
  */
 
+import { ukDate } from "@/lib/dates-shared"
+
 export type ConfirmationKind = "marketing-week" | "training-week" | "site-week"
 
 export type SentEmail = { kind: string; recipient: string; status: string }
@@ -58,7 +60,7 @@ export function buildConfirmationAudit(input: ConfirmationAuditInput): Confirmat
     entity: "confirmation",
     entityId: `${input.kind}:${input.entityId}`,
     action: "confirmed",
-    summary: `${input.confirmer.name} confirmed ${input.kind} w/e ${input.weekEnding}; ${emailPart}`,
+    summary: `${input.confirmer.name} confirmed ${input.kind} w/e ${ukDate(input.weekEnding)}; ${emailPart}`,
     detail: {
       confirmationKind: input.kind,
       weekEnding: input.weekEnding,

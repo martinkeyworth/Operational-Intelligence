@@ -22,6 +22,14 @@ export const LEADS = {
   luke: { name: "Luke Dilly", title: "CPO", email: "luke@lessthanzerobarbers.com" },
 } as const satisfies Record<string, Lead>
 
+/** Martin's area, worded the same on /functions, People and role guides. */
+export const MARTIN_EMAIL = "martin@lessthanzerobarbers.com"
+export const MARTIN_AREA_TITLE = "Business Development & Support"
+
+export function leaderAreaTitleFor(email: string | null | undefined): string | null {
+  return email?.trim().toLowerCase() === MARTIN_EMAIL ? MARTIN_AREA_TITLE : null
+}
+
 /** Canonical function-area key (as in lib/function-areas.ts) → its one lead. */
 export const AREA_LEAD: Record<string, Lead> = {
   RTB: LEADS.mario,

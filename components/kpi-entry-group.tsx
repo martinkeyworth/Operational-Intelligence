@@ -74,8 +74,8 @@ export function KpiEntryGroup({
             ? `Green ≥ ${def.green} ${def.unit} · else red`
             : `Green ≤ ${def.green} ${def.unit} · else red`
           : def.direction === "higher_better"
-            ? `Green ≥ ${def.green} ${def.unit} · Amber ≥ ${def.amber}`
-            : `Green ≤ ${def.green} ${def.unit} · Amber ≤ ${def.amber}`
+            ? `Target ≥ ${def.green} ${def.unit} · minimum ${def.amber}`
+            : `Target ≤ ${def.green} ${def.unit} · maximum ${def.amber}`
 
         return (
           <div

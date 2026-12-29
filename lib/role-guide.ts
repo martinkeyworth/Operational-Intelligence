@@ -10,7 +10,7 @@
 // server-side email builder import from here so the wording stays identical.
 
 import { FUNCTION_AREAS } from "@/lib/function-areas"
-import { areasLedBy, isFunctionalLead } from "@/lib/lead-routing-shared"
+import { areasLedBy, isFunctionalLead, leaderAreaTitleFor } from "@/lib/lead-routing-shared"
 
 export type GuideSection = {
   id: string
@@ -210,6 +210,8 @@ function roleLabelsFor(p: PersonRoleInput, areas: string[]): string[] {
   const managesLd = isFunctionalLead(p.email, "Training")
   if (managesLd) labels.push("L&D Manager")
   for (const a of areas) labels.push(`${areaLabel(a)} Lead`)
+  const leaderArea = leaderAreaTitleFor(p.email)
+  if (leaderArea) labels.push(leaderArea)
   // Dedupe while preserving order.
   return Array.from(new Set(labels))
 }
