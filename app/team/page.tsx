@@ -18,6 +18,9 @@ import { getPendingRotaCount } from "@/lib/rota"
 import { getApprenticeTasks } from "@/lib/hr-tasks"
 import { HrTasksCard } from "@/components/hr-tasks-card"
 import { MyDetailsCard } from "@/components/my-details-card"
+import { loadPersonalDetails } from "@/lib/personal-details"
+import { loadRegistration } from "@/lib/people/registration"
+import { registrationGaps } from "@/lib/people/registration-shared"
 import { PayslipsCard } from "@/components/payslips-card"
 import { HolidayEntitlementCard } from "@/components/holiday-entitlement-card"
 import { getHolidayRecord } from "@/lib/holiday"
@@ -63,6 +66,11 @@ export default async function TeamHomePage({
   const self = await getBarberSelfView(isPreview ? previewId : barber!.id)
   if (!self) redirect(user.canViewDashboard ? "/people" : "/no-access")
   const standing = await loadStanding(self.barber.id).catch(() => null)
+  const [personal, registration] = await Promise.all([
+    loadPersonalDetails(self.barber.id).catch(() => null),
+    loadRegistration(self.barber.id).catch(() => null),
+  ])
+  const detailGaps = registrationGaps(personal?.details ?? null, registration?.extras ?? null).map((g) => g.label)
 
   const submitted = self.submission.submitted
   // The barber's own development area (1-2-1 self-prep, plan, PBC history).
@@ -251,7 +259,7 @@ export default async function TeamHomePage({
 
         {myDetails && (
           <div id="my-details" className="scroll-mt-24">
-            <MyDetailsCard details={myDetails} readOnly={isPreview} />
+            <MyDetailsCard details={myDetails} missing={detailGaps} readOnly={isPreview} />
           </div>
         )}
 
