@@ -7,10 +7,14 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { setEmploymentType, type EmploymentFormState } from "@/app/people/[id]/employment-actions"
+import { EmploymentDateCorrection } from "@/components/people/employment-date-correction"
 import {
   EMPLOYMENT_LABEL,
   EMPLOYMENT_OPTIONS,
   employmentValueLabel,
+  isCorrected,
+  ukDateLabel,
+  ukDateTimeLabel,
   type EmploymentStatus,
 } from "@/lib/people/employment-type-shared"
 
@@ -98,7 +102,10 @@ export function EmploymentTypeCard({
                 <Label htmlFor="emp-from">Effective from</Label>
                 <Input id="emp-from" name="effectiveFrom" type="date" required min={minDate} className="h-11" />
                 {latest && (
-                  <p className="text-xs text-muted-foreground">Must be after the last change ({fmtDate(latest.effectiveFrom)}).</p>
+                  <p className="text-xs text-muted-foreground">
+                    Must be after the last change ({fmtDate(latest.effectiveFrom)}). To fix a wrong date on an existing entry, use
+                    &quot;Correct effective date&quot; in the history below.
+                  </p>
                 )}
               </div>
               <div className="flex flex-col gap-1.5">
@@ -139,11 +146,25 @@ export function EmploymentTypeCard({
                     {employmentValueLabel(r.value)} from {fmtDate(r.effectiveFrom)}
                     {!r.dateEvidenced && <span className="font-normal text-muted-foreground"> (date not evidenced)</span>}
                     {r.effectiveFrom > today && <span className="font-normal text-muted-foreground"> · scheduled</span>}
+                    {isCorrected(r) && (
+                      <span className="ml-2 rounded border border-border px-1.5 py-0.5 text-xs font-medium text-foreground">
+                        Corrected
+                      </span>
+                    )}
                   </span>
                   <span className="text-xs leading-relaxed text-muted-foreground">
                     Set by {r.actorName ?? r.actorUserId} on {fmtDate(r.recordedAt)} · {r.reason}
                     {r.evidence ? ` · ${r.evidence}` : ""}
                   </span>
+                  {r.corrections?.map((c, i) => (
+                    <span key={i} className="text-xs leading-relaxed text-foreground">
+                      Effective date corrected from {ukDateLabel(c.oldDate)} to {ukDateLabel(c.newDate)} by {c.correctedBy} on{" "}
+                      {ukDateTimeLabel(c.correctedAt)} · {c.reason}
+                    </span>
+                  ))}
+                  {canEdit && (
+                    <EmploymentDateCorrection barberId={barberId} entryId={r.id} currentDate={r.effectiveFrom} writeLock={writeLock} />
+                  )}
                 </li>
               ))}
             </ol>
