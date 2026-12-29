@@ -136,9 +136,9 @@ export default async function SubmissionsPage({
 
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <StatCard
-            label="Submitted"
+            label="Items complete"
             value={`${status.submittedCount}/${status.total}`}
-            sub={`${status.pct}% complete`}
+            sub={`${status.byCategory.reduce((a, c) => a + c.entered, 0)}/${status.byCategory.reduce((a, c) => a + c.expected, 0)} entries in`}
           />
           <StatCard
             label={status.pastDeadline ? "Outstanding" : "Awaited"}
@@ -178,7 +178,16 @@ export default async function SubmissionsPage({
                   
                 </div>
                 <p className="mt-1 text-lg font-semibold text-foreground">
-                  {c.submitted}/{c.total}
+                  {c.unit === "items"
+                    ? `${c.submitted}/${c.total}`
+                    : `${c.entered}/${c.expected}`}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {c.unit === "items"
+                    ? c.category === "Confirmation"
+                      ? "barbershops required to confirm"
+                      : "items complete"
+                    : `${c.unit} entered · ${c.submitted}/${c.total} complete`}
                 </p>
               </div>
             )

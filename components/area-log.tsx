@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Plus, Pencil, Check, Clock, ShieldAlert, AlertCircle, ListTodo } from "lucide-react"
+import { isOpenAction } from "@/lib/numbers-shared"
 import { createLogEntry, editLogEntry, closeLogEntry } from "@/app/functions/log-actions"
 import { ENTRY_TYPES, type EntryType } from "@/lib/access-types"
 import type { ActionRow, AssignableOwner } from "@/lib/data"
@@ -113,7 +114,7 @@ export function AreaLog({ areaKey, areaLabel, entries, owners, canManage }: Prop
           const list = filter.visible.filter((e) => (e.entryType ?? "Action") === type)
           const meta = TYPE_META[type]
           const Icon = meta.icon
-          const openCount = all.filter((e) => e.status !== "Closed").length
+          const openCount = all.filter((e) => isOpenAction(e.status)).length
           return (
             <Card key={type} className="flex flex-col gap-3 p-4">
               <div className="flex items-center justify-between">
