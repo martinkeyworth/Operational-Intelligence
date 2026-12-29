@@ -72,9 +72,15 @@ export function FunctionAreaCard({
       </dl>
 
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        <span>{area.raidOpen} open RAID</span>
+        <span aria-hidden>·</span>
         <span>{area.risks} risks</span>
         <span aria-hidden>·</span>
+        <span>{area.assumptions} assumptions</span>
+        <span aria-hidden>·</span>
         <span>{area.issues} issues</span>
+        <span aria-hidden>·</span>
+        <span>{area.dependencies} dependencies</span>
         <span aria-hidden>·</span>
         <span>{area.actionItems} actions</span>
       </div>

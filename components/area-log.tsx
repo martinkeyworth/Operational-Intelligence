@@ -22,10 +22,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Pencil, Check, Clock, ShieldAlert, AlertCircle, ListTodo } from "lucide-react"
+import { Plus, Pencil, Check, Clock, ShieldAlert, AlertCircle, ListTodo, Lightbulb, Link2 } from "lucide-react"
 import { isOpenAction } from "@/lib/numbers-shared"
 import { createLogEntry, editLogEntry, closeLogEntry } from "@/app/functions/log-actions"
 import { ENTRY_TYPES, type EntryType } from "@/lib/access-types"
+import { ENTRY_TYPE_BLURB, ENTRY_TYPE_PLURAL } from "@/lib/raid-entry-shared"
 import type { ActionRow, AssignableOwner } from "@/lib/data"
 import { ActionsTable } from "@/components/actions-table"
 import { RegisterToolbar, useRegisterFilter } from "@/components/register-toolbar"
@@ -35,9 +36,11 @@ const TYPE_META: Record<
   EntryType,
   { label: string; blurb: string; icon: typeof ShieldAlert }
 > = {
-  Risk: { label: "Risks", blurb: "Potential threats to watch", icon: ShieldAlert },
-  Issue: { label: "Issues", blurb: "Current problems to resolve", icon: AlertCircle },
-  Action: { label: "Actions", blurb: "Tasks to complete", icon: ListTodo },
+  Risk: { label: ENTRY_TYPE_PLURAL.Risk, blurb: ENTRY_TYPE_BLURB.Risk, icon: ShieldAlert },
+  Assumption: { label: ENTRY_TYPE_PLURAL.Assumption, blurb: ENTRY_TYPE_BLURB.Assumption, icon: Lightbulb },
+  Issue: { label: ENTRY_TYPE_PLURAL.Issue, blurb: ENTRY_TYPE_BLURB.Issue, icon: AlertCircle },
+  Dependency: { label: ENTRY_TYPE_PLURAL.Dependency, blurb: ENTRY_TYPE_BLURB.Dependency, icon: Link2 },
+  Action: { label: ENTRY_TYPE_PLURAL.Action, blurb: ENTRY_TYPE_BLURB.Action, icon: ListTodo },
 }
 const STATUSES = ["Open", "In Progress", "Blocked", "Closed"]
 const PRIORITIES = ["High", "Medium", "Low"]

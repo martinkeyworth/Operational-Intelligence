@@ -49,7 +49,9 @@ export const AREA_KEYS = [
 export type AreaKey = (typeof AREA_KEYS)[number]
 
 // RAID log entry types.
-export const ENTRY_TYPES = ["Risk", "Issue", "Action"] as const
+export const RAID_ENTRY_TYPES = ["Risk", "Assumption", "Issue", "Dependency"] as const
+export type RaidEntryType = (typeof RAID_ENTRY_TYPES)[number]
+export const ENTRY_TYPES = [...RAID_ENTRY_TYPES, "Action"] as const
 export type EntryType = (typeof ENTRY_TYPES)[number]
 
 export const COMPANY_DOMAIN = "lessthanzerobarbers.com"

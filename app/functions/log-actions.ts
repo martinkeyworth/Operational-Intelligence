@@ -7,6 +7,8 @@ import { actions, user as userTable } from "@/lib/db/schema"
 import { requireAreaLead, requireUser, canInputArea } from "@/lib/access"
 import { ENTRY_TYPES, type EntryType } from "@/lib/access-types"
 import { findFunctionArea } from "@/lib/function-areas"
+import { checkSmart, smartError } from "@/lib/action-smart-shared"
+import { isRaidEntry } from "@/lib/raid-entry-shared"
 
 // ---------------------------------------------------------------------------
 // AREA RAID LOG  —  Risks, Issues, Actions raised + managed by each area lead.
@@ -25,6 +27,16 @@ function revalidateLog(areaKey: string) {
 function cleanType(value: unknown): EntryType {
   const t = String(value ?? "Action")
   return (ENTRY_TYPES as readonly string[]).includes(t) ? (t as EntryType) : "Action"
+}
+
+/** RAID entries (all four types) save only when SMART — the register's existing rule. */
+function assertRaidSmart(
+  entryType: EntryType,
+  a: { title: string; description: string | null; dueDate: string | null; ownerUserId: string | null },
+) {
+  if (!isRaidEntry({ entryType })) return
+  const r = checkSmart({ title: a.title, description: a.description ?? "", dueDate: a.dueDate, ownerUserId: a.ownerUserId, checklist: [] })
+  if (!r.ok) throw new Error(smartError(r))
 }
 
 function cleanRag(value: unknown): string {
@@ -59,6 +71,7 @@ export async function createLogEntry(formData: FormData) {
   const siteId = siteIdRaw ? Number(siteIdRaw) : null
   const ownerUserId = String(formData.get("ownerUserId") ?? "").trim() || null
   const ownerName = (await ownerNameFor(ownerUserId)) ?? lead.name
+  assertRaidSmart(entryType, { title, description, dueDate, ownerUserId })
 
   await db.insert(actions).values({
     title,
@@ -106,6 +119,7 @@ export async function editLogEntry(formData: FormData) {
   const dueDate = String(formData.get("dueDate") ?? "").trim() || null
   const ownerUserId = String(formData.get("ownerUserId") ?? "").trim() || null
   const ownerName = (await ownerNameFor(ownerUserId)) ?? existing.owner
+  assertRaidSmart(entryType, { title, description, dueDate, ownerUserId })
 
   await db
     .update(actions)

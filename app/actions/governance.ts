@@ -39,6 +39,7 @@ import { currentSiteWeekValues, reattestSiteWeek, recordAttestationAudited } fro
 import { siteWeekKey } from "@/lib/reattestation-shared"
 import { kpiActionDueDate } from "@/lib/closed-loop-shared"
 import { checkSmart, joinDoneWhen, smartError } from "@/lib/action-smart-shared"
+import { cleanEntryType } from "@/lib/raid-entry-shared"
 import { getSiteRtbTarget } from "@/lib/data"
 
 /**
@@ -350,10 +351,7 @@ export async function createAction(formData: FormData): Promise<{ error?: string
   // "auto" (default) leaves RAG auto-calculated; a colour pins it manually.
   const ragOverride = ["red", "amber", "green"].includes(ragRaw) ? ragRaw : null
 
-  const entryTypeRaw = String(formData.get("entryType") ?? "Action").trim()
-  const entryType = ["Action", "Risk", "Issue"].includes(entryTypeRaw)
-    ? entryTypeRaw
-    : "Action"
+  const entryType = cleanEntryType(formData.get("entryType"))
 
   const dueRaw = String(formData.get("dueDate") ?? "").trim()
   const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(dueRaw) ? dueRaw : null
