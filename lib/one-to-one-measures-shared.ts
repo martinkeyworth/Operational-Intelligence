@@ -51,7 +51,7 @@ export const fmtChange = (unit: MeasureUnit, v: number | null): string => {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-export const shortDate = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`
+export const shortDate = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`
 export const weekLabel = (weekEnding: string) => `w/e ${shortDate(weekEnding)}`
 const pct = (n: number, d: number) => (d === 0 ? null : (n / d) * 100)
 const gbp = (n: number) => `£${n.toFixed(2)}`

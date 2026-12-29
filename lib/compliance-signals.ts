@@ -217,9 +217,9 @@ export async function getComplianceSignals(
     )
   }
   if (redRaid > RED_RAID_THRESHOLD) {
-    flags.push(`${redRaid} open red RAID items — over the ${RED_RAID_THRESHOLD} threshold`)
+    flags.push(`${redRaid} open high-priority RAID items — over the ${RED_RAID_THRESHOLD} threshold`)
     aiLines.push(
-      `Carrying ${redRaid} open RED RAID items, which is over the acceptable threshold of ${RED_RAID_THRESHOLD} — indicates risks/issues not being brought under control.`,
+      `Carrying ${redRaid} open high-priority RAID items, which is over the acceptable threshold of ${RED_RAID_THRESHOLD} — indicates risks/issues not being brought under control.`,
     )
   } else if (redRaid > 0) {
     flags.push(`${redRaid} open red RAID item${redRaid === 1 ? "" : "s"}`)

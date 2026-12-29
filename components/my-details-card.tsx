@@ -17,13 +17,22 @@ export type MyDetails = {
   emergencyContactPhone: string | null
 }
 
-export function MyDetailsCard({ details, readOnly }: { details: MyDetails; readOnly?: boolean }) {
+export function MyDetailsCard({
+  details,
+  missing: missingFields,
+  readOnly,
+}: {
+  details: MyDetails
+  /** The person's required personal-detail gaps — same set as their record and the HR gaps panel. */
+  missing: string[]
+  readOnly?: boolean
+}) {
   const router = useRouter()
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [pending, startTransition] = useTransition()
-  const missing = !details.phone || !details.emergencyContactName || !details.emergencyContactPhone
+  const missing = !details.phone || missingFields.length > 0
 
   function save(fd: FormData) {
     setError(null)
@@ -59,6 +68,26 @@ export function MyDetailsCard({ details, readOnly }: { details: MyDetails; readO
           </Button>
         )}
       </div>
+
+      {missingFields.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3">
+          <p className="text-sm font-medium text-foreground">
+            {missingFields.length} required {missingFields.length === 1 ? "detail" : "details"} still to supply
+          </p>
+          <ul className="flex flex-col gap-1">
+            {missingFields.map((label) => (
+              <li key={label} className="text-sm leading-relaxed text-muted-foreground">
+                {label}
+              </li>
+            ))}
+          </ul>
+          {!readOnly && (
+            <a href="/my-details" className="text-sm font-medium text-primary underline-offset-2 hover:underline">
+              Add them in My details
+            </a>
+          )}
+        </div>
+      )}
 
       {!editing ? (
         <dl className="flex flex-col gap-2">

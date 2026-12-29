@@ -5,6 +5,7 @@ import { barbers, sites, weeklyTakings } from "@/lib/db/schema"
 import { and, eq } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/access"
+import { isCanonicalSiteName } from "@/lib/canonical-sites-shared"
 
 /**
  * Remove a barber from the Barbers admin tab. Available to any admin (company
@@ -41,8 +42,9 @@ export async function changeBarberSite(formData: FormData) {
   if (!siteId) throw new Error("Invalid site")
 
   // Guard against a bad site id.
-  const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId))
+  const [site] = await db.select({ id: sites.id, name: sites.name }).from(sites).where(eq(sites.id, siteId))
   if (!site) throw new Error("Unknown site")
+  if (!isCanonicalSiteName(site.name)) throw new Error("Site is not on the canonical site list")
 
   const [current] = await db
     .select({ siteId: barbers.siteId })

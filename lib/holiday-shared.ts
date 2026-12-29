@@ -234,6 +234,51 @@ export function holidayBalance(i: HolidayBalanceInput): HolidayBalance {
   }
 }
 
+/**
+ * The four apprentice holiday figures every view shows, computed once so they
+ * always reconcile: remaining = pro-rata + carried in − taken − approved ahead.
+ * "Accrued so far" is a separate figure (built up to `asOf`), never used as the
+ * headline remaining — mixing the two caused a 0.48h gap (30–31 Dec not yet
+ * accrued on 29 Dec: 89.6h ÷ 12 × 2/31).
+ */
+export type HolidaySummary =
+  | {
+      ok: true
+      entitlementHours: number
+      proRataHours: number
+      carriedInHours: number
+      takenHours: number
+      bookedAheadHours: number
+      remainingHours: number
+      accruedSoFarHours: number
+    }
+  | { ok: false; reason: string }
+
+export const HOLIDAY_HOURS_MISSING_REASON =
+  "Contracted weekly hours not recorded (Hourly Pay), so the hours-based entitlement can't be worked out."
+
+export function holidaySummary(b: HolidayBalance): HolidaySummary {
+  if (b.annualHours == null || b.yearEntitlementHours == null || b.accruedHours == null)
+    return { ok: false, reason: HOLIDAY_HOURS_MISSING_REASON }
+  return {
+    ok: true,
+    entitlementHours: b.annualHours,
+    proRataHours: b.yearEntitlementHours,
+    carriedInHours: b.carriedInHours,
+    takenHours: b.takenHours,
+    bookedAheadHours: b.bookedAheadHours,
+    remainingHours: round4(b.yearEntitlementHours + b.carriedInHours - b.takenHours - b.bookedAheadHours),
+    accruedSoFarHours: b.accruedHours,
+  }
+}
+
+/** Apprentice contract wording: hours-based, never "28 days". */
+export function apprenticeHolidayWording(contractedHours: number | null): string {
+  if (contractedHours == null || contractedHours <= 0)
+    return "Holiday allowance: 5.6 weeks × contracted weekly hours (hours not recorded yet), pro-rata for part years"
+  return `Holiday allowance: ${fmtHours(round4(STATUTORY_WEEKS * contractedHours))} a year (5.6 weeks × ${fmtHours(contractedHours)} a week), pro-rata for part years`
+}
+
 export type BookingCheck = { allowed: boolean; warning: string | null; error: string | null }
 
 /** "14.21h (≈3.55 day-equivalents)" — hours first, days only as a secondary figure. */

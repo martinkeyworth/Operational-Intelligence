@@ -11,6 +11,7 @@ import {
   type Instance,
 } from "@/lib/leaders-meeting/meeting-shared"
 import type { AppRecord, MinutesRecord } from "@/lib/leaders-meeting/store"
+import { ukDate } from "@/lib/dates-shared"
 
 const DOC_HINT: Record<DocKind, string> = {
   agenda: "Placed in Google Drive by Martin's Muse. Cosmin's Muse distributes it to the leaders.",
@@ -82,7 +83,7 @@ export function AgendaContents({ instance }: { instance: Instance }) {
                     <span className="text-sm text-foreground md:flex-1">{i.title}</span>
                     <span className="text-xs text-muted-foreground">{i.owner.name}</span>
                     <span className="text-xs text-muted-foreground">
-                      {i.dueDate ? `Due ${i.dueDate}` : "No due date"}
+                      {i.dueDate ? `Due ${ukDate(i.dueDate)}` : "No due date"}
                       {i.daysOverdue > 0 && ` · ${i.daysOverdue} days overdue`}
                     </span>
                   </li>

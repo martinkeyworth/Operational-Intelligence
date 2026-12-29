@@ -68,12 +68,12 @@ describe("(a) only HR leads can edit employment type", () => {
   })
 })
 
-describe("(b) unevidenced type shows 'Assumed — not evidenced'", () => {
+describe("(b) unevidenced type shows 'No employment type recorded'", () => {
   test("person record status", () => {
     const s = employmentStatus(loganRows, TODAY)
     assert.equal(s.kind, "unevidenced")
-    assert.equal(s.label, "Assumed — not evidenced")
-    assert.equal(UNEVIDENCED_LABEL, "Assumed — not evidenced")
+    assert.equal(s.label, "No employment type recorded")
+    assert.equal(UNEVIDENCED_LABEL, "No employment type recorded")
     assert.equal(employmentStatus([], TODAY).label, UNEVIDENCED_LABEL)
     assert.equal(employmentValueLabel(null), UNEVIDENCED_LABEL)
   })
@@ -88,8 +88,8 @@ describe("(b) unevidenced type shows 'Assumed — not evidenced'", () => {
       employment: employmentStatus(loganRows, TODAY),
     }
     const [row] = visibleDirectory(luke, [p], null)
-    assert.equal(employmentLabelFor(row), "Assumed — not evidenced")
-    assert.equal(employmentLabelFor({ employment: undefined }), "Assumed — not evidenced")
+    assert.equal(employmentLabelFor(row), "No employment type recorded")
+    assert.equal(employmentLabelFor({ employment: undefined }), "No employment type recorded")
     assert.equal(employmentLabelFor({ employment: employmentStatus([{ ...loganRows[0], id: 3, effectiveFrom: "2026-01-01", value: "employed" }], TODAY) }), "Employed")
   })
   test("record and directory render the label", () => {
@@ -149,7 +149,7 @@ describe("(d) TaxAssist treats an unevidenced type as an exception, not employed
       const e = s.exceptions.find((x) => x.barberId === id && x.code === "employment-unknown")
       assert.ok(e, `exception for ${id}`)
       assert.equal(e!.severity, "material")
-      assert.match(e!.message, /Assumed — not evidenced/)
+      assert.match(e!.message, /no employment type recorded/i)
       assert.match(e!.message, /not treated as employed/)
     }
   })
@@ -161,7 +161,7 @@ describe("(e) Logan's type stays unevidenced and is first in the HR queue", () =
     assert.deepEqual(scripts, [])
     assert.equal(FIRST_HR_INPUT_BARBER_ID, 10)
   })
-  test("Logan remains 'Assumed — not evidenced' until HR sets it", () => {
+  test("Logan remains 'No employment type recorded' until HR sets it", () => {
     assert.equal(employmentStatus(loganRows, TODAY).kind, "unevidenced")
   })
   test("input queue puts Logan first", () => {
@@ -185,7 +185,7 @@ describe("(e) Logan's type stays unevidenced and is first in the HR queue", () =
     })
     assert.equal(items[0].key, "scope:10")
     assert.equal(items[0].href, "/people/10#employment")
-    assert.match(items[0].title, /Assumed — not evidenced/)
+    assert.match(items[0].title, /no employment type recorded/i)
     assert.match(items[0].detail, /Luke Dilly/)
     assert.match(items[0].owner, /Cosmin \/ Luke/)
   })

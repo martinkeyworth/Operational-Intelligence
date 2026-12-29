@@ -12,6 +12,8 @@ import { PayslipsCard } from "@/components/payslips-card"
 import { PayTimeline } from "@/components/pay/pay-timeline"
 import { PayConfirmRequestButton } from "@/components/pay/pay-confirm-request-button"
 import { VleReviewCard } from "@/components/people/vle-review-card"
+import { HolidayEntitlementCard } from "@/components/holiday-entitlement-card"
+import { getHolidayRecord } from "@/lib/holiday"
 import { loadVleRecord } from "@/lib/vle/vle-review"
 import { loginPersonFor, requestHistoryFor } from "@/lib/pay-confirm-request"
 import { maskEmail, requestWeeks } from "@/lib/pay-confirm-request-shared"
@@ -62,8 +64,8 @@ import { OneToOneInputsSection } from "@/components/people/one-to-one-inputs"
 import {
   FIRST_HR_INPUT_BARBER_ID,
   FIRST_HR_INPUT_NOTE,
-  UNEVIDENCED_LABEL,
   canEditEmploymentType,
+  employmentDisplayLabel,
 } from "@/lib/people/employment-type-shared"
 
 export const dynamic = "force-dynamic"
@@ -139,6 +141,8 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
   const personal = isHr ? await loadPersonalDetails(barberId).catch(() => null) : null
   const registration = isHr ? await loadRegistration(barberId).catch(() => null) : null
   const vleView = person.isApprentice && (isSelf || isHr || teamAdmin) ? await loadVleRecord(barberId).catch(() => null) : null
+  const holidayRecord =
+    person.isApprentice && (isSelf || isHr || teamAdmin) ? await getHolidayRecord(barberId, londonToday()).catch(() => null) : null
   const contractReady = isHr ? await contractSchemaReady().catch(() => false) : false
   const [contractHistory, contractActions, contractFlags] = contractReady
     ? await Promise.all([
@@ -293,7 +297,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
               ["Site", person.siteName],
               ["Manager", person.managerName ?? "Not set"],
               ["Status", personStatus(person)],
-              ["Employment type", employment?.label ?? UNEVIDENCED_LABEL],
+              ["Employment type", employmentDisplayLabel(employment, person.isApprentice)],
             ].map(([k, v]) => (
               <div key={k} className="flex flex-col gap-1 bg-card px-4 py-3">
                 <dt className="text-xs text-muted-foreground">{k}</dt>
@@ -455,6 +459,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
             <VleReviewCard view={vleView} />
           </section>
         )}
+        {holidayRecord && <HolidayEntitlementCard record={holidayRecord} />}
 
         <LinkList id="time-off" title="Holiday & sickness" links={time} />
         {oneToOneInputs && <OneToOneInputsSection inputs={oneToOneInputs} isSelf={isSelf} />}

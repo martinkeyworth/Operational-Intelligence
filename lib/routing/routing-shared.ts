@@ -6,6 +6,8 @@
 // HR, ops oversight) never puts someone else's item in your personal list,
 // badge or digest. Only an item's routed owner (or a fired escalation) does.
 
+import { ukDate } from "@/lib/dates-shared"
+
 export type Person = { userId: string; email: string; name: string }
 
 export type RoutingDirectory = {
@@ -538,7 +540,7 @@ export function routePayConfirmSide(
   const base: Base = {
     key: `pay-${p.side}:${p.barberId}:${p.weekEnding}`,
     category: "HR",
-    title: p.side === "individual" ? `Confirm you received your pay (w/e ${p.weekEnding})` : `Confirm ${p.name} was paid (w/e ${p.weekEnding})`,
+    title: p.side === "individual" ? `Confirm you received your pay (w/e ${ukDate(p.weekEnding)})` : `Confirm ${p.name} was paid (w/e ${ukDate(p.weekEnding)})`,
     detail: `£${p.amount.toFixed(2)} paid · ${p.side === "individual" ? "Individual (payment received)" : "Manager (payment made)"}`,
     href: `/team/pay-confirm?barber=${p.barberId}&week=${p.weekEnding}`,
     siteId: null,

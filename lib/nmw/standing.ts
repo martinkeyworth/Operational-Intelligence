@@ -4,6 +4,7 @@ import { asc, eq, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { barberPayRates, barbers, user } from "@/lib/db/schema"
 import { audit } from "@/lib/hr-audit"
+import { apprenticeHolidayWording } from "@/lib/holiday-shared"
 import { londonToday } from "@/lib/pay-rates"
 import { loadEmploymentStatuses } from "@/lib/people/employment-type"
 import {
@@ -115,7 +116,9 @@ function termLines(kind: StandingKind, t: TermsInput): string[] {
     ].filter((x): x is string => Boolean(x))
   const hours = t.payRates.filter((r) => r.contractedHours != null)
   return [
-    `Holiday allowance: ${t.holidayAllowance ?? "not recorded"} days (or hours equivalent for apprentices)`,
+    t.isApprentice
+      ? apprenticeHolidayWording(hours.length ? hours[hours.length - 1].contractedHours : null)
+      : `Holiday allowance: ${t.holidayAllowance ?? "not recorded"} days *suggested`,
     ...(hours.length ? hours.map((r) => `From ${r.effectiveFrom}: ${r.contractedHours}h/week contracted`) : ["No contracted hours recorded"]),
   ]
 }

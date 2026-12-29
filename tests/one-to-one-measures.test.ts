@@ -165,7 +165,7 @@ test("declarations: clean when no flags; open count otherwise", () => {
 test("cadence: not-yet-due items are not scored", () => {
   const m = cadenceMeasure([{ kind: "decision", title: "x", due: "2026-12-24", doneAt: null }], weeks, TODAY, null)
   assert.equal(m.state, "no-data")
-  assert.match(m.extra[0], /1 not yet due \(next 24 Dec\)/)
+  assert.match(m.extra[0], /1 not yet due \(next 24 Dec 2026\)/)
   const done = cadenceMeasure([{ kind: "decision", title: "x", due: "2026-12-24", doneAt: new Date("2026-12-21T18:00:00Z") }], weeks, TODAY, null)
   assert.match(done.running, /1 of 1 \(100%\)/)
 })

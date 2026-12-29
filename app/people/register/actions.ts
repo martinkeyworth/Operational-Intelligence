@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { requireUser } from "@/lib/access"
+import { canonicalSiteIds } from "@/lib/canonical-sites-shared"
 import { savePersonalDetails } from "@/lib/personal-details"
 import { HR_SOURCE, PERSONAL_FIELDS, type PersonalKey } from "@/lib/personal-details-shared"
 import {
@@ -34,7 +35,7 @@ export async function startRegistration(_: Step1State, fd: FormData): Promise<St
   const raw = Object.fromEntries(
     (["fullName", "employmentType", "siteId", "managerUserId", "startDate"] as const).map((k) => [k, String(fd.get(k) ?? "")]),
   )
-  const v = validateStep1(raw, { siteIds: sites.map((s) => s.id), managerIds: managers.map((m) => m.id) })
+  const v = validateStep1(raw, { siteIds: canonicalSiteIds(sites), managerIds: managers.map((m) => m.id) })
   if (!v.ok) return { ok: false, errors: v.errors }
 
   const res = await createRegistration(v.values, { id: user.id, name: user.name })

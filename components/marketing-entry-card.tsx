@@ -43,8 +43,8 @@ function previewRag(k: MarketingEntryKpi, n: number): Rag {
 function targetLabel(k: MarketingEntryKpi): string {
   if (k.noAmber) return `Green ≥ ${k.green} ${k.unit} · below is red (no amber)`
   return k.direction === "higher_better"
-    ? `Green ≥ ${k.green} ${k.unit} · Amber ≥ ${k.amber}`
-    : `Green ≤ ${k.green} ${k.unit} · Amber ≤ ${k.amber}`
+    ? `Target ≥ ${k.green} ${k.unit} · minimum ${k.amber}`
+    : `Target ≤ ${k.green} ${k.unit} · maximum ${k.amber}`
 }
 
 /**

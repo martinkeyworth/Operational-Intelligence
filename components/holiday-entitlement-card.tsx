@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { fmtDays, fmtHours } from "@/lib/holiday-shared"
+import { fmtDays, fmtHours, holidaySummary } from "@/lib/holiday-shared"
 import { fmtDay } from "@/lib/pay-shared"
 import type { HolidayRecord } from "@/lib/holiday"
 import type { LedgerRow } from "@/lib/holiday-deduction-shared"
@@ -44,6 +44,7 @@ export function HolidayEntitlementCard({
   canConfirm?: boolean
 }) {
   const b = record.balance
+  const summary = holidaySummary(b)
   const overdrawn = b.remainingAccruedHours != null && b.remainingAccruedHours < -0.004
   return (
     <Card id={showName ? `holiday-${record.barberId}` : "holiday-entitlement"} className="scroll-mt-24 flex flex-col gap-4 p-5">
@@ -71,7 +72,7 @@ export function HolidayEntitlementCard({
       <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <Figure label="Statutory entitlement (year)" value={hrs(b.annualHours)} sub={eqDays(b.dayEq.annual)} />
         <Figure label="This year (pro-rata)" value={hrs(b.yearEntitlementHours)} sub={eqDays(b.dayEq.yearEntitlement)} />
-        <Figure label="Accrued to date" value={hrs(b.accruedHours)} sub={eqDays(b.dayEq.accrued)} />
+        <Figure label="Built up so far" value={hrs(b.accruedHours)} sub={eqDays(b.dayEq.accrued)} />
         <Figure label="Taken" value={fmtHours(b.takenHours)} sub={eqDays(b.dayEq.taken)} />
         <Figure
           label="Approved ahead"
@@ -79,11 +80,12 @@ export function HolidayEntitlementCard({
           sub={b.pendingHours ? `${fmtHours(b.pendingHours)} waiting` : eqDays(b.dayEq.bookedAhead)}
         />
         <Figure
-          label="Left now"
-          value={hrs(b.remainingAccruedHours)}
-          sub={b.remainingYearHours == null ? undefined : `${fmtHours(b.remainingYearHours)} by year end`}
+          label="Left this year"
+          value={summary.ok ? fmtHours(summary.remainingHours) : "Not worked out"}
+          sub={summary.ok ? "Pro-rata − taken − approved ahead" : undefined}
         />
       </dl>
+      {!summary.ok && <p className="text-xs leading-relaxed text-foreground">{summary.reason}</p>}
 
       <p className="text-xs leading-relaxed text-muted-foreground">
         Statutory entitlement = 5.6 weeks × contracted weekly hours, built up at 1/12 a month. Hours are the unit used;

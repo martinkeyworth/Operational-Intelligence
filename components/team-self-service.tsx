@@ -363,7 +363,7 @@ export function SicknessCard({ self, readOnly }: { self: SelfView; readOnly: boo
         {self.sickness.days}
         <span className="text-sm font-normal text-muted-foreground"> days this year</span>
       </p>
-      <p className="text-xs text-muted-foreground">5 = amber · 6+ = red</p>
+      <p className="text-xs text-muted-foreground">Review at 5 days · formal review from 6 days</p>
 
       {readOnly ? null : !open ? (
         <Button variant="outline" size="sm" className="mt-4" onClick={() => setOpen(true)}>
@@ -427,6 +427,7 @@ function OneToOneCard({ self }: { self: SelfView }) {
               weekday: "long",
               day: "numeric",
               month: "long",
+              year: "numeric",
               hour: "2-digit",
               minute: "2-digit",
             })}

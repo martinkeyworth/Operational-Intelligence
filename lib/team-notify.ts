@@ -338,6 +338,7 @@ function fmtHolidayDate(iso: string): string {
     weekday: "short",
     day: "numeric",
     month: "short",
+    year: "numeric",
     timeZone: "UTC",
   })
 }
@@ -572,6 +573,7 @@ export async function sendOneToOneManagerCompletionLink(args: {
     weekday: "short",
     day: "numeric",
     month: "short",
+    year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   })
@@ -653,6 +655,7 @@ export async function sendOneToOneInvite(args: {
     weekday: "short",
     day: "numeric",
     month: "short",
+    year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   })

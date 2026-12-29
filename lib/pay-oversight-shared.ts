@@ -395,7 +395,7 @@ export function buildPayOversight(input: OversightInput): OversightItem[] {
         key: `scope:${person.barberId}`,
         category: "Scope",
         barberId: person.barberId,
-        title: `${person.name}: employment type Assumed — not evidenced`,
+        title: `${person.name}: no employment type recorded`,
         detail:
           person.barberId === FIRST_HR_INPUT_BARBER_ID
             ? `${person.scope.reason}. First record needing HR input (raised by Luke Dilly, 21 Dec 2026). Set it on the person record.`

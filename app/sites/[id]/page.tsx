@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation"
+import { siteManagerLabel } from "@/lib/canonical-sites-shared"
 import Link from "next/link"
 import { requireDashboard } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
@@ -107,7 +108,7 @@ export default async function SiteDetailPage({
           </Link>
         }
         title={site.name}
-        subtitle={`${site.brand} · ${site.location}${site.region ? ` · ${site.region}` : ""} · Manager: ${site.managerName ?? "—"}`}
+        subtitle={`${site.brand} · ${site.location}${site.region ? ` · ${site.region}` : ""} · ${siteManagerLabel(site.managerName)}`}
       >
         
         {week && <WeekSelector weeks={weeks} current={week} />}
