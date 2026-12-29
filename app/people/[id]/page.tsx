@@ -1,4 +1,6 @@
 import Link from "next/link"
+import { RegistrationSummary } from "@/components/people/registration-summary"
+import { loadRegistration } from "@/lib/people/registration"
 import { notFound } from "next/navigation"
 import { ArrowLeft, ChevronRight, Eye } from "lucide-react"
 import { requireUser, getAllUsers, canRatePbc } from "@/lib/access"
@@ -135,6 +137,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
   ])
   const timeline = timelines[0] ?? null
   const personal = isHr ? await loadPersonalDetails(barberId).catch(() => null) : null
+  const registration = isHr ? await loadRegistration(barberId).catch(() => null) : null
   const vleView = person.isApprentice && (isSelf || isHr || teamAdmin) ? await loadVleRecord(barberId).catch(() => null) : null
   const contractReady = isHr ? await contractSchemaReady().catch(() => false) : false
   const [contractHistory, contractActions, contractFlags] = contractReady
@@ -325,6 +328,16 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
               active: Boolean(person.active),
               details: personal.details,
             })}
+          />
+        )}
+
+        {personal?.ready && registration && (
+          <RegistrationSummary
+            barberId={barberId}
+            status={registration.status}
+            extras={registration.extras}
+            details={personal.details}
+            completedAt={registration.completedAt}
           />
         )}
 

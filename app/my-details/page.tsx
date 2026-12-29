@@ -4,6 +4,8 @@ import { Card } from "@/components/ui/card"
 import { getBarberForUser } from "@/lib/team"
 import { loadPersonalDetails } from "@/lib/personal-details"
 import { missingPersonalDetails } from "@/lib/personal-details-shared"
+import { loadRegistration } from "@/lib/people/registration"
+import { registrationGaps } from "@/lib/people/registration-shared"
 import { PersonalDetailsSelfForm } from "@/components/personal-details-self-form"
 
 export const metadata = {
@@ -16,6 +18,10 @@ export default async function MyDetailsPage() {
   const barber = await getBarberForUser(user.id)
   const loaded = barber ? await loadPersonalDetails(barber.id) : null
   const missing = loaded ? missingPersonalDetails(loaded.details) : []
+  const registration = barber ? await loadRegistration(barber.id).catch(() => null) : null
+  const registering = registration?.status === "incomplete"
+  const askQualifications = registering && registrationGaps(null, registration!.extras).some((g) => g.key === "qualificationsHeld")
+  const hrHeld = registering ? registrationGaps(null, registration!.extras).filter((g) => !g.selfSuppliable) : []
 
   return (
     <AppShell user={user}>
@@ -32,12 +38,21 @@ export default async function MyDetailsPage() {
             <p className="text-sm text-muted-foreground">There is no staff record linked to your login.</p>
           ) : !loaded?.ready ? (
             <p className="text-sm text-muted-foreground">This page switches on shortly.</p>
-          ) : missing.length === 0 ? (
-            <p className="text-sm text-foreground">Your record has everything HR needs. Thank you.</p>
+          ) : missing.length === 0 && !askQualifications ? (
+            <p className="text-sm text-foreground">
+              {hrHeld.length
+                ? `You've supplied everything asked of you. HR still needs to record: ${hrHeld.map((g) => g.label.toLowerCase()).join(", ")}.`
+                : "Your record has everything HR needs. Thank you."}
+            </p>
           ) : (
             <>
               <h2 className="text-base font-semibold text-foreground">Still missing</h2>
-              <PersonalDetailsSelfForm missing={missing} />
+              <PersonalDetailsSelfForm missing={missing} askQualifications={askQualifications} />
+              {hrHeld.length > 0 && (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  HR will also record: {hrHeld.map((g) => g.label.toLowerCase()).join(", ")}.
+                </p>
+              )}
             </>
           )}
         </Card>

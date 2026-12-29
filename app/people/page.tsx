@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { CalendarCheck, CalendarClock, CalendarX, FileText } from "lucide-react"
+import { CalendarCheck, CalendarClock, CalendarX, FileText, UserPlus } from "lucide-react"
+import { REGISTER_HREF, canStartRegistration } from "@/lib/people/registration-shared"
 import { HR_REPORT_INDEX } from "@/lib/hr-report-shared"
 import { requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
@@ -46,6 +47,14 @@ export default async function PeoplePage() {
         subtitle="Everyone you can see, with their role, site, manager and status. Open a person for their full record."
       />
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">
+        {canStartRegistration(user) && (
+          <Link
+            href={REGISTER_HREF}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 sm:w-auto sm:self-start"
+          >
+            <UserPlus className="size-4" aria-hidden="true" /> Register new person
+          </Link>
+        )}
         {canSeeApprenticeRota(user) && (
           <Link
             href="/people/rota"

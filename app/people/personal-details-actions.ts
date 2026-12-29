@@ -1,5 +1,6 @@
 "use server"
 
+import { saveRegistrationExtras } from "@/lib/people/registration"
 import { revalidatePath } from "next/cache"
 import { requireUser } from "@/lib/access"
 import { canManagePayslips } from "@/lib/access-rules"
@@ -34,8 +35,16 @@ export async function selfSupplyPersonalDetails(_: PersonalActionState, fd: Form
   const user = await requireUser()
   const barber = await getBarberForUser(user.id)
   if (!barber) return { ok: false, error: "We couldn't find your staff record." }
-  const res = await savePersonalDetails(barber.id, readInput(fd), SELF_SOURCE, { id: user.id, name: user.name })
+  const actor = { id: user.id, name: user.name }
+  const res = await savePersonalDetails(barber.id, readInput(fd), SELF_SOURCE, actor)
   if (!res.ok) return res
+  const qualifications = fd.get("qualificationsHeld")
+  if (typeof qualifications === "string" && qualifications.trim()) {
+    // Registration: the person may only fill their own blank qualifications (enforced in writableExtraChanges).
+    const q = await saveRegistrationExtras(barber.id, { qualificationsHeld: qualifications }, SELF_SOURCE, actor)
+    if (!q.ok) return { ok: false, error: q.error }
+    res.changed += q.changed
+  }
   revalidatePath("/my-details")
   revalidatePath("/")
   revalidatePath("/me")
