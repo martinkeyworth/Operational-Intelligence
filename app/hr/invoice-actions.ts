@@ -10,6 +10,7 @@ import { hrWriteBlock } from "@/lib/hr-exception-breach"
 import { retryTerminationInvoice } from "@/lib/breach-routes"
 import { INVOICE_STATUS_LABEL, invoiceState, validateDebtUpdate, validateInvoicePayment, validateIssuerSettings } from "@/lib/termination-invoice-shared"
 import { auditInvoiceOutcome, loadInvoices, recordInvoicePayment, saveIssuer, terminationInvoiceSchemaReady, updatePersonDebt } from "@/lib/termination-invoices"
+import { releaseHeldTerminationInvoice } from "@/lib/termination-invoice-dispatch"
 
 export type InvoiceActionState = { ok: boolean; error?: string; message?: string }
 const fail = (error: string): InvoiceActionState => ({ ok: false, error })
@@ -114,4 +115,29 @@ export async function updatePersonDebtAction(_prev: InvoiceActionState, formData
   })
   revalidatePath(`/people/${barberId}`)
   return { ok: true, message: "Saved." }
+}
+
+export async function releaseHeldInvoiceAction(_prev: InvoiceActionState, formData: FormData): Promise<InvoiceActionState> {
+  const g = await hrGate()
+  if ("error" in g) return fail(g.error ?? "Not allowed.")
+  const invoiceId = Number(formData.get("invoiceId"))
+  const [inv] = Number.isInteger(invoiceId) ? await loadInvoices({ invoiceId }) : []
+  if (!inv) return fail("Invoice not found.")
+  const res = await releaseHeldTerminationInvoice({
+    invoiceId: inv.id,
+    actor: { id: g.user.id, name: g.user.name, email: g.user.email ?? null },
+  })
+  if (!res.ok) return fail(res.error)
+  await audit({
+    barberId: inv.barberId,
+    entity: "termination-invoice",
+    entityId: inv.id,
+    action: "dispatch-released",
+    summary: `Held invoice ${inv.number} released by ${g.user.name}. ${res.result.log.note ?? ""}`,
+    detail: { number: inv.number, decision: res.result.decision, dispatchedTo: res.result.log.dispatchedTo, dispatchedAt: res.result.log.dispatchedAt },
+    actor: g.actor,
+  })
+  revalidatePath(`/people/${inv.barberId}`)
+  revalidatePath("/my-work")
+  return { ok: true, message: `Released. ${res.result.log.note ?? ""}` }
 }
