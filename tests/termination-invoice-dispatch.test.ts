@@ -177,20 +177,20 @@ test("only HR leads can release a held invoice", () => {
 
 test("dispatch log summarises each dispatch state", () => {
   assert.equal(
-    dispatchLogSummary({ status: "held", dispatchedTo: null, dispatchedAt: null }),
-    "Held — HR release required.",
+    dispatchLogSummary({ status: "held", dispatchedTo: null, dispatchedAt: "2026-12-30 12:00" }),
+    "Held — HR release required (logged 2026-12-30 12:00).",
   )
   assert.equal(
     dispatchLogSummary({ status: "emailed", dispatchedTo: "person@example.com", dispatchedAt: "2026-12-30 12:00" }),
-    "Emailed to person@example.com on 2026-12-30 12:00.",
+    "Invoice emailed to person@example.com on 2026-12-30 12:00.",
   )
   assert.equal(
     dispatchLogSummary({ status: "print-and-post", dispatchedTo: null, dispatchedAt: "2026-12-30 12:00" }),
-    "Print and post — action created for the HR owner on 2026-12-30 12:00.",
+    "Print-and-post action raised for HR.",
   )
   assert.equal(
-    dispatchLogSummary({ status: "failed", dispatchedTo: "person@example.com", dispatchedAt: null, error: "SMTP refused" }),
-    "Email failed (SMTP refused). Print-and-post action created.",
+    dispatchLogSummary({ status: "failed", dispatchedTo: "person@example.com", dispatchedAt: "2026-12-30 12:00", error: "SMTP refused" }),
+    "Email send failed: SMTP refused — print-and-post action raised instead (2026-12-30 12:00).",
   )
   assert.match(dispatchStatusLabel("held"), /held/i)
   assert.match(dispatchStatusLabel("emailed"), /emailed/i)
