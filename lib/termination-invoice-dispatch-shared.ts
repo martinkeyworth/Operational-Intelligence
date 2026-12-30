@@ -12,7 +12,7 @@
 //
 // Amounts are never derived here: the invoice already carries the
 // contractual amount from the termination statement.
-import { isSmartAction } from "@/lib/action-smart-shared"
+import { checkSmart } from "@/lib/action-smart-shared"
 import { fmtPence } from "@/lib/breach-shared"
 import type { InvoiceDispatchStatus } from "@/lib/termination-invoice-shared"
 
@@ -99,7 +99,8 @@ export function checkPrintAndPostAction(input: {
   dueDate: string
   ownerUserId: string | null
 }): { ok: boolean; reasons: string[] } {
-  return isSmartAction({ title: input.title, description: input.description, dueDate: input.dueDate, ownerUserId: input.ownerUserId ?? undefined, ownerName: INVOICE_DISPATCH_HR_OWNER_NAME })
+  const result = checkSmart({ title: input.title, description: input.description, checklist: null, dueDate: input.dueDate, ownerUserId: input.ownerUserId })
+  return { ok: result.ok, reasons: result.missing.map((m) => m.element) }
 }
 
 export type InvoiceDispatchLogEntry = {
