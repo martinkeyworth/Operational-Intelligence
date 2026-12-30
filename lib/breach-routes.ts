@@ -8,6 +8,7 @@ import { getOutstandingWages } from "@/lib/wages"
 import { loadEmploymentStatuses } from "@/lib/people/employment-type"
 import { loadBreaches, type BreachRow } from "@/lib/hr-exception-breach"
 import { createInvoiceForTermination, terminationInvoiceSchemaReady, type CreateInvoiceResult } from "@/lib/termination-invoices"
+import { dispatchTerminationInvoice } from "@/lib/termination-invoice-dispatch"
 import {
   STATUS_LABEL,
   buildPolicePack,
@@ -507,7 +508,7 @@ async function raiseTerminationInvoice(
   try {
     if (route === "termination-self-employed" && !(await terminationInvoiceSchemaReady())) return { kind: "none", reason: "The invoice tables have not been created yet." }
     const charge = (g.pack.charge as ChargeResult | undefined) ?? { basis: "app-default" as const, label: "10% of amount owing — app default" }
-    return await createInvoiceForTermination({
+    const created = await createInvoiceForTermination({
       routeId,
       breachId,
       barberId,
@@ -517,6 +518,8 @@ async function raiseTerminationInvoice(
       charge,
       actor,
     })
+    if (created.kind === "created" || created.kind === "exists") await dispatchCreatedInvoice(created.invoiceId, breachId, actor)
+    return created
   } catch (e) {
     console.error("[breach-routes] invoice failed", e)
     return { kind: "error", error: "The termination was recorded but its invoice could not be raised. Use “Raise invoice” on the breach to retry." }
@@ -534,4 +537,17 @@ export async function retryTerminationInvoice(routeId: number, actor: { id: stri
   const noticeDate = r.notice_date ? new Date(r.notice_date as string).toISOString().slice(0, 10) : londonToday()
   const g = await generate(b, "termination-self-employed", { asOf: noticeDate, bankEvidence: null, noticeDate })
   return raiseTerminationInvoice(routeId, b.id, barberId, "termination-self-employed", g, actor)
+}
+
+/** Dispatch a freshly created termination invoice (email, print and post, or held on the fraud route). A dispatch problem never undoes the termination. */
+async function dispatchCreatedInvoice(invoiceId: number, breachId: number, actor: { id: string; name: string }) {
+  const breachType = await db
+    .execute(sql`select breach_type from breaches where id = ${breachId}`)
+    .then((res) => String(rowsOf(res)[0]?.breach_type ?? ""))
+    .catch(() => "")
+  try {
+    await dispatchTerminationInvoice({ invoiceId, breachType: breachType || null, actor })
+  } catch (e) {
+    console.error("[breach-routes] invoice dispatch failed", e)
+  }
 }

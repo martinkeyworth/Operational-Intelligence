@@ -20,7 +20,7 @@ const ACTION_VERBS = new Set(
     "confirm", "connect", "contact", "correct", "create", "decide", "define", "deliver", "draft", "drive", "email",
     "enter", "escalate", "file", "fill", "finalise", "finish", "fix", "get", "hire", "hold", "implement", "interview",
     "introduce", "investigate", "issue", "launch", "list", "load", "log", "meet", "move", "notify", "obtain", "onboard",
-    "order", "pay", "plan", "post", "prepare", "present", "produce", "publish", "raise", "reallocate", "recalculate",
+    "order", "pay", "plan", "post", "prepare", "present", "print", "produce", "publish", "raise", "reallocate", "recalculate",
     "reconcile", "record", "recover", "recruit", "reduce", "refund", "register", "reissue", "remove", "renew",
     "replace", "report", "request", "resolve", "review", "run", "schedule", "send", "set", "settle", "share", "sign",
     "source", "start", "stop", "submit", "train", "transfer", "update", "upload", "verify", "write",
