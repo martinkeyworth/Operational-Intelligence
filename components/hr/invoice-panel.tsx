@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import {
   recordInvoicePaymentAction,
+  releaseHeldInvoiceAction,
   retryInvoiceAction,
   saveIssuerSettingsAction,
   updatePersonDebtAction,
@@ -19,9 +20,10 @@ import { fmtPence } from "@/lib/breach-shared"
 import {
   BANK_DETAILS_MISSING,
   DEBT_STATUS_LABEL,
+  dispatchStatusLabel,
   EXTERNAL_DEBT_NO_INVOICE,
   INVOICE_ESCALATION_COPY,
-  INVOICE_NO_SEND,
+  INVOICE_DISPATCH_NOTE,
   INVOICE_SETTINGS_PATH,
   INVOICE_STATUS_LABEL,
   ISSUER_FIELDS,
@@ -95,6 +97,7 @@ function InvoiceCard({ invoice, bankComplete, canWrite, today }: { invoice: Invo
       <p className="text-sm text-muted-foreground">
         Breach {invoice.breachRef} · invoice date {invoice.invoiceDate} · due {invoice.dueDate} · raised by {invoice.createdByName}
       </p>
+      {invoice.dispatchStatus && <p className="text-sm text-muted-foreground">Dispatch: {dispatchStatusLabel(invoice.dispatchStatus)}{invoice.dispatchNote ? " - " + invoice.dispatchNote : ""}}</p>}
       <ul className="flex flex-col gap-1 text-sm">
         {invoice.lines.map((l, i) => (
           <li key={i} className="flex flex-col">
@@ -119,6 +122,7 @@ function InvoiceCard({ invoice, bankComplete, canWrite, today }: { invoice: Invo
           </ul>
         </div>
       )}
+      {canWrite && invoice.dispatchStatus === "held" && <ReleaseForm invoiceId={invoice.id} />}
       {canWrite && invoice.balancePence > 0 && <PaymentForm invoice={invoice} today={today} />}
     </article>
   )
@@ -159,7 +163,7 @@ export function InvoicePanel({
   return (
     <section id="invoices" aria-labelledby="invoices-title" className="flex scroll-mt-24 flex-col gap-3 rounded-lg border border-border bg-card p-4">
       <h2 id="invoices-title" className="text-base font-semibold text-foreground">Termination invoices</h2>
-      <p className="text-sm text-muted-foreground">Raised automatically when a self-employed termination is issued. {INVOICE_NO_SEND}</p>
+      <p className="text-sm text-muted-foreground">Raised automatically when a self-employed termination is issued. {INVOICE_DISPATCH_NOTE}</p>
       {writeBlock && <p className="text-sm text-muted-foreground">{writeBlock}</p>}
       {invoices.map((inv) => (
         <InvoiceCard key={inv.id} invoice={inv} bankComplete={bankComplete} canWrite={!writeBlock} today={today} />
@@ -267,4 +271,18 @@ export function IssuerSettingsForm({ settings, writeBlock }: { settings: IssuerS
       </Button>
     </form>
   )
+}
+
+
+function ReleaseForm({ invoiceId }: { invoiceId: number }) {
+  const [state, action, pending] = useInvoiceAction(releaseHeldInvoiceAction)
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="invoiceId" value={invoiceId} />
+      <p className="text-sm text-muted-foreground">Held for HR release — the invoice has not been sent.</p>
+      <Msg state={state} />
+      <Button type="submit" variant="outline" size="sm" disabled={pending} className="w-full sm:w-auto sm:self-start">{pending ? "Releasing…" : "Release and send"}</Button>
+    </form>
+  )
+}
 }
