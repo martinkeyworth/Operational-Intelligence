@@ -97,7 +97,7 @@ function InvoiceCard({ invoice, bankComplete, canWrite, today }: { invoice: Invo
       <p className="text-sm text-muted-foreground">
         Breach {invoice.breachRef} · invoice date {invoice.invoiceDate} · due {invoice.dueDate} · raised by {invoice.createdByName}
       </p>
-      {invoice.dispatchStatus && <p className="text-sm text-muted-foreground">Dispatch: {dispatchStatusLabel(invoice.dispatchStatus)}{invoice.dispatchNote ? " - " + invoice.dispatchNote : ""}}</p>}
+      {invoice.dispatchStatus && <p className="text-sm text-muted-foreground">Dispatch: {dispatchStatusLabel(invoice.dispatchStatus)}{invoice.dispatchNote ? " - " + invoice.dispatchNote : ""}</p>}
       <ul className="flex flex-col gap-1 text-sm">
         {invoice.lines.map((l, i) => (
           <li key={i} className="flex flex-col">
