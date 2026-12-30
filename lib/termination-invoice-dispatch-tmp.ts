@@ -22,8 +22,8 @@ import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { actions } from "@/lib/db/schema"
 import { sendEmail } from "@/lib/email"
-import { addDays } from "@/lib/date"
-import { getInvoiceById, invoicePdf, loadIssuer } from "@/lib/termination-invoices"
+import { addDays } from "@/lib/breach-routes-shared"
+import { loadInvoices, invoicePdf, loadIssuer } from "@/lib/termination-invoices"
 import type { InvoiceDispatchStatus } from "@/lib/termination-invoice-shared"
 import {
   buildPrintAndPostAction,
@@ -202,7 +202,7 @@ export async function dispatchTerminationInvoice(input: {
 }): Promise<InvoiceDispatchResult | null> {
   let invoice
   try {
-    invoice = await getInvoiceById(input.invoiceId)
+    invoice = (await loadInvoices({ invoiceId: input.invoiceId }))[0]
   } catch {
     return null
   }
