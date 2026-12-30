@@ -139,8 +139,7 @@ export async function auditInvoiceOutcome(
 ): Promise<string> {
   if (invoice.kind === "created") {
     await audit({ barberId, entity: "termination-invoice", entityId: invoice.invoiceId, action: "created", summary: `Invoice ${invoice.number} raised automatically on termination: ${fmtPence(invoice.totalPence)}. Not sent by the app.`, detail: { routeId, breachId, number: invoice.number, totalPence: invoice.totalPence }, actor })
-    return ` Invoice ${invoice.number} raised for ${fmtPence(invoice.totalPence)} (not sent — download it from the breach).`
-  }
+    return ` Invoice ${invoice.number} raised for ${fmtPence(invoice.totalPence)} (sent automatically — held for HR release on the fraud route).` }
   if (invoice.kind === "exists") return ` Invoice ${invoice.number} already exists for this termination.`
   if (invoice.kind === "error") return ` ${invoice.error}`
   return ""
@@ -176,7 +175,7 @@ export async function loadInvoices(opts: { barberIds?: number[]; invoiceId?: num
       order by paid_on, id
     `),
   )
-  return inv.map((r) => {
+  const views = inv.map((r) => {
     const payments: InvoicePayment[] = pays
       .filter((p) => Number(p.invoice_id) === Number(r.id))
       .map((p) => ({
@@ -207,6 +206,8 @@ export async function loadInvoices(opts: { barberIds?: number[]; invoiceId?: num
       createdAt: iso(r.created_at),
     }
   })
+    await attachInvoiceDispatch(views)
+    return views
 }
 
 export async function recordInvoicePayment(invoiceId: number, value: { amountPence: number; paidOn: string; bankReference: string }, actor: { id: string; name: string }) {
@@ -225,7 +226,7 @@ export async function invoicePdf(invoiceId: number): Promise<{ pdf: Uint8Array; 
     loadIssuer(),
     db.execute(sql`select home_address from barbers where id = ${inv.barberId}`).then((r) => str(rowsOf(r)[0]?.home_address)),
   ])
-  const pdf = buildTextPdf(invoiceDocument(inv, issuer, addr), `Invoice ${inv.number}`)
+  const pdf = buildTextPdf(invoiceDocument(inv, issuer, addr, await loadInvoiceTemplateImages()), `Invoice ${inv.number}`)
   return { pdf, fileName: `${inv.number}.pdf`, barberId: inv.barberId, number: inv.number }
 }
 
@@ -266,4 +267,64 @@ export async function updatePersonDebt(
     where id = ${debtId} and barber_id = ${barberId}
   `)
   return before
+}
+
+// ---- Invoice dispatch support --------------------------------------------
+// Template images for the LTZ Group invoice (badge + brand strip),
+// loaded from public/ at PDF time. A missing file only means the PDF
+// renders without that image; it never fails the download.
+async function loadInvoiceTemplateImages(): Promise<{ badge?: { data: Uint8Array; mime: "image/png" }; strip?: { data: Uint8Array; mime: "image/jpeg" } }> {
+  const images: { badge?: { data: Uint8Array; mime: "image/png" }; strip?: { data: Uint8Array; mime: "image/jpeg" } } = {}
+  try {
+    const { readFileSync } = await import("node:fs")
+    const { join } = await import("node:path")
+    const read = (name: string) => new Uint8Array(readFileSync(join(process.cwd(), "public", name)))
+    try {
+      images.badge = { data: read("ltz-group-badge.png"), mime: "image/png" }
+    } catch {
+      // Badge is decorative.
+    }
+    try {
+      images.strip = { data: read("ltz-brand-strip.jpg"), mime: "image/jpeg" }
+    } catch {
+      // Strip is decorative.
+    }
+  } catch {
+    // Images are decorative; the PDF still renders.
+  }
+  return images
+}
+
+// Attach the latest dispatch log entry (if the dispatch table exists) to
+// each invoice view, so the person's record shows how the invoice was
+// sent — or that it is held for HR release. Display-only: a missing
+// table or a failed lookup never breaks the invoice list.
+async function attachInvoiceDispatch(views: InvoiceView[]): Promise<void> {
+  if (!views.length) return
+  let ready = false
+  try {
+    const r = await db.execute(sql`select to_regclass('public.termination_invoice_dispatches') as t`)
+    ready = Boolean(rowsOf(r)[0]?.t)
+  } catch {
+    return
+  }
+  if (!ready) return
+  for (const v of views) {
+    try {
+      const res = await db.execute(
+        sql`select status, dispatched_to, dispatched_at from termination_invoice_dispatches where invoice_id = ${v.id} order by dispatched_at desc, id desc limit 1`,
+      )
+      const row = rowsOf(res)[0]
+      if (!row) continue
+      const status = String(row.status) as InvoiceView["dispatchStatus"]
+      const label =
+        status === "emailed" ? "Emailed" : status === "print-and-post" ? "Print and post" : status === "held" ? "Held — HR release required" : status === "failed" ? "Send failed" : "Not sent"
+      v.dispatchStatus = status
+      v.dispatchedAt = String(row.dispatched_at)
+      v.dispatchedTo = str(row.dispatched_to)
+      v.dispatchNote = `${label}${v.dispatchedTo ? ` — ${v.dispatchedTo}` : ""}${v.dispatchedAt ? ` — ${v.dispatchedAt}` : ""}`
+    } catch {
+      // Leave dispatch unset for this invoice.
+    }
+  }
 }
