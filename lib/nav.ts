@@ -53,6 +53,7 @@ import {
 } from "./content-upload-shared"
 import { canSeeFeedHealth, canSeeFeeds } from "./feeds/access-shared"
 import { canSeeRaid } from "./raid/raid-shared"
+import { canConfirmAreaWeek } from "./lead-routing-shared"
 
 export type NavUser = {
   email?: string
@@ -358,6 +359,10 @@ export function buildNavSections(user: NavUser): NavSection[] {
       { href: "/feeds/sources", label: "Feed sources", icon: Inbox, group: "Data feeds" },
       ...(canSeeFeedHealth(feedViewer) ? [{ href: "/feeds/queue", label: "Queue health", icon: ShieldAlert, group: "Data feeds" }] : []),
     )
+  }
+
+  if (user.canViewDashboard || canConfirmAreaWeek({ email: user.email ?? "", isOwner: !!user.isOwner }, "Marketing")) {
+    programmeItems.push({ href: "/social", label: "Social and brands", icon: LayoutGrid, group: "Data feeds" })
   }
 
   if (user.canViewDashboard || user.isOwner || user.isHrLead) {

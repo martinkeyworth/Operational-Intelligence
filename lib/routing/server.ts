@@ -19,6 +19,8 @@ import type { CpdConfirmAction } from "@/lib/cpd-chase-summary-shared"
 import { routePayConfirmSide } from "@/lib/routing/routing-shared"
 import { loadNmwReport } from "@/lib/nmw/server"
 import { buildNmwHrActions } from "@/lib/nmw/hr-actions-shared"
+import { shortfallActions } from "@/lib/social/cadence-shared"
+import { lastClosedWeekEnding, loadSocialClose, socialSchemaReady } from "@/lib/social/store"
 import { invoiceEscalations } from "@/lib/termination-invoice-shared"
 import { loadInvoices, terminationInvoiceSchemaReady } from "@/lib/termination-invoices"
 import { ageOf, attachLinks, escalationItems, stampDates, type ActionRaidLink, type AgedItem } from "@/lib/routing/ageing-shared"
@@ -374,6 +376,19 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
       if (await terminationInvoiceSchemaReady()) items.push(...invoiceEscalations(await loadInvoices(), dir))
     } catch (e) {
       console.error("[routing] invoice escalations failed", e)
+    }
+  }
+
+  // Social cadence: each short line at the last weekly close → Marketing lead only. No email.
+  if (!opts.payslipsFor) {
+    try {
+      if (await socialSchemaReady()) {
+        const closed = lastClosedWeekEnding(todayIso())
+        const close = await loadSocialClose(closed)
+        items.push(...shortfallActions(close.lines, closed, dir, todayIso()))
+      }
+    } catch (e) {
+      console.error("[routing] social cadence items failed", e)
     }
   }
 

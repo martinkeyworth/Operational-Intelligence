@@ -14,6 +14,8 @@ import { sanitizeStoredAiText } from "@/lib/muse/sanitize-shared"
 import { getOrCreateReport } from "@/lib/reporting"
 import { fmtWeekLong, getReportWeekFigures } from "@/lib/data"
 import { reportScorecard } from "@/lib/numbers-shared"
+import { ReportSocialSection } from "@/components/social/report-social-section"
+import { loadSocialClose, socialSchemaReady } from "@/lib/social/store"
 
 const gbp = (n: number) =>
   `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -57,6 +59,7 @@ export default async function ReportPage({
 
   const figures = await getReportWeekFigures(week)
   const scorecard = reportScorecard(figures)
+  const socialClose = (await socialSchemaReady()) ? await loadSocialClose(week).catch(() => null) : null
 
   const isCosmin = user.email.toLowerCase().startsWith("cosmin@")
   const isMartin = user.email.toLowerCase().startsWith("martin@")
@@ -176,6 +179,8 @@ export default async function ReportPage({
             </div>
           )}
         </Card>
+
+        <ReportSocialSection close={socialClose} weekEnding={week} />
 
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-foreground">
