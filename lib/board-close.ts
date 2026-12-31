@@ -17,6 +17,9 @@ export type BoardCloseView = {
   exception: MissingReportException | null
   gate: GenerationGate
   acceptance: PartialCloseAcceptance | null
+  /** Site weeks the COO confirmed with exceptions: they feed the close but
+   *  always carry the red flag until the site manager confirms. */
+  exceptionFlags: { key: string; label: string; detail: string }[]
 }
 
 /** Read-only: the week's close state for the leadership view. */
@@ -43,5 +46,6 @@ export async function loadBoardClose(weekEnding: string, now = new Date()): Prom
     }),
     gate: evaluateGeneration(status.outstanding, acceptance),
     acceptance,
+    exceptionFlags: status.exceptionFlags.map((i) => ({ key: i.key, label: i.label, detail: i.detail })),
   }
 }

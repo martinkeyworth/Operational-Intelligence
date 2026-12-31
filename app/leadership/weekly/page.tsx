@@ -17,6 +17,7 @@ import { loadBoardClose } from "@/lib/board-close"
 import { COO_EMAIL } from "@/lib/access-types"
 import { loadWeekVarianceSummary } from "@/lib/takings-variance"
 import { TakingsVarianceClose } from "@/components/takings-variance-close"
+import { OverrideFlagBadge } from "@/components/override-flag-badge"
 
 export const metadata = { title: "Weekly leadership view" }
 export const dynamic = "force-dynamic"
@@ -71,6 +72,23 @@ export default async function LeadershipWeeklyPage({
               acceptance={close.acceptance}
               canAccept={user.email.toLowerCase() === COO_EMAIL}
             />
+          )}
+
+          {close && close.exceptionFlags.length > 0 && (
+            <Section
+              title="Confirmed with exceptions — COO override"
+              description="These site weeks feed the close and board report, but stay red-flagged until the site manager confirms the week."
+            >
+              <ul className="flex flex-col gap-2">
+                {close.exceptionFlags.map((f) => (
+                  <li key={f.key} className="flex flex-col gap-1 rounded-md border border-destructive bg-destructive/10 px-3 py-2">
+                    <OverrideFlagBadge />
+                    <p className="text-sm font-medium text-foreground">{f.label}</p>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{f.detail}</p>
+                  </li>
+                ))}
+              </ul>
+            </Section>
           )}
 
           <Section

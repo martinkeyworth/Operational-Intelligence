@@ -14,6 +14,9 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ConfirmSiteDialog } from "@/components/confirm-site-dialog"
+import { OverrideFlagBadge } from "@/components/override-flag-badge"
+import { loadActiveOverride } from "@/lib/confirm-exceptions"
+import { exceptionSummary } from "@/lib/confirm-exceptions-shared"
 import { BooksyImportHistory } from "@/components/booksy/booksy-import-history"
 import { loadSiteWeekImport } from "@/lib/booksy/import"
 import { getSiteConfirmReview } from "@/lib/site-confirm-review"
@@ -101,6 +104,7 @@ export default async function SiteDetailPage({
     isTraining && week
       ? await getTrainingConfirmation(siteId, week)
       : { entered: false, confirmed: false, confirmedBy: null }
+  const activeOverride = week ? await loadActiveOverride(siteId, week) : null
 
   return (
     <AppShell user={user}>
@@ -146,6 +150,18 @@ export default async function SiteDetailPage({
       </PageHeader>
 
       <div className="space-y-6 px-5 py-6 md:px-8">
+        {activeOverride && siteWeek?.confirmed && (
+          <section role="status" className="flex flex-col gap-2 rounded-lg border border-destructive bg-destructive/10 p-4">
+            <OverrideFlagBadge />
+            <p className="text-pretty text-sm leading-relaxed text-foreground">
+              {activeOverride.actorName} confirmed this week on the site manager&apos;s behalf:{" "}
+              {exceptionSummary(activeOverride)}.{activeOverride.note ? ` ${activeOverride.note}` : ""}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              The site manager&apos;s own confirmation is still outstanding. The flag clears only when they confirm.
+            </p>
+          </section>
+        )}
         {booksyRows.length > 0 && (
           <BooksyImportHistory
             rows={booksyRows}

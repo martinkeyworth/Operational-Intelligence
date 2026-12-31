@@ -116,6 +116,10 @@ export async function loadRoutedItems(opts: { payslipsFor?: string[] } = {}): Pr
     weekLabel = status.weekLabel
     for (const s of status.outstanding)
       items.push(routeSubmission({ key: s.key, label: s.label, detail: s.detail, href: submissionHref(s, week) }, dir))
+    // A COO-overridden week stays outstanding for its own manager (to clear the
+    // flag) without blocking the close: routed here, absent from status.outstanding.
+    for (const f of status.flagClearingItems)
+      items.push(routeSubmission({ key: f.key, label: f.label, detail: f.detail, href: `/my-site/${f.siteId}?week=${f.weekEnding}` }, dir))
   }
 
   // Holidays (pending approvals)

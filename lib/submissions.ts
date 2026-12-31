@@ -21,6 +21,8 @@ import { CEO_EMAIL } from "@/lib/access-types"
 import { siteManagerLabel } from "@/lib/canonical-sites-shared"
 import { normalizeSiteName } from "@/lib/brands"
 import { isChaseable } from "@/lib/lead-routing-shared"
+import { confirmationItemState, flagClearingItem } from "@/lib/confirm-exceptions-shared"
+import { loadActiveOverrides, overrideKey } from "@/lib/confirm-exceptions"
 import {
   aggregateSubmissions,
   type SubmissionUnitItem,
@@ -85,6 +87,10 @@ export type SubmissionItem = {
    *  not fresh data entry. Lets leadership tell "awaiting sign-off" apart from
    *  "nothing entered" on the submissions board. */
   awaitingConfirmation: boolean
+  /** True when the COO confirmed this site week with exceptions and the site
+   *  manager has not yet confirmed it. The week counts as submitted (it feeds
+   *  the close and board report) but always carries this red flag. */
+  exceptionFlag?: boolean
   /** Units entered/expected on this line (e.g. barbers entered). Omitted
    *  lines count as one unit, entered when submitted. */
   entered?: number
@@ -125,6 +131,12 @@ export type SubmissionSummary = {
   overdueCount: number
   /** Sites whose confirmation deadline moved because they were closed. */
   closureWeeks: ConfirmationDeadline[]
+  /** Items carrying the COO-override red flag. They are NOT outstanding (they do
+   *  not block the close), but the site manager's own confirmation is still due
+   *  to clear the flag, so they are listed here until it is recorded. */
+  exceptionFlags: SubmissionItem[]
+  /** The manager's pending "confirm to clear the flag" prompts for those items. */
+  flagClearingItems: { key: string; label: string; detail: string; weekEnding: string; siteId: number }[]
 }
 
 /** Build the full submission status for a given week. */
@@ -207,6 +219,7 @@ export async function getSubmissionStatus(
       ),
   ])
 
+  const activeOverrides = await loadActiveOverrides({ weekEnding: week })
   const reportingBySite = new Map(
     takingsRows.map((r) => [r.siteId, Number(r.count)]),
   )
@@ -296,19 +309,26 @@ export async function getSubmissionStatus(
       // actually in — you cannot validly sign off a week with no figures.
       const confirmed = confirmedSites.has(s.id)
       const confirmationValid = confirmed && takingsSubmitted
+      const state = confirmationItemState({
+        confirmed,
+        takingsSubmitted,
+        activeOverride: activeOverrides.get(overrideKey(s.id, week)) ?? null,
+        plainDetail: confirmationValid
+          ? "Confirmed"
+          : confirmed
+            ? "Confirmed but takings missing"
+            : "Not confirmed",
+      })
       items.push({
         key: `confirm-${s.id}`,
         category: "Confirmation",
         label: `${s.name} — weekly confirmation`,
         ownerRole: "Functional Leader",
         siteId: s.id,
-        submitted: confirmationValid,
-        awaitingConfirmation: takingsSubmitted && !confirmed,
-        detail: confirmationValid
-          ? "Confirmed"
-          : confirmed
-            ? "Confirmed but takings missing"
-            : "Not confirmed",
+        submitted: state.submitted,
+        awaitingConfirmation: state.awaitingConfirmation,
+        exceptionFlag: state.exceptionFlag || undefined,
+        detail: state.detail,
       })
     }
 
@@ -463,6 +483,14 @@ export async function getSubmissionStatus(
     overdue,
     overdueCount: overdue.length,
     closureWeeks,
+    exceptionFlags: items.filter((i) => i.exceptionFlag),
+    flagClearingItems: items
+      .filter((i) => i.exceptionFlag && i.siteId != null)
+      .flatMap((i) => {
+        const o = activeOverrides.get(overrideKey(i.siteId as number, week))
+        const name = siteRows.find((s) => s.id === i.siteId)?.name ?? "site"
+        return o ? [flagClearingItem(o, name)] : []
+      }),
   }
 }
 
