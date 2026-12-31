@@ -16,7 +16,7 @@ import { HolidayEntitlementCard } from "@/components/holiday-entitlement-card"
 import { getHolidayRecord } from "@/lib/holiday"
 import { loadVleRecord } from "@/lib/vle/vle-review"
 import { loginPersonFor, requestHistoryFor } from "@/lib/pay-confirm-request"
-import { maskEmail, requestWeeks } from "@/lib/pay-confirm-request-shared"
+import { forceSendWeek, maskEmail, requestWeeks } from "@/lib/pay-confirm-request-shared"
 import { RotaWeek } from "@/components/rota-week"
 import { isCalendarConfigured } from "@/lib/google-calendar"
 import { getBarberForUser, getTeamMemberDetail } from "@/lib/team"
@@ -162,9 +162,10 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
       ? `Fixed amount, ${basis.frequency}. Due = the recorded amount each period.`
       : `Percentage of confirmed takings${basis.frequencyAssumed ? " (weekly, assumed)" : `, ${basis.frequency}`}. Due = % × confirmed takings; unconfirmed weeks are a data gap, never £0.`
     : `Not assessed: ${basis.reason}`
-  const ownerRequestWeeks = user.isOwner && timeline ? requestWeeks(timeline.weeks) : []
+  const ownerRequestWeeks = (user.isOwner || isHr) && timeline ? requestWeeks(timeline.weeks) : []
+  const forceSend = isHr && timeline ? { weekEnding: forceSendWeek(timeline.weeks) } : null
   const requestInfo =
-    user.isOwner && timeline
+    (user.isOwner || isHr) && timeline
       ? await Promise.all([loginPersonFor(barberId), requestHistoryFor([barberId])]).then(([login, hist]) => ({
           weeks: ownerRequestWeeks,
           email: login?.loginEmail ?? null,
@@ -436,7 +437,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
             {payslips && <PayslipsCard barberId={barberId} payslips={payslips} isHr={isHr} isSelf={isSelf} />}
             {summaryPeriods && <PayrollSummaryHistory periods={summaryPeriods} />}
             {timeline && <PayTimeline t={timeline} />}
-            {user.isOwner && requestInfo && (
+            {requestInfo && (
               <div className="rounded-lg border border-border bg-card p-4">
                 <h3 className="mb-1 text-sm font-semibold text-foreground">Pay-confirmation request</h3>
                 <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
@@ -449,6 +450,8 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
                   outstanding={requestInfo.weeks.length}
                   maskedRecipient={requestInfo.email ? maskEmail(requestInfo.email) : null}
                   history={requestInfo.history}
+                  showStandard={user.isOwner}
+                  forceSend={forceSend}
                 />
               </div>
             )}

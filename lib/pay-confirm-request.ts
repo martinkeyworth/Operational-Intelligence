@@ -5,6 +5,7 @@ import { hrAuditLog } from "@/lib/db/schema"
 import {
   EXTERNAL_REQUEST_ACTION,
   EXTERNAL_REQUEST_ENTITY,
+  FORCE_SEND_ACTION,
   PAY_CONFIRM_REQUEST_KIND,
   mergeRequestHistory,
   type RequestHistoryEntry,
@@ -59,12 +60,35 @@ export async function recordExternalRequest(
   return { id: row.id, at: row.createdAt.toISOString() }
 }
 
-/** Full request history per barber: app-sent emails + externally logged entries, most recent first. */
+/** Append-only record of an HR force-send. Throws on failure so the UI never shows a false success. */
+export async function recordForceSend(
+  barberId: number,
+  entry: { weekEnding: string; emailLogId: number | null; sent: boolean; error: string | null; actor: { id: string; name: string } },
+): Promise<{ id: number; at: string }> {
+  const [row] = await db
+    .insert(hrAuditLog)
+    .values({
+      barberId,
+      entity: EXTERNAL_REQUEST_ENTITY,
+      entityId: `${barberId}|${entry.weekEnding}`,
+      action: FORCE_SEND_ACTION,
+      summary: `Pay-confirmation request force-sent by HR (override) for week ending ${entry.weekEnding}${
+        entry.sent ? "" : ` — send failed: ${entry.error ?? "unknown"}`
+      }`,
+      detail: { weekEnding: entry.weekEnding, emailLogId: entry.emailLogId, sent: entry.sent, error: entry.error, override: true },
+      actorUserId: entry.actor.id,
+      actorName: entry.actor.name,
+    })
+    .returning({ id: hrAuditLog.id, createdAt: hrAuditLog.createdAt })
+  return { id: row.id, at: row.createdAt.toISOString() }
+}
+
+/** Full request history per barber: app-sent emails + externally logged entries + HR force-sends, most recent first. */
 export async function requestHistoryFor(barberIds: number[]): Promise<Map<number, RequestHistoryEntry[]>> {
   const out = new Map<number, RequestHistoryEntry[]>()
   if (barberIds.length === 0) return out
   const idList = sql.join(barberIds.map((id) => sql`${id}`), sql`, `)
-  const [app, ext] = await Promise.all([
+  const [app, ext, forced] = await Promise.all([
     rows(sql`
       select b.id as barber_id, l.id, l.status, l.created_at, l.kind
       from barbers b
@@ -75,6 +99,11 @@ export async function requestHistoryFor(barberIds: number[]): Promise<Map<number
       select barber_id, id, detail, summary, actor_name, created_at
       from hr_audit_log
       where entity = ${EXTERNAL_REQUEST_ENTITY} and action = ${EXTERNAL_REQUEST_ACTION}
+        and barber_id in (${idList})`),
+    rows(sql`
+      select barber_id, id, detail, actor_name, created_at
+      from hr_audit_log
+      where entity = ${EXTERNAL_REQUEST_ENTITY} and action = ${FORCE_SEND_ACTION}
         and barber_id in (${idList})`),
   ])
   for (const id of barberIds) {
@@ -99,7 +128,21 @@ export async function requestHistoryFor(barberIds: number[]): Promise<Map<number
           loggedBy: String(x.actor_name ?? ""),
         }
       })
-    out.set(id, mergeRequestHistory(a, e))
+    const f = forced
+      .filter((x) => Number(x.barber_id) === id)
+      .map((x) => {
+        const d = (x.detail ?? {}) as { weekEnding?: unknown; emailLogId?: unknown; sent?: unknown }
+        return {
+          source: "override" as const,
+          id: Number(x.id),
+          at: new Date(String(x.created_at)).toISOString(),
+          weekEnding: typeof d.weekEnding === "string" ? d.weekEnding : "",
+          triggeredBy: String(x.actor_name ?? ""),
+          emailLogId: typeof d.emailLogId === "number" ? d.emailLogId : null,
+          sent: d.sent === true,
+        }
+      })
+    out.set(id, mergeRequestHistory(a, e, f))
   }
   return out
 }
