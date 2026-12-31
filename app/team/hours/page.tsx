@@ -155,7 +155,7 @@ export default async function HoursPage({
               initialNote={week.record?.note ?? null}
               contractedHours={week.contractedHours}
               under18={week.under18}
-              canConfirm={weekEnding <= today}
+              today={today}
               employedDates={employedDates}
             />
           ) : (

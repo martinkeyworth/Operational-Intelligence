@@ -18,6 +18,7 @@ import {
 import { calculateWageRecord } from "@/lib/wages"
 import { dayOfWeek, isIsoDate, weekDates, weekEndingFor } from "@/lib/rota-shared"
 import { isDayKind, summariseWeek, validateDay, type HoursDay } from "@/lib/hours-shared"
+import { workingWeekStatus } from "@/lib/working-week-shared"
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -50,8 +51,6 @@ export async function saveWeeklyHours(formData: FormData): Promise<Result> {
     return { ok: false, error: "You can't record hours for a future week." }
 
   const confirm = str(formData, "intent") === "confirm"
-  if (confirm && weekEnding > today)
-    return { ok: false, error: "You can confirm the week once it has finished (Saturday)." }
 
   const existing = await getHoursRow(barberId, weekEnding)
   if (existing?.status === "confirmed")
@@ -96,6 +95,11 @@ export async function saveWeeklyHours(formData: FormData): Promise<Result> {
     const err = validateDay(day)
     if (err) return { ok: false, error: `${date}: ${err}` }
     days.push(day)
+  }
+
+  if (confirm) {
+    const working = workingWeekStatus(days, today)
+    if (!working.complete) return { ok: false, error: working.message ?? "The working week isn't complete yet." }
   }
 
   const contractedHours = await contractedHoursFor(barberId, weekEnding)
