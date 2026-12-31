@@ -1306,6 +1306,56 @@ export const payslipImportBatches = pgTable("payslip_import_batches", {
   completedAt: timestamp("completed_at"),
 })
 
+// --- Accountant payroll-summary import ----------------------------------------
+// Created by scripts/payroll-summary-import.sql. Separate from the TaxAssist
+// payslip import above. Every period row is historical and summary-derived
+// (CHECK constraints): never a payslip, never chased, never NMW/compliance input.
+
+export const payrollSummaryBatches = pgTable("payroll_summary_batches", {
+  id: serial("id").primaryKey(),
+  sourceFilename: text("source_filename").notNull(),
+  sourceLabel: text("source_label").notNull().default("LTZ Barbers Ltd Employee Pay Details"),
+  importedByUserId: text("imported_by_user_id"),
+  importedByName: text("imported_by_name").notNull(),
+  importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),
+  totalRows: integer("total_rows").notNull().default(0),
+  createdCount: integer("created_count").notNull().default(0),
+  duplicateCount: integer("duplicate_count").notNull().default(0),
+  unmatchedCount: integer("unmatched_count").notNull().default(0),
+  errorCount: integer("error_count").notNull().default(0),
+  totalGrossPay: numeric("total_gross_pay").notNull().default("0"),
+  totalIncomeTax: numeric("total_income_tax").notNull().default("0"),
+  totalEmployeeNic: numeric("total_employee_nic").notNull().default("0"),
+  totalEmployerNic: numeric("total_employer_nic").notNull().default("0"),
+  totalNetPay: numeric("total_net_pay").notNull().default("0"),
+  report: jsonb("report"),
+})
+
+export const payrollSummaryPeriods = pgTable(
+  "payroll_summary_periods",
+  {
+    id: serial("id").primaryKey(),
+    personId: integer("person_id").notNull(),
+    taxYear: text("tax_year").notNull(),
+    periodType: text("period_type").notNull(),
+    periodNumber: integer("period_number").notNull(),
+    payDate: date("pay_date").notNull(),
+    grossPay: numeric("gross_pay").notNull(),
+    incomeTax: numeric("income_tax").notNull(),
+    employeeNic: numeric("employee_nic").notNull(),
+    employerNic: numeric("employer_nic").notNull(),
+    netPay: numeric("net_pay").notNull(),
+    batchId: integer("batch_id").notNull(),
+    source: text("source").notNull().default("accountant_payroll_summary"),
+    sourceLabel: text("source_label").notNull().default("LTZ Barbers Ltd Employee Pay Details"),
+    isHistorical: boolean("is_historical").notNull().default(true),
+    isSummaryDerived: boolean("is_summary_derived").notNull().default(true),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("payroll_summary_periods_person_period_uniq").on(t.personId, t.taxYear, t.periodType, t.periodNumber)],
+)
+
 // --- Stage 7: apprentice paid holiday entitlement ---------------------------
 // Created by scripts/stage-7-migration.sql (NOT applied until Martin approves).
 

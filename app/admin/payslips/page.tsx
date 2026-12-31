@@ -61,6 +61,12 @@ export default async function AdminPayslipsPage({
         >
           <Upload className="h-4 w-4" aria-hidden /> Bulk import
         </Link>
+        <Link
+          href="/admin/payslips/import-summary"
+          className="inline-flex h-9 items-center gap-2 rounded-md border border-input bg-background px-4 text-sm font-medium hover:bg-muted"
+        >
+          <Upload className="h-4 w-4" aria-hidden /> Import payroll summary
+        </Link>
       </PageHeader>
 
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">

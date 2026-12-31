@@ -41,6 +41,13 @@ export default async function PayslipImportPage() {
         >
           <ArrowLeft className="h-4 w-4" aria-hidden /> Back to Payslips
         </Link>
+        <p className="text-sm text-muted-foreground">
+          Importing the accountant&apos;s payroll summary (LTZ Barbers Ltd Employee Pay Details) instead?{" "}
+          <Link href="/admin/payslips/import-summary" className="font-medium text-primary underline-offset-4 hover:underline">
+            Use the payroll-summary import
+          </Link>
+          . It stores historical summary periods, not payslips.
+        </p>
         <PayslipSchemaBanner ready={ready} writeBlock={writeBlock} />
         <PayslipImporter sites={sites} writeBlock={writeBlock} />
 
