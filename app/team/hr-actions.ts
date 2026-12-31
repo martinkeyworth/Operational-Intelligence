@@ -6,7 +6,8 @@ import { db } from "@/lib/db"
 import { apprenticeDeclarations, apprenticeWagePayments, barbers } from "@/lib/db/schema"
 import { requireUser } from "@/lib/access"
 import { resolveBarberForUser } from "@/lib/team"
-import { canRecordHoursFor, getHoursPerson } from "@/lib/hours"
+import { canRecordHoursFor, getHoursPerson, getHoursRow } from "@/lib/hours"
+import { payWeekWorkingStatus, type WorkingWeekDay } from "@/lib/working-week-shared"
 import { londonToday } from "@/lib/pay-rates"
 import { fmtDay, fmtMoney } from "@/lib/pay-shared"
 import { isIsoDate, weekEndingFor } from "@/lib/rota-shared"
@@ -42,7 +43,7 @@ export async function submitDeclaration(input: {
   if (!isIsoDate(weekEnding) || weekEndingFor(weekEnding) !== weekEnding)
     return { ok: false, error: "That isn't a valid week." }
   const today = londonToday()
-  if (weekEnding > today) return { ok: false, error: "You can only declare once the week has finished." }
+  if (weekEnding > weekEndingFor(today)) return { ok: false, error: "You can't declare for a future week." }
   if (weekEnding < COMPLIANCE_START_WEEK) return { ok: false, error: "Declarations start from the week ending 17 Oct 2026." }
 
   let barberId: number
@@ -56,6 +57,10 @@ export async function submitDeclaration(input: {
       return { ok: false, error: "You can only declare for apprentices you manage." }
     barberId = person.barberId
   }
+
+  const hoursRow = await getHoursRow(barberId, weekEnding)
+  const working = payWeekWorkingStatus(weekEnding, (hoursRow?.days as WorkingWeekDay[] | null | undefined) ?? null, today)
+  if (!working.complete) return { ok: false, error: working.message ?? "The working week isn't complete yet." }
 
   const parsed = validateAnswers(input.answers)
   if ("error" in parsed) return { ok: false, error: parsed.error }

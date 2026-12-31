@@ -7,6 +7,7 @@ import { sql, type SQL } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { addDaysIso, londonToday, weekEndingFor } from "@/lib/dates-shared"
 import { pendingPayTermIds, splitPayTerms } from "@/lib/pay-terms-shared"
+import { payWeekWorkingStatus, type WorkingWeekDay } from "@/lib/working-week-shared"
 import { isApprenticeRole } from "@/lib/apprentice-target-shared"
 import {
   buildPayOversight,
@@ -93,7 +94,7 @@ export async function loadPayTimelines(barberIds?: number[]): Promise<PersonPayT
     rows(sql`select barber_id, attr, value, effective_from from person_attribute_history
              where barber_id in (${idList}) and attr in ('role','employmentType','managerId') and effective_from is not null
              order by effective_from, id`),
-    rows(sql`select barber_id, week_ending, status, paid_mins, confirmed_by_name, confirmed_at
+    rows(sql`select barber_id, week_ending, status, paid_mins, confirmed_by_name, confirmed_at, days
              from apprentice_weekly_hours where barber_id in (${idList})`),
     rows(sql`select barber_id, week_ending, gross_pay, lines from apprentice_wage_records where barber_id in (${idList})`),
     rows(sql`select p.id, p.barber_id, r.week_ending, p.amount, p.paid_on, p.method, p.recorded_by_name, p.received_at, p.disputed_at
@@ -188,9 +189,11 @@ export async function loadPayTimelines(barberIds?: number[]): Promise<PersonPayT
           outcome: x.outcome === "disputed" ? "disputed" : "confirmed",
           note: (x.dispute_reason as string | null) ?? null,
         }))
+      const working = payWeekWorkingStatus(we, (h?.days as WorkingWeekDay[] | null | undefined) ?? null, today)
       const input: PayWeekInput = {
         weekEnding: we,
-        finished: we < today,
+        finished: working.complete,
+        notReadyReason: working.message,
         hours: h
           ? { status: String(h.status), paidMins: num(h.paid_mins), confirmedByName: (h.confirmed_by_name as string) ?? null, confirmedAt: ts(h.confirmed_at) }
           : null,
@@ -261,7 +264,7 @@ export async function recordPayConfirmation(
   const [t] = await loadPayTimelines([barberId])
   const week = t?.weeks.find((w) => w.weekEnding === weekEnding)
   if (!t || !week) return { ok: false, error: "Unknown pay week." }
-  const wk = { finished: weekEnding < londonToday(), gross: week.gross, paid: week.paid }
+  const wk = { finished: week.finished, notReadyReason: week.notReadyReason, gross: week.gross, paid: week.paid }
   const personForWeek = { userId: t.person.userId, managerUserId: null as string | null, scope: week.scope }
   // Manager in force for THIS week (not today).
   const [m] = await rows(sql`select coalesce(

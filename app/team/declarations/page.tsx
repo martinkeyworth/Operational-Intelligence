@@ -7,7 +7,10 @@ import { Card } from "@/components/ui/card"
 import { DeclarationForm } from "@/components/declaration-form"
 import { DeclarationAnswersView } from "@/components/declaration-answers"
 import { resolveBarberForUser } from "@/lib/team"
-import { getHoursPeople, getHoursPerson } from "@/lib/hours"
+import { getHoursPeople, getHoursPerson, getHoursRow } from "@/lib/hours"
+import { weekEndingFor } from "@/lib/rota-shared"
+import { COMPLIANCE_START_WEEK } from "@/lib/compliance"
+import { payWeekWorkingStatus, type WorkingWeekDay } from "@/lib/working-week-shared"
 import { londonToday } from "@/lib/pay-rates"
 import { fmtDay } from "@/lib/pay-shared"
 import { getDeclarations, visibleDeclarations } from "@/lib/declarations"
@@ -41,7 +44,12 @@ export default async function DeclarationsPage({
   const role = isOwn ? "apprentice" : "manager"
   const viewer = isOwn ? "apprentice" : isHr && selected.managerUserId !== user.id ? "hr" : "manager"
 
-  const weeks = declarationWeeks(today)
+  const currentWeek = weekEndingFor(today)
+  const currentHours = await getHoursRow(selected.barberId, currentWeek)
+  const currentComplete =
+    currentWeek >= COMPLIANCE_START_WEEK &&
+    payWeekWorkingStatus(currentWeek, (currentHours?.days as WorkingWeekDay[] | null | undefined) ?? null, today).complete
+  const weeks = [...(currentComplete ? [currentWeek] : []), ...declarationWeeks(today)]
   const weekEnding = weeks.includes(params.week ?? "") ? (params.week as string) : weeks[0]
 
   const state = weekEnding ? await getDeclarations(selected.barberId, weekEnding) : null

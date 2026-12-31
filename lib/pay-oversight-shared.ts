@@ -88,8 +88,13 @@ export type SideState = {
 
 export type PayWeekInput = {
   weekEnding: string
-  /** The week has finished (Saturday passed). */
+  /**
+   * The WORKING week is complete (lib/working-week-shared.ts): every day has an
+   * outcome and no future rota'd working time is unaccounted. Not "Saturday passed".
+   */
   finished: boolean
+  /** Why the working week isn't complete yet, naming the unaccounted day(s). */
+  notReadyReason?: string | null
   hours: { status: string; paidMins: number; confirmedByName: string | null; confirmedAt: string | null } | null
   wage: { gross: number; ssp: number } | null
   payments: PaymentInput[]
@@ -108,6 +113,9 @@ export type PayPerson = {
 
 export type PayWeekRow = {
   weekEnding: string
+  /** Working week complete — the gate for both confirmation sides. */
+  finished: boolean
+  notReadyReason: string | null
   hoursLabel: string
   hoursState: "confirmed" | "draft" | "not-started" | "reopened"
   hoursConfirmedBy: string | null
@@ -201,7 +209,7 @@ export function canRecordPaySide(
   side: PaySide,
   outcome: PayOutcome,
   person: Pick<PayPerson, "userId" | "managerUserId" | "scope">,
-  week: { finished: boolean; gross: number | null; paid: number },
+  week: { finished: boolean; notReadyReason?: string | null; gross: number | null; paid: number },
   current: Pick<SideState, "state">,
 ): { ok: true } | { ok: false; reason: string } {
   if (outcome === "disputed" && side !== "individual") return { ok: false, reason: "Only the person paid can raise a pay dispute." }
@@ -217,11 +225,12 @@ export function canConfirmPaySide(
   viewerUserId: string | null,
   side: PaySide,
   person: Pick<PayPerson, "userId" | "managerUserId" | "scope">,
-  week: { finished: boolean; gross: number | null; paid: number },
+  week: { finished: boolean; notReadyReason?: string | null; gross: number | null; paid: number },
 ): { ok: true } | { ok: false; reason: string } {
   if (!viewerUserId) return { ok: false, reason: "Not signed in." }
   if (person.scope.kind === "excluded") return { ok: false, reason: person.scope.reason }
-  if (!week.finished) return { ok: false, reason: "The pay week has not finished yet." }
+  if (!week.finished)
+    return { ok: false, reason: week.notReadyReason ?? "The working week isn't complete yet — some rota'd days have no outcome recorded." }
   if (week.gross == null || week.gross <= 0) return { ok: false, reason: "No pay has been calculated for this week." }
   if (week.paid <= 0) return { ok: false, reason: "No payment has been recorded for this week yet." }
   if (side === "individual") {
@@ -320,6 +329,8 @@ export function buildPayWeek(person: PayPerson, w: PayWeekInput): PayWeekRow {
   const hrs = (w.hours?.paidMins ?? 0) / 60
   return {
     weekEnding: w.weekEnding,
+    finished: w.finished,
+    notReadyReason: w.finished ? null : (w.notReadyReason ?? null),
     hoursLabel: w.hours ? `${Number.isInteger(hrs) ? hrs : hrs.toFixed(2)}h` : "—",
     hoursState,
     hoursConfirmedBy: w.hours?.confirmedByName ?? null,

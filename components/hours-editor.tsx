@@ -16,6 +16,7 @@ import {
   type DayKind,
   type HoursDay,
 } from "@/lib/hours-shared"
+import { workingWeekStatus } from "@/lib/working-week-shared"
 
 export function HoursEditor({
   barberId,
@@ -24,7 +25,7 @@ export function HoursEditor({
   initialNote,
   contractedHours,
   under18,
-  canConfirm,
+  today,
   employedDates,
 }: {
   barberId: number
@@ -33,7 +34,8 @@ export function HoursEditor({
   initialNote: string | null
   contractedHours: number | null
   under18: boolean
-  canConfirm: boolean
+  /** Europe/London date; the working-week-complete test is evaluated against it. */
+  today: string
   employedDates: string[]
 }) {
   const router = useRouter()
@@ -43,6 +45,8 @@ export function HoursEditor({
   const [message, setMessage] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
   const summary = useMemo(() => summariseWeek(days, { contractedHours, under18 }), [days, contractedHours, under18])
+  const working = useMemo(() => workingWeekStatus(days, today), [days, today])
+  const canConfirm = working.complete
 
   function update(i: number, patch: Partial<HoursDay>) {
     setDays((prev) => prev.map((d, j) => (j === i ? { ...d, ...patch } : d)))
@@ -284,7 +288,7 @@ export function HoursEditor({
         </Button>
       </div>
       {!canConfirm && (
-        <p className="text-xs text-muted-foreground">You can confirm the hours once the week has finished.</p>
+        <p className="text-xs text-muted-foreground">{working.message}</p>
       )}
     </div>
   )

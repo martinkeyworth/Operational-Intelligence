@@ -48,7 +48,7 @@ export default async function PayConfirmPage({ searchParams }: { searchParams: P
   const isManager = !!w.managerUserId && w.managerUserId === user.id
   if (!isPerson && !isManager && !isHrUser(user)) return deny("Only the person paid, their manager for that week, or HR can see this.")
 
-  const wk = { finished: week < londonToday(), gross: w.gross, paid: w.paid }
+  const wk = { finished: w.finished, notReadyReason: w.notReadyReason, gross: w.gross, paid: w.paid }
   const person = { userId: t.person.userId, managerUserId: w.managerUserId, scope: w.scope }
   const locked =
     process.env.VERCEL_ENV !== "production" || !(await payConfirmSchemaReady()) || (isPerson && !(await individualConfirmSchemaReady()))
