@@ -21,6 +21,8 @@ import { RotaWeek } from "@/components/rota-week"
 import { isCalendarConfigured } from "@/lib/google-calendar"
 import { getBarberForUser, getTeamMemberDetail } from "@/lib/team"
 import { getPayslipsFor } from "@/lib/payslips"
+import { getSummaryPeriodsFor } from "@/lib/payroll-summary"
+import { PayrollSummaryHistory } from "@/components/payroll-summary-history"
 import { loadPayTimelines } from "@/lib/pay-oversight"
 import { getRotaView } from "@/lib/rota"
 import { londonToday } from "@/lib/pay-rates"
@@ -128,7 +130,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
     (isSelf || isRotaLeader(user) || canManageApprentice(user, { siteId: person.siteId, active: person.active }))
 
   const today = londonToday()
-  const [detail, users, payslips, timelines, rota] = await Promise.all([
+  const [detail, users, payslips, timelines, rota, summaryPeriods] = await Promise.all([
     teamAdmin ? getTeamMemberDetail(barberId) : Promise.resolve(null),
     teamAdmin ? getAllUsers() : Promise.resolve([]),
     getPayslipsFor(user, barberId),
@@ -136,6 +138,7 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
     canSeeRota
       ? getRotaView({ barberId, name: person.name, siteName: person.siteName }, weekEndingFor(today))
       : Promise.resolve(null),
+    getSummaryPeriodsFor(user, barberId).catch(() => null),
   ])
   const timeline = timelines[0] ?? null
   const personal = isHr ? await loadPersonalDetails(barberId).catch(() => null) : null
@@ -425,12 +428,13 @@ export default async function PersonRecordPage({ params }: { params: Promise<{ i
         )}
         <LinkList id="work" title="Rota, hours & declarations" links={work} />
 
-        {(payslips || timeline) && (
+        {(payslips || timeline || summaryPeriods?.length) && (
           <section id="pay" aria-labelledby="pay-h" className="scroll-mt-24 flex flex-col gap-4">
             <h2 id="pay-h" className="text-sm font-semibold text-foreground">
               Pay & payslips
             </h2>
             {payslips && <PayslipsCard barberId={barberId} payslips={payslips} isHr={isHr} isSelf={isSelf} />}
+            {summaryPeriods && <PayrollSummaryHistory periods={summaryPeriods} />}
             {timeline && <PayTimeline t={timeline} />}
             {user.isOwner && requestInfo && (
               <div className="rounded-lg border border-border bg-card p-4">
