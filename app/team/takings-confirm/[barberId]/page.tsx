@@ -14,6 +14,8 @@ import { getLatestWeek } from "@/lib/data"
 import { currentTakingsValues } from "@/lib/reattestation"
 import { TAKINGS_SELF_MESSAGE, takingsConfirmers, takingsKey } from "@/lib/reattestation-shared"
 import { loadDirectory } from "@/lib/routing/server"
+import { loadVarianceLines } from "@/lib/takings-variance"
+import { TakingsVarianceList } from "@/components/takings-variance-list"
 
 const gbp = (n: unknown) => new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(Number(n ?? 0))
 
@@ -44,6 +46,7 @@ export default async function TakingsConfirmPage({
   })
   const canConfirm = who.userIds.includes(user.id) || (who.userIds.length === 0 && isHrUser(user))
   const values = await currentTakingsValues(barberId, weekEnding)
+  const varianceLines = values ? await loadVarianceLines(barberId, weekEnding) : []
   const att = await latestAttestation(takingsKey(barberId, weekEnding)).catch(() => null)
   const state = values ? attestationState(att, values) : null
 
@@ -88,6 +91,7 @@ export default async function TakingsConfirmPage({
                     <dt className="font-medium">Total takings</dt>
                     <dd className="text-right font-medium tabular-nums">{gbp(values.total)}</dd>
                   </dl>
+                  <TakingsVarianceList lines={varianceLines} />
                   {state?.state === "valid" ? (
                     <p className="text-sm text-muted-foreground">
                       Confirmed by {att?.attestedByName} on {att ? new Date(att.attestedAt).toLocaleString("en-GB") : ""}.

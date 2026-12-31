@@ -21,6 +21,8 @@ import {
   type Reconciliation,
   type WeeklyStored,
 } from "@/lib/takings-week-shared"
+import { explainedPence, varianceCovered, type VarianceLine } from "@/lib/takings-variance-shared"
+import { loadVarianceLines, varianceSchemaReady } from "@/lib/takings-variance"
 
 type Actor = { id: string | null; name: string }
 
@@ -35,6 +37,9 @@ export type BarberWeek = {
   reconciliation: Reconciliation
   attestation: AttestationState & { attestedAt?: string; attestedByName?: string }
   schemaReady: boolean
+  /** Saved explanations for the RTB difference (see lib/takings-variance-shared.ts). */
+  varianceLines: VarianceLine[]
+  varianceReady: boolean
 }
 
 async function dailyRowsFor(barberId: number, weekEnding: string): Promise<DailyStored[]> {
@@ -92,11 +97,13 @@ export async function loadBarberWeek(barberId: number, weekEnding: string): Prom
     .from(barbers)
     .where(eq(barbers.id, barberId))
   if (!b) return null
-  const [stored, counts, { weekly, rentEdited }, schemaReady] = await Promise.all([
+  const [stored, counts, { weekly, rentEdited }, schemaReady, varianceLines, varianceReady] = await Promise.all([
     dailyRowsFor(barberId, weekEnding),
     lineCountsFor(barberId, weekEnding),
     weeklyFor(barberId, weekEnding),
     takingsWeekSchemaReady(),
+    loadVarianceLines(barberId, weekEnding),
+    varianceSchemaReady(),
   ])
   const days = buildDayBreakdowns(weekDates(weekEnding), stored, counts)
   const reconciliation = reconcileWeek({
@@ -104,9 +111,13 @@ export async function loadBarberWeek(barberId: number, weekEnding: string): Prom
     weekly,
     barberPct: b.barberPct == null ? null : Number(b.barberPct),
     cardCap: b.cardRtbCap == null ? null : Number(b.cardRtbCap),
+    explainedPence: explainedPence(varianceLines),
   })
   const att = schemaReady ? await latestAttestation(barberTakingsKey(barberId, weekEnding)) : null
-  const state = attestationState(att, barberAttestValues({ barberId, weekEnding, days, weekly }))
+  const state = attestationState(
+    att,
+    barberAttestValues({ barberId, weekEnding, days, weekly, variances: varianceCovered(varianceLines) }),
+  )
   return {
     barberId,
     siteId: b.siteId,
@@ -118,6 +129,8 @@ export async function loadBarberWeek(barberId: number, weekEnding: string): Prom
     reconciliation,
     attestation: att ? { ...state, attestedAt: att.attestedAt, attestedByName: att.attestedByName } : state,
     schemaReady,
+    varianceLines,
+    varianceReady,
   }
 }
 
@@ -173,7 +186,13 @@ export async function invalidateWeekAttestations(barberId: number, siteId: numbe
   if (week) {
     await reattestIfChanged({
       recordKey: barberTakingsKey(barberId, weekEnding),
-      next: barberAttestValues({ barberId, weekEnding, days: week.days, weekly: week.weekly }),
+      next: barberAttestValues({
+        barberId,
+        weekEnding,
+        days: week.days,
+        weekly: week.weekly,
+        variances: varianceCovered(week.varianceLines),
+      }),
       actor,
       barberId,
     })

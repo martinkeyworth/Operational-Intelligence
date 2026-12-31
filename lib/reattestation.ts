@@ -21,6 +21,9 @@ import {
   type ReattestPlan,
 } from "@/lib/reattestation-shared"
 
+import { varianceCovered } from "@/lib/takings-variance-shared"
+import { loadVarianceLines } from "@/lib/takings-variance"
+
 type Actor = { id: string | null; name: string }
 type Covered = Record<string, string | number | boolean | null>
 
@@ -106,7 +109,10 @@ export async function currentTakingsValues(barberId: number, weekEnding: string)
     .select({ cash: weeklyTakings.cash, card: weeklyTakings.card, cashRent: weeklyTakings.cashRent, cardRent: weeklyTakings.cardRent, tips: weeklyTakings.tips })
     .from(weeklyTakings)
     .where(and(eq(weeklyTakings.barberId, barberId), eq(weeklyTakings.weekEnding, weekEnding)))
-  return row ? takingsValues({ barberId, weekEnding, ...row }) : null
+  if (!row) return null
+  // The confirming manager attests the explanations as well as the figures.
+  const variances = varianceCovered(await loadVarianceLines(barberId, weekEnding))
+  return { ...takingsValues({ barberId, weekEnding, ...row }), ...variances }
 }
 
 /** Takings changed: the manager's takings attestation goes stale (the routed item reappears as "Re-confirm"). */

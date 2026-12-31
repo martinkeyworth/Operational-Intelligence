@@ -9,6 +9,8 @@ import { AttestationField } from "@/components/attestation-field"
 import { attestMyWeek, saveWeeklyRent, type WeekActionState } from "@/app/my-takings/actions"
 import { fmtGBP } from "@/lib/format"
 import type { Reconciliation } from "@/lib/takings-week-shared"
+import type { VarianceLine } from "@/lib/takings-variance-shared"
+import { VarianceLinesEditor } from "@/components/my-takings/variance-lines-editor"
 
 const gbp = (n: number) => fmtGBP(n, { decimals: true })
 const initial: WeekActionState = { ok: false }
@@ -24,6 +26,8 @@ export function WeeklyRtbPanel(props: {
   canEdit: boolean
   lockedReason?: string
   writesBlocked?: string
+  varianceLines: VarianceLine[]
+  varianceReady: boolean
 }) {
   const [saveState, saveAction, saving] = useActionState(saveWeeklyRent, initial)
   const [attState, attAction, attesting] = useActionState(attestMyWeek, initial)
@@ -102,7 +106,8 @@ export function WeeklyRtbPanel(props: {
         <h3 className="text-sm font-semibold text-foreground">Reconciliation</h3>
         <ul className="flex flex-col gap-1 text-sm">
           {r.lines.map((l) => {
-            const off = Math.round(l.variance * 100) !== 0
+            const off = Math.round(l.unexplained * 100) !== 0
+            const explained = Math.round(l.explained * 100) !== 0
             return (
               <li key={l.key} className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between">
                 <span className="flex items-center gap-2 text-foreground">
@@ -115,13 +120,27 @@ export function WeeklyRtbPanel(props: {
                 </span>
                 <span className={`tabular-nums ${off ? "text-destructive" : "text-muted-foreground"}`}>
                   {gbp(l.actual)} / {gbp(l.expected)}
-                  {off ? ` (variance ${l.variance > 0 ? "+" : ""}${gbp(l.variance)})` : ""}
+                  {Math.round(l.variance * 100) !== 0 ? ` (variance ${l.variance > 0 ? "+" : ""}${gbp(l.variance)})` : ""}
+                  {explained ? ` · explained ${gbp(l.explained)}` : ""}
+                  {explained && off ? ` · unexplained ${l.unexplained > 0 ? "+" : ""}${gbp(l.unexplained)}` : ""}
                 </span>
               </li>
             )
           })}
         </ul>
       </div>
+
+      {props.cashRent != null && props.varianceReady ? (
+        <VarianceLinesEditor
+          key={props.varianceLines.map((l) => `${l.id}`).join(",")}
+          barberId={props.barberId}
+          weekEnding={props.weekEnding}
+          differencePence={r.rtbExplanation.differencePence}
+          saved={props.varianceLines}
+          editable={editable}
+          blockedReason={props.lockedReason ?? props.writesBlocked}
+        />
+      ) : null}
 
       <div className="flex flex-col gap-2 border-t border-border pt-4">
         <h3 className="text-sm font-semibold text-foreground">Your attestation</h3>
@@ -143,6 +162,9 @@ export function WeeklyRtbPanel(props: {
             {!r.ok ? (
               <p role="alert" className="text-sm text-destructive">
                 This week doesn&apos;t reconcile, so it can&apos;t be attested until the variances above are cleared.
+                {r.rtbExplanation.remainderPence !== 0
+                  ? " If you took money off legitimately, explain the difference above and save it."
+                  : ""}
               </p>
             ) : null}
             <AttestationField disabled={!r.ok || !!props.writesBlocked} />

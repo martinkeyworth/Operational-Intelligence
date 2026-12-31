@@ -15,6 +15,8 @@ import { FeedsFrame, Section, StatusPill } from "@/components/feeds/frame"
 import { BoardCloseException } from "@/components/board-close-exception"
 import { loadBoardClose } from "@/lib/board-close"
 import { COO_EMAIL } from "@/lib/access-types"
+import { loadWeekVarianceSummary } from "@/lib/takings-variance"
+import { TakingsVarianceClose } from "@/components/takings-variance-close"
 
 export const metadata = { title: "Weekly leadership view" }
 export const dynamic = "force-dynamic"
@@ -32,9 +34,9 @@ export default async function LeadershipWeeklyPage({
   const sp = await searchParams
   const week = parseWeek(sp.week, new Date().toISOString().slice(0, 10))
   const brand = parseBrandFilter(sp.brand)
-  const [data, close] = allowed
-    ? await Promise.all([loadLeadershipRollup(week), loadBoardClose(week)])
-    : [null, null]
+  const [data, close, variances] = allowed
+    ? await Promise.all([loadLeadershipRollup(week), loadBoardClose(week), loadWeekVarianceSummary(week)])
+    : [null, null, []]
   const statuses = data ? data.statuses.map((s) => statusForBrand(s, brand)) : []
   const owners = exceptionsByOwner(statuses)
   const href = (b: BrandBucket | "all") => `/leadership/weekly?week=${week}${b === "all" ? "" : `&brand=${b}`}`
@@ -70,6 +72,13 @@ export default async function LeadershipWeeklyPage({
               canAccept={user.email.toLowerCase() === COO_EMAIL}
             />
           )}
+
+          <Section
+            title="Explained takings variances"
+            description="Where a barber's RTB differs from the RTB due, the reasons they gave, totalled by reason for each site."
+          >
+            <TakingsVarianceClose sites={variances} />
+          </Section>
 
           {data.issues.length > 0 && (
             <Section title="Roll-up integrity problems" description="Inputs that are missing, duplicated or without provenance.">
