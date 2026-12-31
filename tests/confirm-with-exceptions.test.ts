@@ -210,6 +210,7 @@ test("the override record is preserved in audit after clearing", () => {
   assert.match(clear.summary, /kept in history/)
   const sql = readFileSync("scripts/confirm-with-exceptions.sql", "utf8")
   assert.match(sql, /create table if not exists/i)
-  assert.match(sql, /before delete/i)
+  assert.match(sql, /before update or delete on site_confirmation_overrides\b/i)
+  assert.match(sql, /before update or delete on site_confirmation_override_clearances\b/i)
   assert.doesNotMatch(sql, /^\s*delete from/im)
 })
