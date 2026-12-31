@@ -1,0 +1,137 @@
+{
+  "_source": "LTZ daily social snapshot 31 Dec 2026, figures as given in Martin's build brief (31 Dec 2026). Fields the brief did not give are null or empty, never estimated.",
+  "date": "2026-12-31",
+  "baseline": null,
+  "accounts": [
+    {
+      "brand": "Less Than Zero Barbers",
+      "display_name": "Less Than Zero Barbers",
+      "platform": "Instagram",
+      "username": "lessthanzerobarbers",
+      "url": "https://www.instagram.com/lessthanzerobarbers/",
+      "followers": 4772,
+      "following": 4829,
+      "post_count_total": 336,
+      "new_posts_since_last_snapshot": 0,
+      "new_posts": []
+    },
+    {
+      "brand": "LTZ Group",
+      "display_name": "LTZ Group",
+      "platform": "Instagram",
+      "username": "theltzgroup",
+      "url": "https://www.instagram.com/theltzgroup/",
+      "followers": 42,
+      "following": null,
+      "post_count_total": 13,
+      "new_posts_since_last_snapshot": 0,
+      "new_posts": []
+    },
+    {
+      "brand": "LTZ Training Academy",
+      "display_name": "LTZ Training Academy",
+      "platform": "Instagram",
+      "username": "ltz_training_academy_",
+      "url": "https://www.instagram.com/ltz_training_academy_/",
+      "followers": 149,
+      "following": null,
+      "post_count_total": 77,
+      "new_posts_since_last_snapshot": 0,
+      "new_posts": []
+    },
+    {
+      "brand": "F.AF",
+      "display_name": "F.AF Cavendish (Chesterfield)",
+      "platform": "Instagram",
+      "username": "faf.byltz",
+      "url": "https://www.instagram.com/faf.byltz/",
+      "followers": 540,
+      "following": 333,
+      "post_count_total": 24,
+      "new_posts_since_last_snapshot": 0,
+      "new_posts": []
+    }
+  ],
+  "facebook": {
+    "status": null,
+    "detail": null,
+    "pages": [
+      {
+        "name": "Less Than Zero Barbers - Chesterfield",
+        "page_id": null,
+        "url": null,
+        "username": null,
+        "followers": 3425,
+        "new_posts_since_last_snapshot": 0,
+        "new_posts": [],
+        "posts_in_last_7d": []
+      },
+      {
+        "name": "Less Than Zero Barbers - Woodseats",
+        "page_id": null,
+        "url": null,
+        "username": null,
+        "followers": 1653,
+        "new_posts_since_last_snapshot": 1,
+        "new_posts": [{ "id": "1835308721929768", "type": "video", "date": "2026-12-30" }],
+        "posts_in_last_7d": []
+      },
+      {
+        "name": "Less Than Zero Barber Academy",
+        "page_id": null,
+        "url": null,
+        "username": null,
+        "followers": 145,
+        "new_posts_since_last_snapshot": 1,
+        "new_posts": [{ "id": "1140609882309782", "type": "photo", "date": "2026-12-30", "mirrored_to_google": "2026-12-30" }],
+        "posts_in_last_7d": []
+      },
+      {
+        "name": "Less Than Zero Barbers - Sheffield (legacy, Fulwood Road)",
+        "page_id": null,
+        "url": null,
+        "username": null,
+        "followers": 162,
+        "new_posts_since_last_snapshot": 0,
+        "new_posts": [],
+        "posts_in_last_7d": []
+      }
+    ]
+  },
+  "replication_loop": {
+    "profiles": {
+      "academy": {
+        "facebook_posts_seen_by_loop": 4,
+        "google_media_mirrored_count": 4,
+        "last_google_post_utc": "2026-12-27T20:02:00Z",
+        "reachable": null
+      },
+      "chesterfield": {
+        "facebook_posts_seen_by_loop": null,
+        "google_media_mirrored_count": null,
+        "last_google_post_utc": "2026-12-27T20:02:00Z",
+        "reachable": null
+      },
+      "woodseats": {
+        "facebook_posts_seen_by_loop": null,
+        "google_media_mirrored_count": null,
+        "last_google_post_utc": "2026-12-27T20:02:00Z",
+        "reachable": null
+      }
+    },
+    "chain_completeness": null,
+    "gaps_over_24h": []
+  },
+  "reviews": {
+    "google": {
+      "soresby_street_chesterfield": { "rating": 5.0, "review_count": 123, "new_reviews_since_last_snapshot": 0 },
+      "woodseats_sheffield": { "rating": null, "review_count": null }
+    }
+  },
+  "diff_vs_previous": {
+    "accounts": { "faf.byltz": { "followers": -1 } },
+    "replication_loop": {}
+  },
+  "per_platform_counts": null,
+  "coverage_limits": null
+}
