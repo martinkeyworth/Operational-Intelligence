@@ -122,28 +122,44 @@ export function sumDays(days: DayBreakdown[]): DayTotals {
 
 export type WeeklyStored = { cash: number; card: number; cashRent: number; cardRent: number }
 
-export type ReconcileLine = { key: string; label: string; expected: number; actual: number; variance: number }
+export type ReconcileLine = {
+  key: string
+  label: string
+  expected: number
+  actual: number
+  variance: number
+  /** Explained by the barber's variance lines (RTB line only). */
+  explained: number
+  /** variance + explained; must be 0 for the line to reconcile. */
+  unexplained: number
+}
 
 export type Reconciliation = {
   ok: boolean
   lines: ReconcileLine[]
-  /** Variances only (non-zero lines). */
+  /** Lines with an unexplained variance. */
   mismatches: ReconcileLine[]
   expectedRtb: { cashRent: number; cardRent: number; total: number }
   rtbTotal: number
+  /** RTB due − entered RTB, what the variance lines explain, and what is left, in whole pence. */
+  rtbExplanation: { differencePence: number; explainedPence: number; remainderPence: number }
 }
 
 /**
  * Exact (to the penny) checks:
  *  - weekly cash = sum of daily cash; weekly card = sum of daily card
- *  - cash RTB + card RTB = RTB due (business % of the daily cash + card, per lib/rtb.ts)
+ *  - cash RTB + card RTB + explained variances = RTB due (business % of the
+ *    daily cash + card, per lib/rtb.ts)
  *  - neither RTB part exceeds the takings it is paid from
+ * Explained variances (lib/takings-variance-shared.ts) only ever apply to the
+ * RTB line; every other check stays strict.
  */
 export function reconcileWeek(i: {
   days: DayBreakdown[]
   weekly: WeeklyStored | null
   barberPct: number | null
   cardCap: number | null
+  explainedPence?: number
 }): Reconciliation {
   const daily = sumDays(i.days)
   const w = i.weekly ?? { cash: 0, card: 0, cashRent: 0, cardRent: 0 }
@@ -151,33 +167,42 @@ export function reconcileWeek(i: {
   const rtbDuePence = toPence(rtb.totalRent)
   const cashRentP = toPence(w.cashRent)
   const cardRentP = toPence(w.cardRent)
-  const line = (key: string, label: string, expectedP: number, actualP: number): ReconcileLine => ({
+  const explainedP = Number.isSafeInteger(i.explainedPence) ? (i.explainedPence as number) : 0
+  const line = (key: string, label: string, expectedP: number, actualP: number, explained = 0): ReconcileLine => ({
     key,
     label,
     expected: fromPence(expectedP),
     actual: fromPence(actualP),
     variance: fromPence(actualP - expectedP),
+    explained: fromPence(explained),
+    unexplained: fromPence(actualP + explained - expectedP),
   })
   const lines: ReconcileLine[] = [
     line("cash", "Weekly cash vs sum of days", toPence(daily.cash), toPence(w.cash)),
     line("card", "Weekly card vs sum of days", toPence(daily.card), toPence(w.card)),
-    line("rtb", "Cash RTB + card RTB vs RTB due", rtbDuePence, cashRentP + cardRentP),
+    line("rtb", "Cash RTB + card RTB vs RTB due", rtbDuePence, cashRentP + cardRentP, explainedP),
   ]
   if (cashRentP > toPence(daily.cash)) lines.push(line("cashRentCover", "Cash RTB vs cash taken", toPence(daily.cash), cashRentP))
   if (cardRentP > toPence(daily.card)) lines.push(line("cardRentCover", "Card RTB vs card taken", toPence(daily.card), cardRentP))
-  const mismatches = lines.filter((l) => toPence(l.variance) !== 0)
+  const mismatches = lines.filter((l) => toPence(l.unexplained) !== 0)
+  const differencePence = rtbDuePence - (cashRentP + cardRentP)
   return {
     ok: mismatches.length === 0,
     lines,
     mismatches,
     expectedRtb: { cashRent: rtb.cashRent, cardRent: rtb.cardRent, total: rtb.totalRent },
     rtbTotal: fromPence(cashRentP + cardRentP),
+    rtbExplanation: { differencePence, explainedPence: explainedP, remainderPence: differencePence - explainedP },
   }
 }
 
 export function describeMismatches(r: Reconciliation, fmt: (n: number) => string): string {
   return r.mismatches
-    .map((m) => `${m.label}: expected ${fmt(m.expected)}, got ${fmt(m.actual)} (variance ${m.variance > 0 ? "+" : ""}${fmt(m.variance)})`)
+    .map((m) => {
+      const base = `${m.label}: expected ${fmt(m.expected)}, got ${fmt(m.actual)} (variance ${m.variance > 0 ? "+" : ""}${fmt(m.variance)}`
+      if (toPence(m.explained) === 0) return `${base})`
+      return `${base}, explained ${fmt(m.explained)}, unexplained ${m.unexplained > 0 ? "+" : ""}${fmt(m.unexplained)})`
+    })
     .join("; ")
 }
 
@@ -268,8 +293,17 @@ export const barberTakingsKey = (barberId: number, weekEnding: string) => `takin
 
 type Covered = Record<string, string | number | boolean | null>
 
-/** Everything the barber attests to: each day's figures plus the weekly cash/card and RTB. */
-export function barberAttestValues(i: { barberId: number; weekEnding: string; days: DayBreakdown[]; weekly: WeeklyStored | null }): Covered {
+/**
+ * Everything the barber attests to: each day's figures plus the weekly cash/card
+ * and RTB, and any variance explanations (pass varianceCovered(lines)).
+ */
+export function barberAttestValues(i: {
+  barberId: number
+  weekEnding: string
+  days: DayBreakdown[]
+  weekly: WeeklyStored | null
+  variances?: Covered
+}): Covered {
   const out: Covered = { barberId: i.barberId, weekEnding: i.weekEnding }
   for (const d of i.days) {
     if (d.state === "empty") continue
@@ -284,7 +318,7 @@ export function barberAttestValues(i: { barberId: number; weekEnding: string; da
   out.weekCard = fromPence(toPence(w.card))
   out.cashRent = fromPence(toPence(w.cashRent))
   out.cardRent = fromPence(toPence(w.cardRent))
-  return out
+  return { ...out, ...(i.variances ?? {}) }
 }
 
 export const RECONCILE_BLOCK_PREFIX = "This week doesn't reconcile, so it can't be attested yet."

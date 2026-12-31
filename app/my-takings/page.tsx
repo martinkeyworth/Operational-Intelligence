@@ -93,6 +93,8 @@ export default async function MyTakingsPage({
             canEdit={!data.weekConfirmed}
             lockedReason={data.weekConfirmed ? "This week is locked, so RTB can't be changed." : undefined}
             writesBlocked={writesBlocked}
+            varianceLines={weekData.varianceLines}
+            varianceReady={weekData.varianceReady}
           />
         ) : null}
 
