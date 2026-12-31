@@ -59,6 +59,7 @@ export function ConfirmSiteDialog({
 }) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const router = useRouter()
 
   // Accept/refuse decisions per barber per flag, seeded from any saved on the
@@ -125,8 +126,13 @@ export function ConfirmSiteDialog({
 
   async function action(formData: FormData) {
     setPending(true)
+    setError(null)
     try {
-      await confirmSiteWeek(formData)
+      const res = await confirmSiteWeek(formData)
+      if (!res.ok) {
+        setError(res.error)
+        return
+      }
       setOpen(false)
       router.refresh()
     } finally {
@@ -452,6 +458,11 @@ export function ConfirmSiteDialog({
             <input type="checkbox" name="attested" required className="mt-1 h-4 w-4 shrink-0" />
             <span>{ATTESTATION_TEXT}</span>
           </label>
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-destructive">
+              {error}
+            </p>
+          )}
           <DialogFooter className="sticky bottom-0 -mx-4 -mb-4 border-t bg-popover px-4 py-3">
             <DialogClose render={<Button type="button" variant="outline" />}>
               Cancel

@@ -591,23 +591,32 @@ export async function setActionDueDate(formData: FormData) {
   revalidatePath("/")
 }
 
-export async function confirmSiteWeek(formData: FormData) {
+export type ConfirmSiteWeekResult = { ok: true } | { ok: false; error: string }
+
+/**
+ * Standard weekly site confirmation. Rule refusals (missing subletting value,
+ * unticked attestation, a week the COO confirmed with exceptions, write locks)
+ * are RETURNED so the dialog can show them inline. They must never be thrown:
+ * production masks a thrown message behind a generic "server error" page and
+ * the user loses the form.
+ */
+export async function confirmSiteWeek(formData: FormData): Promise<ConfirmSiteWeekResult> {
   const siteId = Number(formData.get("siteId"))
   // Scoped to this one site: dashboard users pass for any site; a non-dashboard
   // manager may only confirm the site they run.
   const user = await requireSiteAccess(siteId)
   const weekEnding = String(formData.get("weekEnding"))
   const attestation = checkAttestation(formData.get("attested"), formData.get("attestationVersion"))
-  if (!attestation.ok) throw new Error(attestation.error)
+  if (!attestation.ok) return { ok: false, error: attestation.error }
   const writeBlock = await confirmationWriteBlock()
-  if (writeBlock) throw new Error(writeBlock)
+  if (writeBlock) return { ok: false, error: writeBlock }
   const [siteRow] = await db.select({ name: sites.name }).from(sites).where(eq(sites.id, siteId))
   const [subRow] = await db
     .select({ amount: sublettingTakings.amount })
     .from(sublettingTakings)
     .where(and(eq(sublettingTakings.siteId, siteId), eq(sublettingTakings.weekEnding, weekEnding)))
   const subCheck = checkSiteConfirmSubletting(siteRow?.name, sublettingEntryFor(subRow ?? null))
-  if (!subCheck.ok) throw new Error(subCheck.error)
+  if (!subCheck.ok) return { ok: false, error: subCheck.error }
   // A week the COO confirmed with exceptions stays flagged until this site's own
   // manager confirms it; anyone else's standard confirmation is refused.
   const activeOverride = await loadActiveOverride(siteId, weekEnding)
@@ -616,7 +625,7 @@ export async function confirmSiteWeek(formData: FormData) {
     confirmerIsSiteManager:
       (await siteManagerUserIds(siteId)).includes(user.id) || (await getManagedSiteIds(user)).includes(siteId),
   })
-  if (!overrideDecision.ok) throw new Error(overrideDecision.error)
+  if (!overrideDecision.ok) return { ok: false, error: overrideDecision.error }
   const siteNameConfirmed = String(formData.get("siteNameConfirmed") ?? "").trim()
   const locationConfirmed = String(formData.get("locationConfirmed") ?? "").trim()
   const brandConfirmed = String(formData.get("brandConfirmed") ?? "").trim()
@@ -650,7 +659,7 @@ export async function confirmSiteWeek(formData: FormData) {
       noShowDecisions = {}
     }
   }
-  if (!siteId || !weekEnding) throw new Error("Missing site or week")
+  if (!siteId || !weekEnding) return { ok: false, error: "Missing site or week." }
 
   const existing = await db
     .select()
@@ -782,6 +791,7 @@ export async function confirmSiteWeek(formData: FormData) {
     trigger,
     emails,
   })
+  return { ok: true }
 }
 
 /** Recompute chair-utilisation and RTB red actions for a site + week. */
