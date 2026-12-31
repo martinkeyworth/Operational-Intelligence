@@ -9,6 +9,7 @@ import type { Rag } from "@/lib/format"
 import { CheckCircle2, Clock, ChevronRight } from "lucide-react"
 import { WeekPicker } from "@/components/week-picker"
 import { StatusLabel } from "@/components/status-label"
+import { OverrideFlagBadge } from "@/components/override-flag-badge"
 
 function ragFor(s: {
   complete: boolean
@@ -274,7 +275,7 @@ export default async function SubmissionsPage({
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        
+                        {item.exceptionFlag && <OverrideFlagBadge />}
                         <ChevronRight className="h-4 w-4 text-muted-foreground" />
                       </div>
                     </Link>

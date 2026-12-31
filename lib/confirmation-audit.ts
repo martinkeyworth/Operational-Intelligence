@@ -1,5 +1,5 @@
 import "server-only"
-import { and, desc, eq, gte } from "drizzle-orm"
+import { and, desc, eq, gte, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { emailLog, hrAuditLog } from "@/lib/db/schema"
 import { audit } from "@/lib/hr-audit"
@@ -31,14 +31,24 @@ export type ConfirmationAuditRow = {
   summary: string
   createdAt: string
   detail: Record<string, unknown> | null
+  /** "confirmation" (standard) or "confirmation-override" (COO override / its clearance). */
+  entity: string
+  action: string
 }
 
 export async function getConfirmationAudit(limit = 100): Promise<ConfirmationAuditRow[]> {
   const rows = await db
     .select()
     .from(hrAuditLog)
-    .where(eq(hrAuditLog.entity, "confirmation"))
+    .where(inArray(hrAuditLog.entity, ["confirmation", "confirmation-override"]))
     .orderBy(desc(hrAuditLog.createdAt))
     .limit(limit)
-  return rows.map((r) => ({ id: r.id, summary: r.summary, createdAt: r.createdAt.toISOString(), detail: r.detail ?? null }))
+  return rows.map((r) => ({
+    id: r.id,
+    summary: r.summary,
+    createdAt: r.createdAt.toISOString(),
+    detail: r.detail ?? null,
+    entity: r.entity,
+    action: r.action,
+  }))
 }

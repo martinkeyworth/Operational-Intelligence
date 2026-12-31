@@ -17,11 +17,15 @@ import { revalidatePath } from "next/cache"
 import { setBarberNoShowsPaid } from "@/lib/daily-takings"
 import { normalizeSiteName } from "@/lib/brands"
 import {
+  getManagedSiteIds,
   requireDashboard,
   requireDataEntry,
   requireSiteAccess,
   requireAreaLead,
 } from "@/lib/access"
+import { audit } from "@/lib/hr-audit"
+import { clearanceAuditRecord, decideStandardConfirm } from "@/lib/confirm-exceptions-shared"
+import { insertClearance, loadActiveOverride, siteManagerUserIds } from "@/lib/confirm-exceptions"
 import { SUBLET_WEEKLY_TARGET } from "@/lib/subletting-config"
 import { fmtWeekLong, fmtGBP } from "@/lib/format"
 import { defaultOwnerEmailForAction } from "@/lib/area-owners"
@@ -604,6 +608,15 @@ export async function confirmSiteWeek(formData: FormData) {
     .where(and(eq(sublettingTakings.siteId, siteId), eq(sublettingTakings.weekEnding, weekEnding)))
   const subCheck = checkSiteConfirmSubletting(siteRow?.name, sublettingEntryFor(subRow ?? null))
   if (!subCheck.ok) throw new Error(subCheck.error)
+  // A week the COO confirmed with exceptions stays flagged until this site's own
+  // manager confirms it; anyone else's standard confirmation is refused.
+  const activeOverride = await loadActiveOverride(siteId, weekEnding)
+  const overrideDecision = decideStandardConfirm({
+    activeOverride,
+    confirmerIsSiteManager:
+      (await siteManagerUserIds(siteId)).includes(user.id) || (await getManagedSiteIds(user)).includes(siteId),
+  })
+  if (!overrideDecision.ok) throw new Error(overrideDecision.error)
   const siteNameConfirmed = String(formData.get("siteNameConfirmed") ?? "").trim()
   const locationConfirmed = String(formData.get("locationConfirmed") ?? "").trim()
   const brandConfirmed = String(formData.get("brandConfirmed") ?? "").trim()
@@ -688,6 +701,34 @@ export async function confirmSiteWeek(formData: FormData) {
     { id: user.id, name: user.name || user.email },
     null,
   )
+
+  // The manager's own confirmation clears the flag. The override and its
+  // exceptions stay in the append-only tables and the audit log.
+  if (overrideDecision.clearsOverride && activeOverride) {
+    await insertClearance({
+      overrideId: activeOverride.id,
+      siteId,
+      weekEnding,
+      clearedBy: { id: user.id, name: user.name || user.email },
+    })
+    const cleared = clearanceAuditRecord({
+      overrideId: activeOverride.id,
+      siteId,
+      siteName: normalizeSiteName(siteRow?.name ?? ""),
+      weekEnding,
+      clearedByName: user.name || user.email,
+      clearedAt: new Date().toISOString(),
+    })
+    await audit({
+      barberId: null,
+      entity: cleared.entity,
+      entityId: cleared.entityId,
+      action: cleared.action,
+      summary: cleared.summary,
+      detail: cleared.detail,
+      actor: { id: user.id, name: user.name || user.email },
+    })
+  }
 
   // Persist the confirmed manager/headcount/name back onto the site record so
   // the Sites list and detail page always reflect the latest confirmation

@@ -1,6 +1,14 @@
 import Link from "next/link"
 import { redirect, notFound } from "next/navigation"
-import { requireUser, canManageSite } from "@/lib/access"
+import { requireUser, canManageSite, getManagedSiteIds } from "@/lib/access"
+import { ConfirmWithExceptionsDialog } from "@/components/confirm-with-exceptions-dialog"
+import { loadActiveOverride, siteManagerUserIds } from "@/lib/confirm-exceptions"
+import {
+  OVERRIDE_STATE_LABEL,
+  exceptionSummary,
+  overrideAccess,
+  weekConfirmationState,
+} from "@/lib/confirm-exceptions-shared"
 import { ensureBarberForUser } from "@/lib/team"
 import { SignOutButton } from "@/components/sign-out-button"
 import { Card } from "@/components/ui/card"
@@ -14,7 +22,7 @@ import { TrainingCard } from "@/components/training-card"
 import { WeekSelector } from "@/components/week-selector"
 import { StandardsCheckCard } from "@/components/standards-check-card"
 import { getStandardsCheck } from "@/lib/governance"
-import { CheckCircle2, ClipboardEdit, CalendarClock, Share2 } from "lucide-react"
+import { CheckCircle2, ClipboardEdit, CalendarClock, Flag, Share2 } from "lucide-react"
 import {
   getSelectableWeeks,
   getDefaultWeek,
@@ -66,6 +74,21 @@ export default async function MySitePage({
   const confirmReview = week
     ? await getSiteConfirmReview(siteId, week)
     : undefined
+
+  // COO "Confirm with exceptions": shown only to the COO and never for a site
+  // they manage themselves. The server action re-checks the same rule.
+  const activeOverride = week ? await loadActiveOverride(siteId, week) : null
+  const [overrideManagerIds, overrideManagedIds] = await Promise.all([
+    siteManagerUserIds(siteId),
+    getManagedSiteIds(user),
+  ])
+  const canOverride =
+    overrideAccess({
+      actorEmail: user.email,
+      actorUserId: user.id,
+      siteManagerUserIds: overrideManagerIds,
+      actorManagesSite: overrideManagedIds.includes(siteId),
+    }).ok && !!week
 
   // If the manager is also a barber based at this site, let them enter their
   // OWN weekly takings here (scoped to just their record + this one site — no
@@ -231,7 +254,13 @@ export default async function MySitePage({
               />
               <StatCard
                 label="Week status"
-                value={siteWeek.confirmed ? "Confirmed" : "Awaiting confirmation"}
+                value={
+                  weekConfirmationState({ confirmed: siteWeek.confirmed, activeOverride }) === "confirmed-with-exceptions"
+                    ? OVERRIDE_STATE_LABEL
+                    : siteWeek.confirmed
+                      ? "Confirmed"
+                      : "Awaiting confirmation"
+                }
               />
             </div>
 
@@ -243,7 +272,19 @@ export default async function MySitePage({
                   Weekly confirmation
                 </h2>
               </div>
-              {siteWeek.confirmed ? (
+              {activeOverride && siteWeek.confirmed && (
+                <div role="status" className="mb-4 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  <p className="flex items-center gap-1.5 font-medium">
+                    <Flag className="h-3.5 w-3.5 shrink-0" />
+                    {OVERRIDE_STATE_LABEL}
+                  </p>
+                  <p className="mt-1 leading-relaxed">
+                    {activeOverride.actorName} confirmed this week on the site manager&apos;s behalf: {exceptionSummary(activeOverride)}.
+                    {activeOverride.note ? ` ${activeOverride.note}` : ""} The flag clears when the site manager confirms the week.
+                  </p>
+                </div>
+              )}
+              {siteWeek.confirmed && !activeOverride ? (
                 <p className="mb-4 flex items-center gap-1.5 rounded-md border border-rag-green/30 bg-rag-green/5 px-3 py-2 text-xs text-rag-green">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                   Confirmed for W/E {fmtWeekLong(week)}
@@ -267,6 +308,16 @@ export default async function MySitePage({
                 confirmedBy={siteWeek.confirmedBy}
                 review={confirmReview}
               />
+              {canOverride && !activeOverride && (
+                <div className="mt-3">
+                  <ConfirmWithExceptionsDialog
+                    siteId={siteId}
+                    siteName={site.name}
+                    week={week}
+                    figuresLabel={fmtGBP(siteWeek.weekRevenue)}
+                  />
+                </div>
+              )}
             </Card>
 
             {!isTraining && marketingKpis.length > 0 && (

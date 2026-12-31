@@ -1,4 +1,5 @@
 import type { ConfirmationAuditRow } from "@/lib/confirmation-audit"
+import { EXCEPTION_LABEL, OVERRIDE_STATE_LABEL, penceToPounds, type ExceptionType } from "@/lib/confirm-exceptions-shared"
 
 const KIND_LABEL: Record<string, string> = {
   "marketing-week": "Marketing week",
@@ -45,11 +46,41 @@ export function ConfirmationAuditList({ rows }: { rows: ConfirmationAuditRow[] }
                 const d = r.detail ?? {}
                 const recipients = list(d.emailRecipients)
                 const failures = list(d.emailFailures)
+                const isOverride = r.entity === "confirmation-override"
+                const cleared = isOverride && r.action === "override-cleared"
+                const exceptions = Array.isArray(d.exceptions) ? (d.exceptions as { type?: string; amountPence?: number | null; note?: string | null }[]) : []
                 return (
                   <tr key={r.id} className="border-b align-top last:border-0">
                     <td className="px-4 py-2">
-                      <div className="font-medium">{KIND_LABEL[str(d.confirmationKind)] ?? str(d.confirmationKind)}</div>
+                      <div className="font-medium">
+                        {KIND_LABEL[str(d.confirmationKind)] ?? str(d.confirmationKind)}
+                        {str(d.siteName) ? ` · ${str(d.siteName)}` : ""}
+                      </div>
                       <div className="text-xs text-muted-foreground">w/e {str(d.weekEnding)} · #{r.id}</div>
+                      {isOverride && (
+                        <div
+                          className={
+                            cleared
+                              ? "mt-1 inline-flex rounded border px-1.5 py-0.5 text-xs text-muted-foreground"
+                              : "mt-1 inline-flex rounded border border-destructive px-1.5 py-0.5 text-xs font-medium text-destructive"
+                          }
+                        >
+                          {cleared ? "Override flag cleared by manager" : OVERRIDE_STATE_LABEL}
+                        </div>
+                      )}
+                      {isOverride && !cleared && exceptions.length > 0 && (
+                        <ul className="mt-1 text-xs leading-relaxed">
+                          {exceptions.map((e, i) => (
+                            <li key={i}>
+                              {EXCEPTION_LABEL[e.type as ExceptionType] ?? e.type}
+                              {typeof e.amountPence === "number" ? ` ${penceToPounds(e.amountPence)}` : ""}
+                              {e.note ? ` — ${e.note}` : ""}
+                            </li>
+                          ))}
+                          {str(d.note) && <li>Note: {str(d.note)}</li>}
+                        </ul>
+                      )}
+                      {cleared && <div className="mt-1 text-xs text-muted-foreground">{r.summary}</div>}
                     </td>
                     <td className="px-4 py-2">
                       <div>{str(d.confirmerName)}</div>
