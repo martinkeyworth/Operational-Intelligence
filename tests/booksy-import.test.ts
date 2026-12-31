@@ -134,9 +134,9 @@ test("occupancy inputs are taken exactly as exported, Total row skipped", () => 
   const occ = parseOccupancy(rows.value)
   assert.ok(occ.ok)
   assert.deepEqual(occ.value, [
-    { staffName: "Cosmin Focsa", visitMinutes: 1470, workingMinutes: 2400 },
-    { staffName: "Mario", visitMinutes: 1815, workingMinutes: 2310 },
-    { staffName: "Wendy", visitMinutes: 600, workingMinutes: 1200 },
+    { staffName: "Cosmin Focsa", visitMinutes: 1470, workingMinutes: 2400, occupancyPercent: 61 },
+    { staffName: "Mario", visitMinutes: 1815, workingMinutes: 2310, occupancyPercent: 78 },
+    { staffName: "Wendy", visitMinutes: 600, workingMinutes: 1200, occupancyPercent: 50 },
   ])
   assert.equal(parseOccupancy([["Name", "Hours"]]).ok, false)
 })

@@ -88,6 +88,7 @@ export function BooksyImportForm({ sites }: { sites: { id: number; name: string 
                   <th className="py-2 pr-3 font-medium">Completed / Cancelled / No-show</th>
                   <th className="py-2 pr-3 font-medium">Visit Time</th>
                   <th className="py-2 pr-3 font-medium">Working Hours</th>
+                  <th className="py-2 pr-3 font-medium">Occupancy %</th>
                   <th className="py-2 font-medium">Utilisation</th>
                 </tr>
               </thead>
@@ -103,7 +104,14 @@ export function BooksyImportForm({ sites }: { sites: { id: number; name: string 
                       <td className="py-2 pr-3 text-muted-foreground">
                         {l.barberId ? p.barberNames[l.barberId] : "Not matched — saved by Booksy name"}
                       </td>
-                      <td className="py-2 pr-3 tabular-nums text-foreground">{penceToPounds(l.completedServiceValuePence)}</td>
+                      <td className="py-2 pr-3 tabular-nums text-foreground">
+                        {penceToPounds(l.completedServiceValuePence + l.completedAddonsPence)}
+                        {l.completedAddonsPence > 0 && (
+                          <span className="block text-xs text-muted-foreground">
+                            incl. add-ons {penceToPounds(l.completedAddonsPence)}
+                          </span>
+                        )}
+                      </td>
                       <td className="py-2 pr-3 tabular-nums text-muted-foreground">
                         {l.completedCount} / {l.cancelledCount} / {l.noShowCount}
                       </td>
@@ -131,8 +139,25 @@ export function BooksyImportForm({ sites }: { sites: { id: number; name: string 
                           className="h-8 w-28"
                         />
                       </td>
+                      <td className="py-2 pr-3">
+                        <Label htmlFor={`o-${l.staffName}`} className="sr-only">
+                          Staff Occupancy percent for {l.staffName}
+                        </Label>
+                        <Input
+                          id={`o-${l.staffName}`}
+                          name={`occ_pct::${l.staffName}`}
+                          defaultValue={l.occupancyPercent === null ? "" : String(l.occupancyPercent)}
+                          placeholder="e.g. 72.5"
+                          inputMode="decimal"
+                          className="h-8 w-20"
+                        />
+                      </td>
                       <td className="py-2 tabular-nums text-muted-foreground">
-                        {u?.utilisationPct != null ? `${u.utilisationPct}% (booked only)` : "Not given"}
+                        {l.occupancyPercent !== null
+                          ? `${l.occupancyPercent}% (Booksy occupancy)`
+                          : u?.utilisationPct != null
+                            ? `${u.utilisationPct}% (booked only)`
+                            : "Not given"}
                       </td>
                     </tr>
                   )
@@ -140,6 +165,27 @@ export function BooksyImportForm({ sites }: { sites: { id: number; name: string 
               </tbody>
             </table>
           </div>
+          <p className="text-sm text-muted-foreground">
+            {p.rowsInFile} appointment rows in the file.
+            {p.outOfWeek.length === 0 && " All are inside this week."}
+          </p>
+          {p.outOfWeek.length > 0 && (
+            <div className="text-sm leading-relaxed">
+              <p className="font-medium text-foreground">
+                Not in this week ({p.outOfWeek.length}) — Booksy&apos;s week runs to Sunday, the app week ends Saturday
+              </p>
+              <ul className="list-disc pl-5 text-muted-foreground">
+                {p.outOfWeek.map((r, i) => (
+                  <li key={`${r.bookingId ?? i}-${r.date}`}>
+                    {r.staffName}, {ukDateLong(r.date)}
+                    {r.time ? ` ${r.time}` : ""}
+                    {r.service ? `, ${r.service}` : ""} — {r.status}, {penceToPounds(r.serviceValuePence + r.addonsPence)} → kept
+                    for week ending {ukDateLong(r.weekEnding)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
