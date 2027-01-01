@@ -129,15 +129,8 @@ export function EditSiteInfoDialog({
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="headcount">Barbers</Label>
-                <Input
-                  id="headcount"
-                  name="headcount"
-                  type="number"
-                  min={0}
-                  step="1"
-                  defaultValue={headcount}
-                />
+                <span className="text-sm font-medium leading-none">Barbers</span>
+                <p className="flex h-9 items-center text-sm tabular-nums">{headcount}</p>
               </div>
             </div>
             <p className="text-xs text-muted-foreground">

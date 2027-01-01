@@ -3,6 +3,7 @@
 import { and, eq, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { db } from "@/lib/db"
+import { getSiteHeadcount } from "@/lib/site-headcount"
 import { siteConfirmations, sites, sublettingTakings, weeklyReports, weeklyTakings } from "@/lib/db/schema"
 import { londonToday } from "@/lib/dates-shared"
 import { getManagedSiteIds, requireSiteAccess } from "@/lib/access"
@@ -106,6 +107,7 @@ export async function confirmSiteWeekWithExceptions(formData: FormData): Promise
     confirmed: true,
     confirmedBy: actor.name,
     confirmedRole: "COO override",
+    headcountConfirmed: await getSiteHeadcount(siteId),
     confirmedAt: new Date(),
   }
   if (existing) await db.update(siteConfirmations).set(values).where(eq(siteConfirmations.id, existing.id))

@@ -15,6 +15,7 @@ import {
 import { and, eq, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { setBarberNoShowsPaid } from "@/lib/daily-takings"
+import { getSiteHeadcount } from "@/lib/site-headcount"
 import { normalizeSiteName } from "@/lib/brands"
 import {
   getManagedSiteIds,
@@ -145,7 +146,6 @@ export async function createSite(formData: FormData) {
   const brand = String(formData.get("brand") ?? "").trim() || "Less Than Zero"
   const region = String(formData.get("region") ?? "").trim() || null
   const managerName = String(formData.get("managerName") ?? "").trim() || null
-  const headcount = Number(formData.get("headcount") ?? 0) || 0
   const siteType = String(formData.get("siteType") ?? "barbershop").trim()
   const chairCapacity = Number(formData.get("chairCapacity") ?? 0) || 0
   const chairs = Number(formData.get("chairs") ?? 0) || 0
@@ -159,7 +159,6 @@ export async function createSite(formData: FormData) {
     brand,
     region,
     managerName,
-    headcount,
     siteType: siteType === "training" ? "training" : "barbershop",
     chairCapacity,
     chairs,
@@ -182,7 +181,6 @@ export async function editSite(formData: FormData) {
   const brand = String(formData.get("brand") ?? "").trim() || "Less Than Zero"
   const region = String(formData.get("region") ?? "").trim() || null
   const managerName = String(formData.get("managerName") ?? "").trim() || null
-  const headcount = Number(formData.get("headcount") ?? 0) || 0
   const siteType = String(formData.get("siteType") ?? "barbershop").trim()
   const chairCapacity = Number(formData.get("chairCapacity") ?? 0) || 0
   const chairs = Number(formData.get("chairs") ?? 0) || 0
@@ -198,7 +196,6 @@ export async function editSite(formData: FormData) {
       brand,
       region,
       managerName,
-      headcount,
       siteType: siteType === "training" ? "training" : "barbershop",
       chairCapacity,
       chairs,
@@ -630,9 +627,9 @@ export async function confirmSiteWeek(formData: FormData): Promise<ConfirmSiteWe
   const locationConfirmed = String(formData.get("locationConfirmed") ?? "").trim()
   const brandConfirmed = String(formData.get("brandConfirmed") ?? "").trim()
   const managerConfirmed = String(formData.get("managerConfirmed") ?? "").trim()
-  const headcountRaw = formData.get("headcountConfirmed")
-  const headcountConfirmed =
-    headcountRaw && String(headcountRaw).trim() ? Number(headcountRaw) : null
+  // Headcount is calculated from active person records, never typed in. The
+  // confirmation stores the figure as it stood at the moment of confirming.
+  const headcountConfirmed = await getSiteHeadcount(siteId)
   const notes = String(formData.get("notes") ?? "").trim() || null
   // Per-barber, per-flag accept/refuse decisions the manager made while
   // reviewing the computed RTB (posted as a JSON string hidden field).
@@ -747,7 +744,6 @@ export async function confirmSiteWeek(formData: FormData): Promise<ConfirmSiteWe
   if (locationConfirmed) siteUpdate.location = locationConfirmed
   if (brandConfirmed) siteUpdate.brand = brandConfirmed
   if (managerConfirmed) siteUpdate.managerName = managerConfirmed
-  if (headcountConfirmed !== null) siteUpdate.headcount = headcountConfirmed
   if (Object.keys(siteUpdate).length > 0) {
     await db.update(sites).set(siteUpdate).where(eq(sites.id, siteId))
   }
