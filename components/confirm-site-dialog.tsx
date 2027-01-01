@@ -451,6 +451,18 @@ export function ConfirmSiteDialog({
             )}
           </div>
           <input type="hidden" name="attestationVersion" value={ATTESTATION_VERSION} />
+          <p className="mt-4 text-sm leading-relaxed text-foreground">
+            Standard confirm: you are confirming these takings are complete and
+            correct. This locks the week for barbers.
+          </p>
+          {!allResolved && (
+            <p role="status" className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Standard confirm is unavailable until every flag is resolved. If the
+              week cannot be completed, the COO can use{" "}
+              <span className="font-medium text-foreground">Confirm with exceptions</span>{" "}
+              on this site&apos;s page instead.
+            </p>
+          )}
           <label className="mt-4 flex items-start gap-2 rounded-md border p-3 text-sm leading-relaxed">
             <input type="checkbox" name="attested" required className="mt-1 h-4 w-4 shrink-0" />
             <span>{ATTESTATION_TEXT}</span>

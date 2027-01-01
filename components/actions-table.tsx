@@ -22,6 +22,7 @@ import {
 import { setActionStatus, assignActionOwner, setActionRisk, setActionDueDate, editActionDetails } from "@/app/actions/governance"
 import type { ActionRow, AssignableOwner } from "@/lib/data"
 import { Flag, Clock } from "lucide-react"
+import { ageDaysLabel, escalationStateLabel } from "@/lib/routing/ageing-shared"
 import { EditActionDialog } from "@/components/edit-action-dialog"
 import { ActionExtras } from "@/components/action-extras"
 
@@ -299,6 +300,11 @@ export function ActionsTable({
                       <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-rag-red/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rag-red">
                         <Clock className="h-3 w-3" />
                         {a.daysOverdue} day{a.daysOverdue === 1 ? "" : "s"} overdue
+                      </span>
+                    )}
+                    {a.status !== "Closed" && (
+                      <span className="text-xs text-muted-foreground">
+                        {ageDaysLabel(a.daysOverdue)} · {escalationStateLabel(a.daysOverdue, a.escalated)}
                       </span>
                     )}
                     <ActionExtras action={a} />

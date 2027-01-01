@@ -20,6 +20,7 @@ import { fmtGBP } from "@/lib/format"
 import { saveWeeklyTakings } from "@/app/data-entry/actions"
 import type { DataEntryBarber, SiteOption } from "@/lib/data"
 import { APPRENTICE_NO_TARGET_TEXT } from "@/lib/apprentice-target-shared"
+import { enteredBoxValue } from "@/lib/entered-amount-shared"
 
 export function BarberEntryCard({
   barber,
@@ -33,6 +34,7 @@ export function BarberEntryCard({
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   // Once submitted, the card collapses to a confirmation with the inputs
   // cleared so figures are stored and the form resets out of the way. The
   // manager can reopen it with "Edit" if a correction is needed.
@@ -57,6 +59,7 @@ export function BarberEntryCard({
   async function action(formData: FormData) {
     setPending(true)
     setSaved(false)
+    setError(null)
     try {
       await saveWeeklyTakings(formData)
       setRecordedTotal((Number(cash) || 0) + (Number(card) || 0))
@@ -67,6 +70,8 @@ export function BarberEntryCard({
       setCard(0)
       setFormKey((k) => k + 1)
       router.refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save these takings.")
     } finally {
       setPending(false)
     }
@@ -185,7 +190,9 @@ export function BarberEntryCard({
               inputMode="decimal"
               min={0}
               step="0.01"
-              defaultValue={barber.cash || ""}
+              defaultValue={enteredBoxValue(barber.reported, barber.cash)}
+              required
+              placeholder="Not entered"
               onChange={(e) => setCash(Number(e.target.value))}
               className="text-base"
             />
@@ -201,7 +208,9 @@ export function BarberEntryCard({
               inputMode="decimal"
               min={0}
               step="0.01"
-              defaultValue={barber.card || ""}
+              defaultValue={enteredBoxValue(barber.reported, barber.card)}
+              required
+              placeholder="Not entered"
               onChange={(e) => setCard(Number(e.target.value))}
               className="text-base"
             />
@@ -219,7 +228,9 @@ export function BarberEntryCard({
               inputMode="decimal"
               min={0}
               step="0.01"
-              defaultValue={barber.cashRent || ""}
+              defaultValue={enteredBoxValue(barber.reported, barber.cashRent)}
+              required
+              placeholder="Not entered"
               className="text-base"
             />
           </div>
@@ -234,7 +245,9 @@ export function BarberEntryCard({
               inputMode="decimal"
               min={0}
               step="0.01"
-              defaultValue={barber.cardRent || ""}
+              defaultValue={enteredBoxValue(barber.reported, barber.cardRent)}
+              required
+              placeholder="Not entered"
               className="text-base"
             />
           </div>
@@ -284,6 +297,14 @@ export function BarberEntryCard({
             {pending ? "Saving…" : saved ? "Saved" : "Save"}
           </Button>
         </div>
+        {error ? (
+          <p role="alert" className="mt-2 text-xs text-destructive text-pretty">
+            {error}
+          </p>
+        ) : null}
+        <p className="mt-2 text-xs text-muted-foreground">
+          A blank box means not entered. Type 0 if there was none.
+        </p>
       </form>
     </Card>
   )

@@ -24,6 +24,8 @@ export function WeeklyRtbPanel(props: {
   reconciliation: Reconciliation
   attestation: { state: string; reason?: string; attestedAt?: string; attestedByName?: string }
   canEdit: boolean
+  /** Set when attestation isn't on offer (locked week or nothing entered); the form is replaced by this reason. */
+  attestBlock?: string | null
   lockedReason?: string
   writesBlocked?: string
   varianceLines: VarianceLine[]
@@ -144,7 +146,11 @@ export function WeeklyRtbPanel(props: {
 
       <div className="flex flex-col gap-2 border-t border-border pt-4">
         <h3 className="text-sm font-semibold text-foreground">Your attestation</h3>
-        {props.attestation.state === "valid" ? (
+        {props.attestBlock && props.attestation.state !== "valid" ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {props.attestBlock}
+          </p>
+        ) : props.attestation.state === "valid" ? (
           <p className="text-sm text-muted-foreground">
             Attested by {props.attestation.attestedByName}
             {props.attestation.attestedAt ? ` on ${new Date(props.attestation.attestedAt).toLocaleString("en-GB")}` : ""}.

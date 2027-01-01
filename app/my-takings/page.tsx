@@ -3,6 +3,7 @@ import { Lock, PencilLine } from "lucide-react"
 import { requireUser } from "@/lib/access"
 import { getTodayForBarber } from "@/lib/today"
 import { loadBarberWeek } from "@/lib/takings-week"
+import { barberAttestBlock } from "@/lib/takings-week-shared"
 import { CONFIRM_PREVIEW_LOCK, TAKINGS_WEEK_MIGRATION_PENDING } from "@/lib/confirmation-store"
 import { AppShell } from "@/components/app-shell"
 import { DayBreakdownList } from "@/components/my-takings/day-breakdown-list"
@@ -90,6 +91,10 @@ export default async function MyTakingsPage({
             rentEdited={weekData.rentEdited}
             reconciliation={weekData.reconciliation}
             attestation={weekData.attestation}
+            attestBlock={barberAttestBlock({
+              locked: data.weekConfirmed,
+              anyEntered: weekData.days.some((d) => d.state === "entered"),
+            })}
             canEdit={!data.weekConfirmed}
             lockedReason={data.weekConfirmed ? "This week is locked, so RTB can't be changed." : undefined}
             writesBlocked={writesBlocked}

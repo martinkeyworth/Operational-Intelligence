@@ -175,6 +175,7 @@ export async function attestMyWeek(_prev: WeekActionState, formData: FormData): 
     viewerBarberId: barber.id,
     targetBarberId: Number(formData.get("barberId")),
     anyEntered: week.days.some((d) => d.state === "entered"),
+    locked: await isSiteWeekConfirmed(barber.siteId, weekEnding),
     reconciliation: week.reconciliation,
     fmt: money,
   })

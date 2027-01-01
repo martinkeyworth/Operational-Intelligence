@@ -55,6 +55,20 @@ export function ageOf(item: Pick<RoutedItem, "dueDate" | "createdAt" | "oversigh
   return { basis, from, days, outstanding: days >= OUTSTANDING_DAYS, stage: Math.min(raw, maxStage(item)) as Stage }
 }
 
+/**
+ * What the 5/10-day rule means for one item today. `days` = calendar days past
+ * due (or since actionable); `escalated` = already raised to the RAID log.
+ */
+export function escalationStateLabel(days: number, escalated: boolean): string {
+  if (days >= CEO_ESCALATION_DAYS) return `Further escalation at ${CEO_ESCALATION_DAYS} days`
+  if (days >= OUTSTANDING_DAYS) return escalated ? "Escalated to RAID" : `Due for RAID escalation at ${OUTSTANDING_DAYS} days`
+  return `Not yet due — escalates to RAID at ${OUTSTANDING_DAYS} days`
+}
+
+export function ageDaysLabel(days: number): string {
+  return `Age ${days} day${days === 1 ? "" : "s"}`
+}
+
 export function ageLabel(a: Age): string {
   const since = a.basis === "due" ? `due ${a.from}` : `actionable since ${a.from}`
   return a.days === 0 ? since : `${a.days} day${a.days === 1 ? "" : "s"} · ${since}`

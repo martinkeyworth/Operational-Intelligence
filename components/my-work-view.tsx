@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { ageDaysLabel, escalationStateLabel } from "@/lib/routing/ageing-shared"
 import {
   ArrowUpRight,
   CalendarCheck,
@@ -82,6 +83,9 @@ function WorkRow({ item }: { item: MyWorkItem }) {
               </span>
             </>
           ) : null}
+        </p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {ageDaysLabel(item.daysOverdue)} · {escalationStateLabel(item.daysOverdue, item.escalated)}
         </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {item.reasons.map((r) => (
