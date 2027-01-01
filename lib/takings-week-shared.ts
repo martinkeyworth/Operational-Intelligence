@@ -323,6 +323,22 @@ export function barberAttestValues(i: {
 
 export const RECONCILE_BLOCK_PREFIX = "This week doesn't reconcile, so it can't be attested yet."
 
+export const ATTEST_LOCKED_REASON =
+  "Your manager has already confirmed this week, so it's locked and there is nothing for you to attest."
+export const ATTEST_EMPTY_REASON =
+  "No takings have been entered for this week yet, so there is nothing to attest. Enter your takings first."
+
+/**
+ * Why the barber's attestation is not on offer, or null when it is. A locked
+ * (manager-confirmed) week and an all-blank week are never attestable; the
+ * same rule gates the button and the server action.
+ */
+export function barberAttestBlock(i: { locked: boolean; anyEntered: boolean }): string | null {
+  if (i.locked) return ATTEST_LOCKED_REASON
+  if (!i.anyEntered) return ATTEST_EMPTY_REASON
+  return null
+}
+
 /** Server-side gate for the barber's own attestation. */
 export function checkBarberAttest(i: {
   ticked: unknown
@@ -330,14 +346,16 @@ export function checkBarberAttest(i: {
   viewerBarberId: number | null
   targetBarberId: number
   anyEntered: boolean
+  locked?: boolean
   reconciliation: Reconciliation
   fmt: (n: number) => string
 }): { ok: true; version: string } | { ok: false; error: string } {
   if (i.viewerBarberId == null || i.viewerBarberId !== i.targetBarberId)
     return { ok: false, error: "Only the barber can attest their own week." }
+  const blocked = barberAttestBlock({ locked: !!i.locked, anyEntered: i.anyEntered })
+  if (blocked) return { ok: false, error: blocked }
   const att = checkAttestation(i.ticked, i.version)
   if (!att.ok) return att
-  if (!i.anyEntered) return { ok: false, error: "No takings have been entered for this week yet." }
   if (!i.reconciliation.ok) return { ok: false, error: `${RECONCILE_BLOCK_PREFIX} ${describeMismatches(i.reconciliation, i.fmt)}` }
   return att
 }
