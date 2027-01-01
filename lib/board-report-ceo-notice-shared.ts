@@ -18,6 +18,25 @@ import { londonWallClock } from "@/lib/site-closures-shared"
  * Both repeat daily until the report goes out. Generation rules are unchanged.
  */
 
+/**
+ * Old unsent weeks closed for these notices only (Martin, 1 Jan 2027). Their
+ * weekly_reports rows are untouched; they just never trigger a CEO notice.
+ */
+export const CEO_NOTICE_SUPERSEDED_WEEKS: ReadonlySet<string> = new Set([
+  "2026-06-06",
+  "2026-07-04",
+  "2026-07-18",
+])
+
+/** The notices start with w/e 26 Dec 2026; earlier weeks never trigger them. */
+export const CEO_NOTICE_FIRST_WEEK = "2026-12-26"
+
+export function ceoNoticeApplies(weekEnding: string): boolean {
+  return (
+    weekEnding >= CEO_NOTICE_FIRST_WEEK && !CEO_NOTICE_SUPERSEDED_WEEKS.has(weekEnding)
+  )
+}
+
 export const SATURDAY_EVENING = { hour: 20, minute: 30 } as const
 export const CEO_NOTICE_REPEAT_MS = 24 * 60 * 60 * 1000
 const TICK_SLACK_MS = 30 * 60 * 1000
@@ -115,6 +134,7 @@ export function planCeoNotices(input: {
 }): CeoNoticePlan {
   const none: CeoNoticePlan = { sendRequest: false, sendBlocked: false, blockers: [] }
   if (input.report.reportSentAt) return none
+  if (!ceoNoticeApplies(input.weekEnding)) return none
   if (!saturdayEveningReached(input.weekEnding, input.now)) return none
   const blockers = reportBlockers(input)
   const sendRequest =

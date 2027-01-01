@@ -3,6 +3,8 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import {
   blockedSubjectSummary,
+  CEO_NOTICE_SUPERSEDED_WEEKS,
+  ceoNoticeApplies,
   planCeoNotices,
   reportBlockers,
   saturdayEveningReached,
@@ -61,6 +63,22 @@ test("(b) Saturday-evening ungenerated week sends the blocked notice naming bloc
     blockedSubjectSummary(plan.blockers),
     "2 submissions, COO narrative (Cosmin) and CEO response (Martin)",
   )
+})
+
+test("old unsent weeks (6 Jun, 4 Jul, 18 Jul 2026) are closed for notices; 26 Dec, 2 Jan and later still fire", () => {
+  const now = new Date("2027-01-01T09:00:00Z")
+  for (const week of ["2026-06-06", "2026-07-04", "2026-07-18", "2026-12-19"]) {
+    assert.equal(ceoNoticeApplies(week), false, week)
+    const plan = planCeoNotices({ weekEnding: week, now, report: drafted, outstanding: [takings], state: {} })
+    assert.deepEqual(plan, { sendRequest: false, sendBlocked: false, blockers: [] }, week)
+  }
+  for (const week of ["2026-12-26", "2027-01-02", "2027-01-09"]) {
+    assert.equal(ceoNoticeApplies(week), true, week)
+  }
+  const live = planCeoNotices({ weekEnding: "2026-12-26", now, report: drafted, outstanding: [takings], state: {} })
+  assert.equal(live.sendRequest, true)
+  assert.equal(live.sendBlocked, true)
+  assert.deepEqual([...CEO_NOTICE_SUPERSEDED_WEEKS].sort(), ["2026-06-06", "2026-07-04", "2026-07-18"])
 })
 
 test("nothing before Saturday evening", () => {
