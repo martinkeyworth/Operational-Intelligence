@@ -1,5 +1,5 @@
 import { addDaysIso, londonToday, previousWeekEnding, weekDates, weekEndingFor } from "@/lib/dates-shared"
-import { isPastSubmissionDeadline } from "@/lib/format"
+import { isPastSiteDeadline } from "@/lib/site-closures-shared"
 import type { BooksyReviewSnapshot } from "@/lib/rota/booksy-reviews-snapshot-shared"
 
 /**
@@ -261,12 +261,12 @@ export type SiteConfirmInput = {
 }
 
 export function siteConfirmMeasure(input: SiteConfirmInput, weeks: string[], previous121: string | null): Measure {
-  const base: Base = { key: "confirmations", label: "Weekly site confirmations by Sat 18:00", unit: "pct", lowerIsBetter: false }
+  const base: Base = { key: "confirmations", label: "Weekly site confirmations within 2h of closing", unit: "pct", lowerIsBetter: false }
   const required = input.takingWeeks.filter((t) => weeks.includes(t.weekEnding))
   if (required.length === 0) return blank(base, "no-data", `${NO_DATA} — no confirmations required in the last ${WINDOW_WEEKS} weeks`)
   const status = (siteId: number, week: string) => {
     const c = input.confirmations.find((x) => x.siteId === siteId && x.weekEnding === week && x.confirmedAt)
-    return !c ? "missing" : isPastSubmissionDeadline(week, c.confirmedAt!) ? "late" : "on-time"
+    return !c ? "missing" : isPastSiteDeadline(siteId, week, c.confirmedAt!) ? "late" : "on-time"
   }
   const firstWeek = required.map((r) => r.weekEnding).sort()[0]
   const live = weeks.filter((w) => w >= firstWeek)

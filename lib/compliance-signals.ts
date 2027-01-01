@@ -9,7 +9,8 @@ import {
 } from "@/lib/db/schema"
 import { and, eq, gte, inArray } from "drizzle-orm"
 import { computeAutoRag } from "@/lib/data"
-import { fmtWeek, isPastSubmissionDeadline } from "@/lib/format"
+import { fmtWeek } from "@/lib/format"
+import { isPastSiteDeadline } from "@/lib/site-closures-shared"
 import { getAccountabilityMisses } from "@/lib/accountability"
 
 // How far back the compliance signals look. The monthly 1-2-1 cadence means a
@@ -131,7 +132,8 @@ export async function getComplianceSignals(
   for (const tw of takingWeeks) {
     const week = String(tw.weekEnding)
     // Ignore the current in-progress week (its deadline hasn't passed yet).
-    if (!isPastSubmissionDeadline(week, now)) continue
+    // Each site's own deadline (closing + 2h on its last working day).
+    if (!siteIds.every((id) => isPastSiteDeadline(id, week, now))) continue
     const conf = confirmRows.find(
       (c) => String(c.weekEnding) === week && c.confirmed,
     )
@@ -139,9 +141,9 @@ export async function getComplianceSignals(
       missedWeeks.push(week)
     } else if (
       conf.confirmedAt &&
-      isPastSubmissionDeadline(week, conf.confirmedAt)
+      isPastSiteDeadline(conf.siteId, week, conf.confirmedAt)
     ) {
-      // Confirmed, but the tick landed after that week's Saturday 18:00 deadline.
+      // Confirmed, but the tick landed after that site's deadline for the week.
       lateWeeks.push(week)
     }
   }
@@ -213,7 +215,7 @@ export async function getComplianceSignals(
       `${lateWeeks.length} weekly confirmation${lateWeeks.length === 1 ? "" : "s"} signed off late (${lateWeeks.map(fmtWeek).join(", ")})`,
     )
     aiLines.push(
-      `Weekly site confirmation completed LATE (after the Saturday 18:00 deadline) for ${lateWeeks.length} week(s): ${lateWeeks.map(fmtWeek).join(", ")}.`,
+      `Weekly site confirmation completed LATE (after the site's deadline — two hours after closing on its last working day) for ${lateWeeks.length} week(s): ${lateWeeks.map(fmtWeek).join(", ")}.`,
     )
   }
   if (redRaid > RED_RAID_THRESHOLD) {

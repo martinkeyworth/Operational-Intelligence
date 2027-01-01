@@ -1,3 +1,4 @@
+import { deadlineRuleSummary } from "@/lib/site-closures-shared"
 import { requireDashboard } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
 import Link from "next/link"
@@ -17,7 +18,7 @@ function ragFor(s: {
   pastDeadline: boolean
 }): Rag {
   if (s.complete) return "green"
-  // Before the Saturday 6pm deadline, missing data is still "awaited" — amber
+  // Before each site's deadline (closing + 2h), missing data is still "awaited" — amber
   // at worst, never a red failure. Red is reserved for genuinely overdue weeks.
   if (!s.pastDeadline) return "amber"
   return s.pct >= 75 ? "amber" : "red"
@@ -69,7 +70,7 @@ export default async function SubmissionsPage({
 
   const status = await getSubmissionStatus(week)
   const summaryRag: Rag = ragFor(status)
-  // "Outstanding" implies overdue; before the Saturday 6pm deadline the right
+  // "Outstanding" implies overdue; before the sites' deadlines the right
   // word is "awaited". Use it consistently across the board.
   const missingWord = status.pastDeadline ? "outstanding" : "awaited"
 
@@ -149,7 +150,7 @@ export default async function SubmissionsPage({
                 ? `${status.awaitingConfirmationCount} awaiting sign-off`
                 : status.pastDeadline
                   ? "Past deadline"
-                  : "Before 18:00 Sat"
+                  : "Before site deadlines"
             }
           />
           <StatCard
@@ -157,7 +158,7 @@ export default async function SubmissionsPage({
             value={status.complete ? "Complete" : "In progress"}
           />
           <StatCard
-            label="Alert at 18:00"
+            label="Deadline alert"
             value={status.complete ? "None" : status.pastDeadline ? "Sent" : "Pending"}
             sub="Leadership chase"
           />
@@ -209,8 +210,9 @@ export default async function SubmissionsPage({
             </h2>
             {!status.pastDeadline && (
               <p className="mb-3 text-xs text-muted-foreground">
-                Still within the reporting window — these are due by 18:00 on
-                Saturday {status.weekLabel} and are not yet overdue.
+                Still within the reporting window for w/e {status.weekLabel} and
+                not yet overdue. Each site is due two hours after closing on its
+                last working day: {deadlineRuleSummary()}.
               </p>
             )}
             <ul className="divide-y divide-border rounded-lg border border-border">

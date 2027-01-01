@@ -11,7 +11,7 @@ import {
   leaveRequests,
 } from "@/lib/db/schema"
 import { and, eq, gte, lte, sql } from "drizzle-orm"
-import { fmtWeekLong, isPastSubmissionDeadline } from "@/lib/format"
+import { fmtWeekLong } from "@/lib/format"
 import {
   confirmationDeadlineFor,
   isPastConfirmationDeadline,
@@ -122,11 +122,11 @@ export type SubmissionSummary = {
   pct: number
   complete: boolean
   byCategory: SubmissionCategorySummary[]
-  /** Whether the 18:00 Saturday submission deadline for this week has passed.
-   *  Before the deadline, unsubmitted items are "awaited", not overdue. */
+  /** Whether every site's confirmation deadline for this week has passed
+   *  (closing + 2h on each site's last working day; Cavendish placeholder Sat
+   *  18:00). Before then, unsubmitted items are "awaited", not overdue. */
   pastDeadline: boolean
-  /** Unsubmitted items that are genuinely overdue (deadline passed). Empty
-   *  before the Saturday 6pm deadline. */
+  /** Unsubmitted items whose own site's deadline has passed. */
   overdue: SubmissionItem[]
   overdueCount: number
   /** Sites whose confirmation deadline moved because they were closed. */
@@ -425,21 +425,18 @@ export async function getSubmissionStatus(
   const total = items.length
   const pct = total === 0 ? 100 : Math.round((submittedCount / total) * 100)
 
-  // Submissions are only "overdue" once the 18:00 Saturday deadline has passed.
-  // Before then, unsubmitted items are simply still awaited.
-  const pastDeadline = isPastSubmissionDeadline(week)
+  // Submissions are only "overdue" once their site's deadline (closing + 2h
+  // on its last working day) has passed. Before then they are still awaited.
   // A site's confirmation deadline moves to its next open day when the site is
   // closed on the deadline day, so a closure never reads as a missed sign-off.
   const deadlineBySite = new Map(
     siteRows.map((s) => [s.id, confirmationDeadlineFor(s.id, week)] as const),
   )
   const closureWeeks = [...deadlineBySite.values()].filter((d) => d.closureWeek)
+  const pastDeadline = [...deadlineBySite.values()].every((d) => isPastConfirmationDeadline(d))
   const overdue = outstanding.filter((i) => {
-    if (i.category === "Confirmation" && i.siteId != null) {
-      const d = deadlineBySite.get(i.siteId)
-      if (d) return isPastConfirmationDeadline(d)
-    }
-    return pastDeadline
+    const d = i.siteId != null ? deadlineBySite.get(i.siteId) : undefined
+    return d ? isPastConfirmationDeadline(d) : pastDeadline
   })
 
   const categories: SubmissionCategory[] = [

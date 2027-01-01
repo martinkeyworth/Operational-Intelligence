@@ -22,6 +22,7 @@ import {
 import { ragForSublet, SUBLET_WEEKLY_TARGET } from "@/lib/subletting-config"
 import { VISION } from "@/lib/vision"
 import { normalizeSiteName } from "@/lib/brands"
+import { isPastAllSiteDeadlines, isPastSiteDeadline } from "@/lib/site-closures-shared"
 import { perBarberWeeklyRevenue, tierForBrand, RTB_PER_BARBER_WEEKLY } from "@/lib/plan"
 import {
   ragForUtilisation,
@@ -127,12 +128,12 @@ export async function getDefaultWeek(): Promise<string> {
 /**
  * The week the LEADERSHIP Group Overview should open on by default.
  *
- * During the week (before the Saturday 18:00 submission deadline) the current
+ * During the week (before every site's confirmation deadline) the current
  * operating week is still being collected, so leadership land on the most
  * recent COMPLETED week (newest week with data strictly before the current
  * week) rather than an empty, in-progress one.
  *
- * ONCE the current week's Saturday 18:00 deadline has passed, this week's
+ * ONCE every site's deadline for the current week has passed, this week's
  * figures are in, so leadership should land on THIS week — e.g. at 8pm on a
  * Saturday you see this week, not last week. We still fall back to the most
  * recent completed week if, past the deadline, the current week somehow has no
@@ -142,13 +143,19 @@ export async function getDefaultWeek(): Promise<string> {
  * Team Area, submission tracking etc. must stay on getCurrentOperatingWeek()/
  * getDefaultWeek() — do NOT reroute those through here.
  */
+async function allSiteIds(): Promise<number[]> {
+  const rows = await db.select({ id: sites.id }).from(sites)
+  return rows.map((r) => r.id)
+}
+
 export async function getLeadershipDefaultWeek(): Promise<string> {
   const current = await getCurrentOperatingWeek()
   const weeks = await getWeeks() // newest first, only weeks with data
   const currentHasData = weeks.includes(current)
 
-  // Past the Saturday 18:00 deadline the current week is complete — show it.
-  if (isPastSubmissionDeadline(current) && currentHasData) {
+  // Once every site's confirmation deadline has passed the current week is
+  // complete — show it.
+  if (isPastAllSiteDeadlines(await allSiteIds(), current) && currentHasData) {
     return current
   }
 
@@ -477,9 +484,9 @@ export type SiteWeekRow = {
 }
 
 export async function getSiteWeek(week: string): Promise<SiteWeekRow[]> {
-  // Before the 18:00 Saturday submission deadline, a site with no takings yet
-  // is "awaited", not failing — so unreported RTB is amber, not red.
-  const pastDeadline = isPastSubmissionDeadline(week)
+  // Before a site's own confirmation deadline (closing + 2h on its last working
+  // day), a site with no takings yet is "awaited", not failing — amber, not red.
+  const pastDeadlineFor = (siteId: number) => isPastSiteDeadline(siteId, week)
   // Training/academy sites always sort last (after the barbershops).
   const siteRows = await db
     .select()
@@ -553,11 +560,11 @@ export async function getSiteWeek(week: string): Promise<SiteWeekRow[]> {
     const rtbActual = Number(rev?.rent ?? 0)
     const rtbExpected = siteRtbExpected(Number(t?.rtbHeadcount ?? 0), s.rtbPerBarber)
     const rtbReported = Number(rev?.reporting ?? 0) > 0
-    // Not reported: red only once the Saturday 6pm deadline has passed,
+    // Not reported: red only once the site's deadline has passed,
     // otherwise amber (still awaited).
     const rtbRag = rtbReported
       ? ragForRtb(rtbActual, rtbExpected)
-      : pastDeadline
+      : pastDeadlineFor(s.id)
         ? "red"
         : "amber"
 
@@ -698,6 +705,7 @@ export async function getGroupTrend(): Promise<TrendPoint[]> {
     (a, s) => a + trainingRevenueTarget(Number(s.cap ?? 0)),
     0,
   )
+  const siteIdsForDeadline = await allSiteIds()
   return chairRows.map((r) => {
     const wk = String(r.week)
     const weekTarget = (chairTargetByWeek.get(wk) ?? 0) + subletTargetWeekly + trainingTargetWeekly
@@ -708,7 +716,7 @@ export async function getGroupTrend(): Promise<TrendPoint[]> {
       label: fmtWeek(wk),
       revenue: Math.round(total),
       target: Math.round(weekTarget),
-      inProgress: !isPastSubmissionDeadline(wk),
+      inProgress: !isPastAllSiteDeadlines(siteIdsForDeadline, wk),
     }
   })
 }
@@ -732,7 +740,7 @@ export type BarberWeekRow = {
   manager: string
   comments: string | null
   reported: boolean
-  /** Not yet reported, but the Saturday 6pm deadline has NOT passed — still
+  /** Not yet reported, but the site's deadline has NOT passed — still
    *  awaited rather than outstanding. UIs should show this as neutral, not red. */
   pending: boolean
   /** Apprentice for the whole week: no target, no RTB, takings are actuals only. */
@@ -745,9 +753,9 @@ export async function getBarberWeek(
 ): Promise<BarberWeekRow[]> {
   const weeks = await getWeeks()
   const prevWeek = prevWeekOf(weeks, week)
-  // Before the 18:00 Saturday deadline, a missing submission is "pending", not
+  // Before the barber's site deadline, a missing submission is "pending", not
   // "outstanding" — so we don't flag it red.
-  const pastDeadline = isPastSubmissionDeadline(week)
+  const pastDeadlineFor = (siteId: number) => isPastSiteDeadline(siteId, week)
 
   const barberRows = await db
     .select()
@@ -804,17 +812,17 @@ export async function getBarberWeek(
         revenue,
         prevRevenue: p ? Number(p.total) : 0,
         attainmentPct,
-        // Reported → score it. Not reported and past the 6pm Saturday deadline
+        // Reported → score it. Not reported and past the site's deadline
         // → red (outstanding). Not reported but still before the deadline →
         // amber/neutral "pending", not a red failure.
         // Apprentices are never scored against a target (and never chased red).
-        rag: noTarget ? (t ? "green" : "amber") : t ? ragFromAttainment(attainmentPct) : pastDeadline ? "red" : "amber",
+        rag: noTarget ? (t ? "green" : "amber") : t ? ragFromAttainment(attainmentPct) : pastDeadlineFor(b.siteId) ? "red" : "amber",
         cash: t ? Number(t.cash) : 0,
         card: t ? Number(t.card) : 0,
         manager: t?.manager ?? "",
         comments: t?.comments ?? null,
         reported: !!t,
-        pending: !t && !pastDeadline,
+        pending: !t && !pastDeadlineFor(b.siteId),
         noTarget,
       }
     })
@@ -1895,9 +1903,9 @@ export async function getCapacityKpis(
   const privateLearners = tw ? Number(tw.privateLearners) : 0
   const apprentices = tw ? Number(tw.apprentices) : 0
 
-  // Before the Saturday 18:00 deadline, a site that hasn't reported yet is
-  // "awaited" (amber), not a red failure.
-  const pastDeadline = isPastSubmissionDeadline(week)
+  // Before the site's own deadline (closing + 2h on its last working day), a
+  // site that hasn't reported yet is "awaited" (amber), not a red failure.
+  const pastDeadline = isPastSiteDeadline(siteId, week)
 
   return {
     siteId,
