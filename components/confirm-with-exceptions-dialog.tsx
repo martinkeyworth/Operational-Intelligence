@@ -75,7 +75,7 @@ export function ConfirmWithExceptionsDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button size="sm" variant="outline" className="h-8 gap-1.5 border-destructive text-destructive hover:text-destructive" />}>
         <Flag className="h-3.5 w-3.5" />
-        Confirm with exceptions (COO)
+        Confirm with exceptions
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <form action={action}>
@@ -93,6 +93,9 @@ export function ConfirmWithExceptionsDialog({
               COO override for {siteName}, week ending {fmtWeekLong(week)}. Figures as entered: {figuresLabel}. This does not say money has been collected;
               record what is outstanding below. The week carries a red flag until the site manager confirms it themselves.
             </DialogDescription>
+            <p className="text-sm leading-relaxed text-foreground">
+              You are confirming this week with the exceptions listed below. You are not confirming the takings are complete and correct.
+            </p>
           </DialogHeader>
 
           <div className="grid gap-3 border-b py-4">
