@@ -19,6 +19,7 @@ import {
 } from "@/app/actions/governance"
 import type { ActionRow, AssignableOwner } from "@/lib/data"
 import { AlertTriangle, Flag, Clock } from "lucide-react"
+import { ageDaysLabel, escalationStateLabel } from "@/lib/routing/ageing-shared"
 import { EditActionDialog } from "@/components/edit-action-dialog"
 
 const STATUSES = ["Open", "In Progress", "Blocked", "Closed"]
@@ -129,6 +130,11 @@ export function OperationsActionCard({
               <Clock className="h-3 w-3" />
               {action.daysOverdue} day{action.daysOverdue === 1 ? "" : "s"} overdue
             </span>
+          )}
+          {status !== "Closed" && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {ageDaysLabel(action.daysOverdue)} · {escalationStateLabel(action.daysOverdue, action.escalated)}
+            </p>
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
