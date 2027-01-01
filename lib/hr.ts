@@ -4,6 +4,8 @@ import { sites, barbers, openingRoleOverrides } from "@/lib/db/schema"
 import { eq, sql } from "drizzle-orm"
 import { tierForBrand, OPENING_SCHEDULE } from "@/lib/plan"
 import { normalizeSiteName } from "@/lib/brands"
+import { getSiteHeadcounts } from "@/lib/site-headcount"
+import { headcountFor } from "@/lib/site-headcount-shared"
 
 // ---------------------------------------------------------------------------
 // HR / recruitment model
@@ -178,6 +180,8 @@ export async function getRecruitmentPlan(): Promise<RecruitmentPlan> {
     .where(eq(barbers.active, true))
     .groupBy(barbers.siteId, barbers.role)
 
+  const headcounts = await getSiteHeadcounts()
+
   const sitePlans: SiteRolePlan[] = siteRows.map((s) => {
     const brandCuttingRole = cuttingRoleForBrand(s.brand)
     const chairCapacity = s.chairCapacity ?? 0
@@ -201,9 +205,9 @@ export async function getRecruitmentPlan(): Promise<RecruitmentPlan> {
         have[bucket] += Number(r.count)
       }
     } else {
-      // Headcount-only site: treat the recorded headcount as undifferentiated
+      // No role rows: treat the calculated headcount as undifferentiated
       // cutting staff so we still flag the missing manager/apprentice.
-      have[brandCuttingRole] += s.headcount ?? 0
+      have[brandCuttingRole] += headcountFor(headcounts, s.id)
     }
 
     // Targets: 1 manager, fill remaining chairs with brand cutting role

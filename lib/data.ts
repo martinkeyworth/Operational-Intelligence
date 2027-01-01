@@ -37,6 +37,8 @@ import { countOpenRaid, raidKind } from "@/lib/raid-entry-shared"
 import { loadRoleTimelines, FULL_STATUS, type RoleTimeline } from "@/lib/apprentice-target"
 import { effectiveWeeklyTarget, rtbHeadcount, weekTargetStatus, type WeekTargetStatus } from "@/lib/apprentice-target-shared"
 import { rtbPerBarberFor, siteRtbExpected } from "@/lib/rtb-target-shared"
+import { getSiteHeadcount, getSiteHeadcounts } from "@/lib/site-headcount"
+import { headcountFor } from "@/lib/site-headcount-shared"
 import {
   trainingWeeks,
   user as userTable,
@@ -526,7 +528,10 @@ export async function getSiteWeek(week: string): Promise<SiteWeekRow[]> {
     .from(trainingWeeks)
     .where(eq(trainingWeeks.weekEnding, week))
 
+  const headcounts = await getSiteHeadcounts()
+
   return siteRows.map((s) => {
+    const headcount = headcountFor(headcounts, s.id)
     const t = targetAgg.find((r) => r.siteId === s.id)
     const rev = revAgg.find((r) => r.siteId === s.id)
     const conf = confirmRows.find((c) => c.siteId === s.id)
@@ -538,13 +543,10 @@ export async function getSiteWeek(week: string): Promise<SiteWeekRow[]> {
 
     // Capacity / RTB (barbershops).
     const chairCapacity = s.chairCapacity ?? 0
-    // Headcount-confirmed sites (e.g. F.AF) have no per-barber rows, so treat
-    // the confirmed headcount as staffed chairs when it is higher. A site can
-    // never staff more chairs than it physically has, so cap at chairCapacity
-    // (otherwise sites with more barber records than chairs report >100%
-    // utilisation and inflate the group capacity figure).
+    // Staffed chairs use the greater of this week's roster and the calculated
+    // headcount, capped at chair capacity so a site never reports >100%.
     const staffedChairs = Math.min(
-      Math.max(activeBarbers, s.headcount ?? 0),
+      Math.max(activeBarbers, headcount),
       chairCapacity,
     )
     const utilisationRag = ragForUtilisation(staffedChairs, chairCapacity)
@@ -592,7 +594,7 @@ export async function getSiteWeek(week: string): Promise<SiteWeekRow[]> {
       brand: s.brand,
       region: s.region,
       managerName: s.managerName,
-      headcount: s.headcount ?? 0,
+      headcount,
       weekTarget,
       weekRevenue,
       attainmentPct,
@@ -616,7 +618,7 @@ export async function getSiteWeek(week: string): Promise<SiteWeekRow[]> {
 export async function getSite(id: number) {
   const [s] = await db.select().from(sites).where(eq(sites.id, id))
   if (!s) return null
-  return { ...s, name: normalizeSiteName(s.name) }
+  return { ...s, name: normalizeSiteName(s.name), headcount: await getSiteHeadcount(id) }
 }
 
 // ---------------------------------------------------------------------------
@@ -1855,7 +1857,7 @@ export async function getCapacityKpis(
   // number of staffed barbers. Chair utilisation is then capped at the chair
   // capacity — a shop can't be more than 100% utilised even if it carries more
   // barbers than chairs (e.g. LTZ Soresby with 10 barbers across 8 chairs).
-  const staffedBarbers = Math.max(activeBarbers, site.headcount ?? 0)
+  const staffedBarbers = Math.max(activeBarbers, await getSiteHeadcount(siteId))
   const staffedChairs = Math.min(staffedBarbers, chairCapacity || staffedBarbers)
   const utilisationPct =
     chairCapacity > 0 ? (staffedChairs / chairCapacity) * 100 : 0

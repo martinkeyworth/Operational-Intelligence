@@ -3,6 +3,8 @@ import { sites as sitesTable, weeklyTakings, barbers as barbersTable } from "@/l
 import { eq, desc, sql } from "drizzle-orm"
 import { ragFromAttainment, type Rag } from "@/lib/format"
 import { normalizeSiteName } from "@/lib/brands"
+import { getSiteHeadcounts } from "@/lib/site-headcount"
+import { headcountFor } from "@/lib/site-headcount-shared"
 import {
   PLAN_MILESTONES,
   PLAN_BASE_YEAR,
@@ -272,8 +274,10 @@ export async function getVisionGlidePath(): Promise<VisionGlidePath> {
     barberRows.map((r) => [r.siteId, Number(r.cutters)]),
   )
 
+  const calculatedHeadcounts = await getSiteHeadcounts()
   const currentHeadcount = barbershops.reduce(
-    (s, b) => s + Math.max(cuttersBySite.get(b.id) ?? 0, b.headcount ?? 0),
+    (s, b) =>
+      s + Math.max(cuttersBySite.get(b.id) ?? 0, headcountFor(calculatedHeadcounts, b.id)),
     0,
   )
   const totalChairs = barbershops.reduce((s, b) => s + (b.chairs ?? 0), 0)

@@ -427,14 +427,11 @@ export function ConfirmSiteDialog({
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="headcountConfirmed">Headcount</Label>
-                <Input
-                  id="headcountConfirmed"
-                  name="headcountConfirmed"
-                  type="number"
-                  min={0}
-                  defaultValue={headcount}
-                />
+                <span className="text-sm font-medium leading-none">Headcount</span>
+                <p className="flex h-9 items-center text-sm tabular-nums">{headcount}</p>
+                <p className="text-xs text-muted-foreground">
+                  Calculated from active person records at this site.
+                </p>
               </div>
             </div>
             <div className="grid gap-2">
