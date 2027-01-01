@@ -38,11 +38,12 @@ test("w/e 26 Dec 2026 deadline falls on a closed day and moves to the next open 
 test("a closure does not read as a missed confirmation before the moved deadline", () => {
   const d = confirmationDeadlineFor(1, WEEK)
   assert.equal(isPastConfirmationDeadline(d, new Date("2026-12-27T12:00:00Z")), false)
-  assert.equal(isPastConfirmationDeadline(d, new Date("2026-12-29T17:59:00Z")), false)
-  assert.equal(isPastConfirmationDeadline(d, new Date("2026-12-29T18:01:00Z")), true)
+  // Soresby's moved deadline = Tue 29 Dec close 18:00 + 2h = 20:00.
+  assert.equal(isPastConfirmationDeadline(d, new Date("2026-12-29T19:59:00Z")), false)
+  assert.equal(isPastConfirmationDeadline(d, new Date("2026-12-29T20:01:00Z")), true)
 })
 
-test("an ordinary week keeps its Saturday 18:00 deadline and is not a closure week", () => {
+test("an ordinary week keeps its Saturday deadline (close + 2h) and is not a closure week", () => {
   const d = confirmationDeadlineFor(1, "2026-12-19")
   assert.equal(d.deadlineDate, "2026-12-19")
   assert.equal(d.closureWeek, false)

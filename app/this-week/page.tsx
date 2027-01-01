@@ -1,3 +1,4 @@
+import { deadlineRuleSummary } from "@/lib/site-closures-shared"
 import Link from "next/link"
 import { requireUser } from "@/lib/access"
 import { AppShell } from "@/components/app-shell"
@@ -49,7 +50,7 @@ export default async function ThisWeekPage() {
         subtitle={
           visible.length === 0
             ? "No weekly submissions are yours to track."
-            : `${done} of ${visible.length} in${status.pastDeadline ? " · Saturday 6pm deadline passed" : " · due Saturday 6pm"}.`
+            : `${done} of ${visible.length} in${status.pastDeadline ? " · all site deadlines passed" : ` · due ${deadlineRuleSummary()}`}.`
         }
       />
       <div className="flex flex-col gap-6 px-5 py-6 md:px-8">

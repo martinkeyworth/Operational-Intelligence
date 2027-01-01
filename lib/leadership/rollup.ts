@@ -6,6 +6,7 @@ import { loadLivePeople, type LivePeople } from "@/lib/people/live"
 import { personBucket, type BrandBucket, type SiteBrandIndex } from "@/lib/brands/brand-shared"
 import { loadCpdConfirmActions } from "@/lib/cpd-chase"
 import { cadenceOutstanding, type CpdConfirmAction } from "@/lib/cpd-chase-summary-shared"
+import { isRequiredToConfirm } from "@/lib/numbers-shared"
 import {
   areaKpiBucket, auditRollup, INPUTS, kpiCodeCounted, movement, previousWeek, statusFor,
   type Commentary, type InputStatus, type Movement, type RollupIssue,
@@ -122,7 +123,11 @@ export async function loadLeadershipRollup(weekEnding: string, nowMs = Date.now(
   // 3. Site confirmations.
   const sc = await safe("site_confirmations", () => rows(sql`select site_id, confirmed, created_at from site_confirmations where week_ending = ${weekEnding}`), [])
   const confirmedSites = new Set(sc.filter((r) => r.confirmed !== false).map((r) => Number(r.site_id)))
-  statuses.push(statusFor("site-confirmations", parts(brand.siteList, (s) => siteB(s.id), (s) => confirmedSites.has(s.id)), { asOf: maxIso(sc.map((r) => r.created_at)), refs: [...confirmedSites].map((id) => `site:${id}`) }))
+  // Same basis as every other confirmation tally: barbershops only (the
+  // Academy confirms, but is not required to), so the board never reads 3/4
+  // where the overview reads 2/3 for the same week.
+  const requiredSites = brand.siteList.filter(isRequiredToConfirm)
+  statuses.push(statusFor("site-confirmations", parts(requiredSites, (s) => siteB(s.id), (s) => confirmedSites.has(s.id)), { asOf: maxIso(sc.map((r) => r.created_at)), refs: [...confirmedSites].map((id) => `site:${id}`) }))
 
   // 4. Cavendish subletting (every F.AF site).
   const sub = await safe("subletting_takings", () => rows(sql`select site_id, confirmed_at, created_at from subletting_takings where week_ending = ${weekEnding}`), [])
