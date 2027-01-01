@@ -30,6 +30,11 @@ import {
   notSignedOffLines,
   type PartialCloseAcceptance,
 } from "@/lib/board-close-shared"
+import {
+  blockedSubjectSummary,
+  planCeoNotices,
+  type CeoNoticeState,
+} from "@/lib/board-report-ceo-notice-shared"
 
 function notSignedOffHtml(p: PartialCloseAcceptance): string {
   const lines = notSignedOffLines(p)
@@ -1532,6 +1537,8 @@ type CadenceState = {
   response?: CadencePhase
   /** COO acceptance of non-financial sign-offs left outstanding. */
   partialClose?: PartialCloseAcceptance
+  /** CEO request + blocked notice sent while the report is ungenerated. */
+  ceoNotice?: CeoNoticeState
 }
 
 /** Stored COO partial-close acceptance for a week, if any. */
@@ -1949,6 +1956,58 @@ async function escalateStalledStageToOwners(
   })
 }
 
+// The CEO's own blocked notice. Same sender and style as the owner "Board report
+// blocked" escalation, but a CEO-owned kind so the no-chase guard keeps it.
+async function sendCeoBlockedNotice(weekEnding: string, blockers: string[]) {
+  const url = appBaseUrl().replace(/\/+$/, "")
+  const list = blockers.map((b) => `<li>${esc(b)}</li>`).join("")
+  const html = emailShell(
+    `Board report blocked · w/e ${fmtWeekLong(weekEnding)}`,
+    `<p style="margin:0 0 12px;color:#b91c1c;font-weight:600;">This week's board report has not been generated.</p>
+     <p style="margin:0 0 8px;">Still outstanding:</p>
+     <ul style="margin:0 0 12px;padding-left:18px;">${list}</ul>
+     <p style="margin:0 0 12px;">You'll get this notice daily until the report is sent.</p>
+     <p style="margin:16px 0;"><a href="${url}/reports/${weekEnding}#leadership-input" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;">Open the report</a></p>`,
+  )
+  return sendEmail({
+    to: CEO_EMAIL,
+    subject: `Board report blocked: ${blockedSubjectSummary(blockers)} outstanding (w/e ${fmtWeekLong(weekEnding)})`,
+    html,
+    kind: "board_report_blocked",
+    weekEnding,
+    ceoOwned: true,
+  })
+}
+
+async function notifyCeoWhileReportUngenerated(
+  weekEnding: string,
+  report: Awaited<ReturnType<typeof getOrCreateReport>>,
+  state: CadenceState,
+  outstanding: SubmissionItem[],
+  now: Date,
+): Promise<void> {
+  const plan = planCeoNotices({
+    weekEnding,
+    now,
+    report,
+    outstanding,
+    partialClose: state.partialClose,
+    chainRequestedAt: state.response?.requestedAt,
+    state: state.ceoNotice ?? {},
+  })
+  if (!plan.sendRequest && !plan.sendBlocked) return
+  state.ceoNotice ??= {}
+  if (plan.sendRequest) {
+    await requestMartinResponse(weekEnding)
+    state.ceoNotice.lastRequestAt = now.toISOString()
+  }
+  if (plan.sendBlocked) {
+    await sendCeoBlockedNotice(weekEnding, plan.blockers)
+    state.ceoNotice.lastBlockedAt = now.toISOString()
+  }
+  await saveCadenceState(weekEnding, state)
+}
+
 // The orchestrator. One forward step per tick where a gate is newly satisfied;
 // otherwise chase the current in-flight stage. Idempotent + safe to call every
 // 30 min.
@@ -1964,6 +2023,12 @@ export async function advanceWeeklyCadence(weekEnding = mostRecentWeekEnding()) 
   // Financial items always block. Non-financial items block unless the COO
   // accepted them as outstanding (they are then reported as "not signed off").
   const gate = evaluateGeneration(status.outstanding, state.partialClose)
+
+  // From Saturday evening the CEO is emailed while the report is ungenerated,
+  // whatever stage it is stuck at. Runs before the stage gates so a week stuck
+  // in collection still reaches him.
+  await notifyCeoWhileReportUngenerated(weekEnding, report, state, status.outstanding, now)
+
   if (!status.complete && !gate.canGenerate) {
     state.collection ??= {}
     const did = await runCollectionChase(state.collection, now, weekEnding)

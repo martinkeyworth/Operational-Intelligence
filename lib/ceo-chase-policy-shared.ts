@@ -81,6 +81,7 @@ export const KIND_POLICY: Record<string, KindPolicy> = {
   // CEO-owned.
   narrative_request: { decision: "ceo-owned", owner: "Cosmin (COO narrative) / Martin (CEO response)", reason: "Martin's own CEO response request." },
   board_report: { decision: "ceo-owned", owner: "Leadership", reason: "Board report — CEO-owned output." },
+  board_report_blocked: { decision: "ceo-owned", owner: "Martin (CEO)", reason: "CEO's own notice that the weekly board report has not generated (Martin, 1 Jan 2027)." },
   // Informational.
   brand_rtb_summary: { decision: "informational", owner: "Owners", reason: "Board-level RTB summary, no action requested.", borderline: true },
   "team-holiday": { decision: "informational", owner: "Manager + leadership FYI", reason: "Holiday decision notice, not a chase.", borderline: true },
