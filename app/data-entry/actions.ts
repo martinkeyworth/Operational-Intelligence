@@ -9,6 +9,7 @@ import { getBarberForUser } from "@/lib/team"
 import { invalidateWeekAttestations } from "@/lib/takings-week"
 import { canWriteTakingsFor } from "@/lib/takings-self-shared"
 import { targetStatusesForWeek } from "@/lib/apprentice-target"
+import { requireEnteredAmounts } from "@/lib/entered-amount-shared"
 
 export async function saveWeeklyTakings(formData: FormData) {
   const user = await requireDataEntry()
@@ -16,12 +17,25 @@ export async function saveWeeklyTakings(formData: FormData) {
   const barberId = Number(formData.get("barberId"))
   const weekEnding = String(formData.get("weekEnding"))
   const confirmedSiteId = Number(formData.get("siteId")) || 0
-  const cash = Number(formData.get("cash") ?? 0) || 0
-  const card = Number(formData.get("card") ?? 0) || 0
   // Apprentice weeks have no RTB: rent is never recorded, whatever the form sends.
   const rtbDue = (await targetStatusesForWeek(weekEnding)).get(barberId)?.kind !== "apprentice"
-  const cashRent = rtbDue ? Number(formData.get("cashRent") ?? 0) || 0 : 0
-  const cardRent = rtbDue ? Number(formData.get("cardRent") ?? 0) || 0 : 0
+  // Blank ≠ £0: a blank box is "not entered" and is refused, so a saved row
+  // (which is what marks the barber as entered) always holds typed figures.
+  const parsed = requireEnteredAmounts({
+    cash: { raw: formData.get("cash"), label: "Cash" },
+    card: { raw: formData.get("card"), label: "Card" },
+    ...(rtbDue
+      ? {
+          cashRent: { raw: formData.get("cashRent"), label: "Cash rent" },
+          cardRent: { raw: formData.get("cardRent"), label: "Card rent" },
+        }
+      : {}),
+  } as Record<string, { raw: FormDataEntryValue | null; label: string }>)
+  if (!parsed.ok) throw new Error(parsed.error)
+  const cash = parsed.values.cash
+  const card = parsed.values.card
+  const cashRent = rtbDue ? parsed.values.cashRent : 0
+  const cardRent = rtbDue ? parsed.values.cardRent : 0
   const manager = String(formData.get("manager") ?? "").trim()
   const transferCompleted = formData.get("transferCompleted") === "on"
   const comments = String(formData.get("comments") ?? "").trim() || null
