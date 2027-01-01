@@ -7,6 +7,8 @@ import {
   completionSummary,
   registrationHref,
 } from "@/lib/people/registration-shared"
+import { PERSONAL_FIELDS } from "@/lib/personal-details-shared"
+import { SELF_SERVICE_COUNT, SelfServiceChecklist } from "@/components/people/self-service-checklist"
 
 export async function PersonalDetailsCompletion() {
   const [{ rows, ready }, registration] = await Promise.all([
@@ -25,6 +27,11 @@ export async function PersonalDetailsCompletion() {
         <p className="text-xs leading-relaxed text-muted-foreground">
           {ready ? completionSummary(all) : "Personal details aren't switched on yet — the migration hasn't been applied."}
         </p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          The {SELF_SERVICE_COUNT} self-service details a person can add themselves:{" "}
+          {PERSONAL_FIELDS.map((f) => f.label).join(", ")}. HR completes the rest (qualifications, right to work
+          check, training requirement).
+        </p>
       </div>
       {ready && open.length > 0 && (
         <ul className="flex flex-col divide-y divide-border">
@@ -36,9 +43,12 @@ export async function PersonalDetailsCompletion() {
               >
                 {r.name}
               </Link>
-              <span className="text-xs leading-relaxed text-muted-foreground">
-                {REGISTRATION_STATE_LABEL.incomplete} · {r.stateLabel} · missing {r.missingLabels.join(", ")}
-              </span>
+              <div className="flex flex-col gap-1 sm:items-end">
+                <span className="text-xs leading-relaxed text-muted-foreground">
+                  {REGISTRATION_STATE_LABEL.incomplete} · {r.stateLabel} · missing {r.missingLabels.join(", ")}
+                </span>
+                <SelfServiceChecklist missing={r.missing} compact />
+              </div>
             </li>
           ))}
         </ul>

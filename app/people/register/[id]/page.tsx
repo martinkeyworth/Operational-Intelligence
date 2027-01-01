@@ -9,6 +9,8 @@ import { Card } from "@/components/ui/card"
 import { RegistrationSteps } from "@/components/people/registration-steps"
 import { RegistrationStep2Form } from "@/components/people/registration-step2-form"
 import { loadPersonalDetails } from "@/lib/personal-details"
+import { missingPersonalDetails } from "@/lib/personal-details-shared"
+import { SelfServiceChecklist } from "@/components/people/self-service-checklist"
 import { loadRegistration, registrationWriteBlock } from "@/lib/people/registration"
 import {
   REGISTRATION_STATE_LABEL,
@@ -86,6 +88,7 @@ export default async function RegistrationStep2Page({ params }: { params: Promis
               </ul>
             </>
           )}
+          <SelfServiceChecklist missing={missingPersonalDetails(personal.details)} />
         </section>
 
         <Card className="p-5">
