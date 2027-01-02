@@ -28,6 +28,9 @@ import { canOpenSite, canUsePayAdmin, isManagerRole } from "@/lib/access-rules"
 //    People page: View Dashboard, Barber, Training Lead, HR Lead, Social Media.
 // ---------------------------------------------------------------------------
 
+import { requirementsFor } from "@/lib/auth/first-run"
+import { mustChangePassword, SET_OWN_PASSWORD_PATH } from "@/lib/auth/first-run-shared"
+
 export { COMPANY_DOMAIN, isCompanyEmail, isOwnerEmail, CAPABILITY_LABELS }
 export type { Capabilities, AccessUser }
 
@@ -46,6 +49,10 @@ export async function getAccessUser(): Promise<AccessUser | null> {
   // Returning null makes every protected surface fail closed (redirect to
   // sign-in), so this single check disables all access app-wide.
   if (row.suspendedAt) return null
+
+  // A password an admin typed in must be replaced before the app can be used.
+  // Logins with no requirement row (everyone who set their own) pass straight through.
+  if (mustChangePassword(await requirementsFor(row.id))) redirect(SET_OWN_PASSWORD_PATH)
 
   const base: AccessUser = {
     id: row.id,
