@@ -24,11 +24,11 @@ const q = (over: Partial<PayQuery> = {}): PayQuery => ({
   weekEnding: "2026-12-19",
   payslipId: null,
   periodLabel: "Week ending 2026-12-19",
-  side: "individual",
+  side: "manager",
   reasonCode: "hours",
   details: "",
-  raisedByUserId: "u-jake",
-  raisedByName: "Jake",
+  raisedByUserId: "u-cosmin",
+  raisedByName: "Cosmin",
   raisedAt: "2026-12-21T10:00:00.000Z",
   status: "open",
   actionId: 9,
@@ -56,15 +56,31 @@ test("dispute creation: validation, person + pay week recorded in the insert", (
   assert.match(sqlFile, /week_ending/)
 })
 
-test("only the person or their manager (never self as manager) can raise", () => {
+test("disputes are manager / CEO / HR only — the person paid never gets a control", () => {
   const who = { personUserId: "u-jake", managerUserId: "u-cosmin" }
-  assert.equal(canRaisePayQuery("u-jake", "individual", who).ok, true)
-  assert.equal(canRaisePayQuery("u-cosmin", "individual", who).ok, false)
-  assert.equal(canRaisePayQuery("u-cosmin", "manager", who).ok, true)
-  assert.equal(canRaisePayQuery("u-luke", "manager", who).ok, false)
-  assert.equal(canRaisePayQuery("u-jake", "manager", { personUserId: "u-jake", managerUserId: "u-jake" }).ok, false)
-  assert.deepEqual(querySidesFor("u-jake", who), ["individual"])
-  assert.deepEqual(querySidesFor("u-cosmin", who), ["manager"])
+  const v = (userId: string, isCeo = false, isHr = false) => ({ userId, isCeo, isHr })
+  // Barber: nothing, on any screen, even if they hold HR/CEO flags.
+  for (const kind of ["week", "payslip"] as const) {
+    assert.deepEqual(querySidesFor(v("u-jake"), who, kind), [])
+    assert.equal(canRaisePayQuery(v("u-jake"), "leadership", who, kind).ok, false)
+    assert.equal(canRaisePayQuery(v("u-jake"), "manager", who, kind).ok, false)
+    assert.deepEqual(querySidesFor(v("u-jake", true, true), who, kind), [])
+  }
+  // Manager for that pay.
+  assert.deepEqual(querySidesFor(v("u-cosmin"), who, "week"), ["manager"])
+  assert.deepEqual(querySidesFor(v("u-cosmin"), who, "payslip"), ["manager"])
+  // CEO on both screens.
+  assert.deepEqual(querySidesFor(v("u-martin", true), who, "week"), ["leadership"])
+  assert.deepEqual(querySidesFor(v("u-martin", true), who, "payslip"), ["leadership"])
+  // HR viewer on the payslip view only.
+  assert.deepEqual(querySidesFor(v("u-luke", false, true), who, "payslip"), ["leadership"])
+  assert.deepEqual(querySidesFor(v("u-luke", false, true), who, "week"), [])
+  // Anyone else: nothing; a forged manager side is refused.
+  assert.deepEqual(querySidesFor(v("u-ravi"), who, "payslip"), [])
+  assert.equal(canRaisePayQuery(v("u-luke"), "manager", who, "week").ok, false)
+  // Stored sides are manager / leadership only.
+  assert.match(read("scripts/pay-queries.sql"), /side in \('manager', 'leadership'\)/)
+  assert.doesNotMatch(read("app/pay-queries/actions.ts"), /"individual"/)
 })
 
 test("HR action: HR area, due the day raised, RAID at 5 days, escalation at 10", () => {
@@ -73,8 +89,8 @@ test("HR action: HR area, due the day raised, RAID at 5 days, escalation at 10",
     id: 42,
     personName: "Jake Wright",
     target,
-    side: "individual",
-    raisedByName: "Jake Wright",
+    side: "manager",
+    raisedByName: "Cosmin",
     reasonCode: "hours",
     details: "13h not 16h",
     raisedOn: "2027-01-02",
@@ -91,9 +107,9 @@ test("HR action: HR area, due the day raised, RAID at 5 days, escalation at 10",
   assert.equal(spec.href, payQueryHref(target))
   // Standard ageing applied to that due date gives the same stages.
   const item = { dueDate: spec.dueDate, createdAt: spec.dueDate } as Parameters<typeof ageOf>[0]
-  assert.equal(ageOf(item, "2027-01-06").stage, 0)
-  assert.equal(ageOf(item, spec.raidOn).stage, 1)
-  assert.equal(ageOf(item, spec.escalateOn).stage, 2)
+  assert.equal(ageOf(item, "2027-01-06")?.stage, 0)
+  assert.equal(ageOf(item, spec.raidOn)?.stage, 1)
+  assert.equal(ageOf(item, spec.escalateOn)?.stage, 2)
   // Action is owned by HR (Luke) with Cosmin as co-owner.
   const src = read("lib/pay-query.ts")
   assert.match(src, /insert into actions/)
@@ -149,6 +165,8 @@ test("HR resolution needs an outcome and a note", () => {
 test("contract page no longer dead-ends at 'tell HR'", () => {
   const card = read("components/nmw/standing-confirmations-card.tsx")
   assert.doesNotMatch(card, /tell HR instead of confirming/)
-  assert.match(card, /Query this pay/)
-  assert.match(read("app/team/page.tsx"), /payQueryHref=\{payQueryHref\}/)
+  assert.match(card, /tell your manager/)
+  // Barber view has no dispute control.
+  assert.doesNotMatch(card, /Query this pay|payQueryHref/)
+  assert.doesNotMatch(read("app/team/page.tsx"), /payQueryHref|pay-queries/)
 })

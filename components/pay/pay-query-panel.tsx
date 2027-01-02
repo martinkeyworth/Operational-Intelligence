@@ -13,6 +13,7 @@ import {
   payQuerySummary,
   reasonLabel,
   resolutionLabel,
+  sideLabel,
   type PayQuery,
   type PayQuerySide,
   type PayQueryTarget,
@@ -47,7 +48,7 @@ function RaiseForm({ target, side }: { target: PayQueryTarget; side: PayQuerySid
   if (!open)
     return (
       <Button type="button" variant="outline" onClick={() => setOpen(true)} className="w-full sm:w-auto">
-        {side === "individual" ? "Query this pay" : "Query this pay (as manager)"}
+        {side === "manager" ? "Query this pay (as manager)" : "Query this pay (as CEO / HR)"}
       </Button>
     )
   return (
@@ -179,7 +180,7 @@ export function PayQueryPanel({
               </div>
               <span className="text-xs text-muted-foreground">
                 Raised by {q.raisedByName}
-                {q.side === "manager" ? " (manager)" : ""} · {when(q.raisedAt)}
+                {` (${sideLabel(q.side)})`} · {when(q.raisedAt)}
               </span>
               {q.details && <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{q.details}</p>}
               {q.status === "resolved" && (

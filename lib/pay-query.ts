@@ -145,7 +145,7 @@ export async function raisePayQuery(input: {
   await audit({
     actor: input.actor,
     action: "pay-query-raised",
-    summary: `${input.actor.name} queried ${input.side === "individual" ? "their" : `${input.personName}'s`} pay for ${periodLabel.toLowerCase()}`,
+    summary: `${input.actor.name} (${input.side === "manager" ? "manager" : "CEO / HR"}) queried ${input.personName}'s pay for ${periodLabel.toLowerCase()}`,
     barberId: t.barberId,
     entity: "pay_queries",
     entityId: out.queryId,

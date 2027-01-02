@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/access"
 import { isHrUser } from "@/lib/access-rules"
+import { isCeoEmail } from "@/lib/access-types"
 import { AppShell } from "@/components/app-shell"
 import { AccessNotice } from "@/components/access-notice"
 import { PageHeader } from "@/components/ui-bits"
@@ -108,7 +109,11 @@ export default async function PayConfirmPage({ searchParams }: { searchParams: P
         <PayQueryPanel
           target={queryTarget}
           queries={queries}
-          sides={querySidesFor(user.id, { personUserId: t.person.userId, managerUserId: w.managerUserId })}
+          sides={querySidesFor(
+            { userId: user.id, isCeo: isCeoEmail(user.email ?? ""), isHr: isHrUser(user) },
+            { personUserId: t.person.userId, managerUserId: w.managerUserId },
+            "week",
+          )}
           isHr={isHrUser(user)}
           viewerId={user.id}
           locked={queryLock}

@@ -8,6 +8,7 @@ import { deductionsOf, payslipPeriod } from "@/components/payslips-card"
 import { DeletePayslipForm, PayslipForm } from "@/components/payslip-form"
 import { PayslipSchemaBanner } from "@/components/payslip-notices"
 import { canManagePayslips, isHrUser } from "@/lib/access-rules"
+import { isCeoEmail } from "@/lib/access-types"
 import { getMatchablePeople, getPayslipDetail } from "@/lib/payslips"
 import { confirmWriteBlock, payslipSchemaReady, payslipWriteBlock } from "@/lib/payslip-schema"
 import { getConfirmStatus, getManagerConfirmView } from "@/lib/payslip-confirm"
@@ -94,7 +95,11 @@ export default async function PayslipDetailPage({ params }: { params: Promise<{ 
             <PayQueryPanel
               target={mgrTarget}
               queries={await loadPayQueriesFor(mgrTarget)}
-              sides={querySidesFor(user.id, { personUserId: null, managerUserId: managerIdOf(managerView.status) })}
+              sides={querySidesFor(
+                { userId: user.id, isCeo: isCeoEmail(user.email ?? ""), isHr: isHrUser(user) },
+                { personUserId: null, managerUserId: managerIdOf(managerView.status) },
+                "payslip",
+              )}
               isHr={false}
               viewerId={user.id}
               locked={await payQueryWriteBlock()}
@@ -210,7 +215,11 @@ export default async function PayslipDetailPage({ params }: { params: Promise<{ 
         <PayQueryPanel
           target={slipTarget}
           queries={slipQueries}
-          sides={querySidesFor(user.id, { personUserId: owner.userId, managerUserId: managerIdOf(confirmStatus) })}
+          sides={querySidesFor(
+            { userId: user.id, isCeo: isCeoEmail(user.email ?? ""), isHr: isHrUser(user) },
+            { personUserId: owner.userId, managerUserId: managerIdOf(confirmStatus) },
+            "payslip",
+          )}
           isHr={isHrUser(user)}
           viewerId={user.id}
           locked={queryLock}

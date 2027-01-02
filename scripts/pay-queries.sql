@@ -10,7 +10,7 @@ create table if not exists pay_queries (
   week_ending date,
   payslip_id integer references apprentice_payslips(id),
   period_label text not null,
-  side text not null check (side in ('individual', 'manager')),
+  side text not null check (side in ('manager', 'leadership')),
   reason_code text not null check (reason_code in ('hours', 'rate', 'amount-paid', 'holiday-sickness', 'deductions', 'not-received', 'other')),
   details text not null default '' check (char_length(details) <= 1000),
   raised_by_user_id text not null,

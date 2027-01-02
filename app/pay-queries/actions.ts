@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/access"
 import { isHrUser } from "@/lib/access-rules"
+import { isCeoEmail } from "@/lib/access-types"
 import { loadPayTimelines } from "@/lib/pay-oversight"
 import { getConfirmStatus } from "@/lib/payslip-confirm"
 import { periodLabel } from "@/lib/payslip-confirm-shared"
@@ -76,10 +77,11 @@ function revalidateFor(target: PayQueryTarget) {
 export async function raisePayQueryAction(_prev: PayQueryFormState, formData: FormData): Promise<PayQueryFormState> {
   const user = await requireUser()
   const side = String(formData.get("side") ?? "") as PayQuerySide
-  if (side !== "individual" && side !== "manager") return { ok: false, error: "Invalid request." }
+  if (side !== "manager" && side !== "leadership") return { ok: false, error: "Invalid request." }
   const who = await resolveWho(formData)
   if (!who) return { ok: false, error: "That pay could not be found." }
-  const allowed = canRaisePayQuery(user.id, side, who)
+  const viewer = { userId: user.id, isCeo: isCeoEmail(user.email ?? ""), isHr: isHrUser(user) }
+  const allowed = canRaisePayQuery(viewer, side, who, who.target.kind)
   if (!allowed.ok) return { ok: false, error: allowed.reason }
   const v = validatePayQuery({ reasonCode: String(formData.get("reasonCode") ?? ""), details: String(formData.get("details") ?? "") })
   if (!v.ok) return { ok: false, error: v.error }
@@ -94,7 +96,7 @@ export async function raisePayQueryAction(_prev: PayQueryFormState, formData: Fo
   })
   if (!res.ok) return { ok: false, error: res.error }
   revalidateFor(who.target)
-  return { ok: true, message: "Query sent to HR (Luke / Cosmin). Your pay confirmation for this week is unchanged." }
+  return { ok: true, message: "Query sent to HR (Luke / Cosmin). The pay confirmation for this pay is unchanged." }
 }
 
 export async function resolvePayQueryAction(_prev: PayQueryFormState, formData: FormData): Promise<PayQueryFormState> {

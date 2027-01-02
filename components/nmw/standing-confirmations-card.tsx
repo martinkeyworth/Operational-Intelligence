@@ -1,7 +1,6 @@
 "use client"
 
 import { useActionState } from "react"
-import Link from "next/link"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -67,9 +66,7 @@ export function StandingConfirmationsCard({
   canIndividual,
   writeBlock,
   schemaReady,
-  payQueryHref = null,
 }: {
-  payQueryHref?: string | null
   barberId: number
   kinds: StandingKindView[]
   mode: "self" | "hr"
@@ -85,15 +82,10 @@ export function StandingConfirmationsCard({
         <h2 className="text-base font-semibold text-foreground">{mode === "self" ? "Confirm your contract and holidays" : "Standing confirmations"}</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
           {mode === "self"
-            ? "Check the terms below. If they're right, confirm them. If anything is wrong, don't confirm — raise a pay query instead and HR will pick it up."
+            ? "Check the terms below. If they're right, confirm them. If anything is wrong, don't confirm — tell your manager. Your manager (or the CEO) raises a pay query in the app and HR picks it up."
             : "Both the person and HR confirm the current terms. If the terms change, both sides must confirm again. HR can't confirm their own record."}{" "}
           Confirmations are dated when they're made and can't be backdated.
         </p>
-        {mode === "self" && payQueryHref && (
-          <Link href={payQueryHref} className="self-start text-sm font-medium text-primary underline underline-offset-4">
-            Query this pay
-          </Link>
-        )}
       </div>
       {!schemaReady && <p className="text-sm text-muted-foreground">Confirmations aren&apos;t available yet.</p>}
       {kinds.map((k) => {

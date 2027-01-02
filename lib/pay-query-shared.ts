@@ -1,7 +1,7 @@
 // Pay queries ("Query this pay"): pure, client-safe rules.
 //
-// A query is a question about a pay figure, raised by the person paid or by
-// their manager, about one pay week or one payslip. It NEVER touches that
+// A query is a dispute about a pay figure, raised by the manager or the
+// CEO / HR side (never the person paid), about one pay week or one payslip. It NEVER touches that
 // week's confirmation state: it doesn't confirm, dispute or block anything.
 // HR (Luke / Cosmin) get an action with the standard My actions ageing —
 // due the day it's raised, so it reaches the RAID log after 5 days and
@@ -21,7 +21,7 @@ export const PAY_QUERY_REASONS = [
 ] as const
 
 export type PayQueryReason = (typeof PAY_QUERY_REASONS)[number]["code"]
-export type PayQuerySide = "individual" | "manager"
+export type PayQuerySide = "manager" | "leadership"
 export type PayQueryStatus = "open" | "resolved"
 
 export const PAY_QUERY_RESOLUTIONS = [
@@ -77,29 +77,42 @@ export function validatePayQuery(input: PayQueryInput): { ok: true; value: Valid
   return { ok: true, value: { reasonCode: reason.code, details } }
 }
 
+export type PayQueryWho = { personUserId: string | null; managerUserId: string | null }
+/** What the viewer is, from the session. HR only counts on the payslip view. */
+export type PayQueryViewer = { userId: string; isCeo: boolean; isHr: boolean }
+
 /**
- * Who may raise a query on which side. Identity is checked here, never taken
- * from the form: the individual side is the person's own login, the manager
- * side is the manager for that week/payslip (and never the person themselves).
+ * Disputes are raised by the manager / CEO side only (Martin, 2 Jan 2027).
+ * The person paid never gets a dispute control — they only confirm.
+ * - "manager": the manager for that week/payslip.
+ * - "leadership": the CEO on either screen; HR viewers on the payslip view.
+ * Nobody can raise a query about their own pay. Identity comes from the
+ * server, never from the form.
  */
 export function canRaisePayQuery(
-  viewerUserId: string,
+  viewer: PayQueryViewer,
   side: PayQuerySide,
-  who: { personUserId: string | null; managerUserId: string | null },
+  who: PayQueryWho,
+  targetKind: PayQueryTarget["kind"],
 ): { ok: true } | { ok: false; reason: string } {
-  if (side === "individual") {
-    if (!who.personUserId || who.personUserId !== viewerUserId) return { ok: false, reason: "Only the person paid can query their own pay." }
+  if (who.personUserId && who.personUserId === viewer.userId)
+    return { ok: false, reason: "You can't query your own pay. Confirm it, or ask your manager to raise a query." }
+  if (side === "manager") {
+    if (!who.managerUserId || who.managerUserId !== viewer.userId) return { ok: false, reason: "Only their manager for this pay can query it as manager." }
     return { ok: true }
   }
-  if (!who.managerUserId || who.managerUserId !== viewerUserId) return { ok: false, reason: "Only their manager for this pay can query it as manager." }
-  if (who.personUserId === viewerUserId) return { ok: false, reason: "You can't query your own pay as manager." }
-  return { ok: true }
+  if (viewer.isCeo) return { ok: true }
+  if (viewer.isHr && targetKind === "payslip") return { ok: true }
+  return { ok: false, reason: "Only the manager, the CEO or HR can query this pay." }
 }
 
-/** Sides the viewer can query from, in display order. */
-export function querySidesFor(viewerUserId: string, who: { personUserId: string | null; managerUserId: string | null }): PayQuerySide[] {
-  return (["individual", "manager"] as const).filter((s) => canRaisePayQuery(viewerUserId, s, who).ok)
+/** Sides the viewer can query from — at most one, manager first. */
+export function querySidesFor(viewer: PayQueryViewer, who: PayQueryWho, targetKind: PayQueryTarget["kind"]): PayQuerySide[] {
+  const side = (["manager", "leadership"] as const).find((s) => canRaisePayQuery(viewer, s, who, targetKind).ok)
+  return side ? [side] : []
 }
+
+export const sideLabel = (side: PayQuerySide) => (side === "manager" ? "manager" : "CEO / HR")
 
 export function validateResolution(input: { outcome: string; note: string }):
   | { ok: true; value: { outcome: PayQueryResolution; note: string } }
@@ -151,7 +164,7 @@ export function payQueryActionSpec(q: {
   raisedOn: string
 }): PayQueryActionSpec {
   const href = payQueryHref(q.target)
-  const who = q.side === "individual" ? `${q.personName}` : `${q.raisedByName} (manager)`
+  const who = `${q.raisedByName} (${sideLabel(q.side)})`
   return {
     key: payQueryActionKey(q.id),
     title: `Resolve pay query: ${q.personName}, ${targetLabel(q.target)}`,

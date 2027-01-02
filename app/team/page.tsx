@@ -26,7 +26,6 @@ import { HolidayEntitlementCard } from "@/components/holiday-entitlement-card"
 import { getHolidayRecord } from "@/lib/holiday"
 import { STANDING_STATEMENT, loadStanding, standingWriteBlock } from "@/lib/nmw/standing"
 import { StandingConfirmationsCard } from "@/components/nmw/standing-confirmations-card"
-import { loadPayTimelines } from "@/lib/pay-oversight"
 import { londonToday } from "@/lib/pay-rates"
 import { getPayslipsFor } from "@/lib/payslips"
 import { getSummaryPeriodsFor } from "@/lib/payroll-summary"
@@ -69,14 +68,6 @@ export default async function TeamHomePage({
   const self = await getBarberSelfView(isPreview ? previewId : barber!.id)
   if (!self) redirect(user.canViewDashboard ? "/people" : "/no-access")
   const standing = await loadStanding(self.barber.id).catch(() => null)
-  const payQueryHref = standing
-    ? await loadPayTimelines([self.barber.id])
-        .then(([t]) => {
-          const latest = t?.weeks.filter((w) => w.finished).at(-1) ?? t?.weeks.at(-1)
-          return latest ? `/team/pay-confirm?barber=${self.barber.id}&week=${latest.weekEnding}#pay-queries` : null
-        })
-        .catch(() => null)
-    : null
   const [personal, registration] = await Promise.all([
     loadPersonalDetails(self.barber.id).catch(() => null),
     loadRegistration(self.barber.id).catch(() => null),
@@ -196,7 +187,6 @@ export default async function TeamHomePage({
             canIndividual={!isPreview && standing.subjectUserId === user.id}
             writeBlock={standingWriteBlock()}
             schemaReady={standing.schemaReady}
-            payQueryHref={payQueryHref}
           />
         )}
 
