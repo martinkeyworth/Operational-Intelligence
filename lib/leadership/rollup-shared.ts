@@ -65,7 +65,7 @@ const ROSSCO = { name: "Rossco", email: "heyuprossco@gmail.com" }
 export const INPUTS: InputDef[] = [
   {
     id: "area-weekly-inputs", label: "Weekly area inputs (HR, Marketing, Training)", owner: COSMIN, section: "operations",
-    sources: ["kpis", "kpi_values"], brandRule: "by-area", drillHref: "/functions", unit: "KPI values for the week",
+    sources: ["kpis", "kpi_values", "close_feed_values"], brandRule: "by-area", drillHref: "/functions", unit: "KPI values for the week",
     before: "duplicated", beforeNote: "Area % fed the board report, but Google rating was counted twice (Operations mkt_rating per brand and Marketing mkt_google_rating per site) and values carried no as-of or completeness.",
   },
   {
@@ -85,7 +85,7 @@ export const INPUTS: InputDef[] = [
   },
   {
     id: "training-weeks", label: "Training week (Academy learners)", owner: RAVI, section: "training",
-    sources: ["training_weeks"], brandRule: "by-site", drillHref: "/data-entry", unit: "training weeks confirmed",
+    sources: ["training_weeks", "close_feed_values"], brandRule: "by-site", drillHref: "/data-entry", unit: "training weeks confirmed",
     before: "missing", beforeNote: "Gated collection only.",
   },
   {

@@ -3,12 +3,11 @@ import { cache } from "react"
 import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { getManualKpiResults } from "@/lib/data"
-import { NO_CLOSE_FEEDS, type CloseFeedStore, type CloseFeedValues } from "./close-feeds-shared"
-import { closeFeedRecordQuery } from "./close-feeds-sql"
+import type { CloseFeedStore, CloseFeedValues } from "./close-feeds-shared"
+import { closeFeedReadQuery, closeFeedRecordQuery, rowToCloseFeedRecord, type CloseFeedRecord } from "./close-feeds-sql"
 
 type Rows = Record<string, unknown>[]
 const rowsOf = (res: unknown): Rows => (res as { rows?: Rows }).rows ?? (res as Rows)
-const numOrNull = (v: unknown) => (v === null || v === undefined ? null : Number(v))
 
 export const CLOSE_FEEDS_MIGRATION = "scripts/close-feed-intake.sql"
 
@@ -33,23 +32,22 @@ export async function closeFeedsWriteBlock(): Promise<string | null> {
   return null
 }
 
-/** Source values received for a week (null = not received). Read-only. */
-export async function loadCloseFeeds(weekEnding: string): Promise<CloseFeedValues> {
-  if (!(await closeFeedsSchemaReady())) return NO_CLOSE_FEEDS
+const NO_RECORD: CloseFeedRecord = rowToCloseFeedRecord(undefined)
+
+/** Source values received for a week, with when each arrived. Read-only. */
+export async function loadCloseFeedRecord(weekEnding: string): Promise<CloseFeedRecord> {
+  if (!(await closeFeedsSchemaReady())) return NO_RECORD
   try {
-    const r = rowsOf(
-      await db.execute(sql`select academy_vle_apprentices, training_learners
-        from close_feed_values where week_ending = ${weekEnding}::date`),
-    )[0]
-    if (!r) return NO_CLOSE_FEEDS
-    return {
-      academyVleApprentices: numOrNull(r.academy_vle_apprentices),
-      trainingLearners: numOrNull(r.training_learners),
-    }
+    return rowToCloseFeedRecord(rowsOf(await db.execute(closeFeedReadQuery(weekEnding)))[0])
   } catch (e) {
     console.error("[close-feeds] read failed", e)
-    return NO_CLOSE_FEEDS
+    return NO_RECORD
   }
+}
+
+/** Source values received for a week (null = not received). Read-only. */
+export async function loadCloseFeeds(weekEnding: string): Promise<CloseFeedValues> {
+  return (await loadCloseFeedRecord(weekEnding)).values
 }
 
 export const pgCloseFeedStore: CloseFeedStore = {

@@ -17,6 +17,33 @@ export function filledFields(values: CloseFeedValues): string[] {
   ].filter((f): f is string => f !== null)
 }
 
+export type CloseFeedRecord = {
+  values: CloseFeedValues
+  receivedAt: { academyVleApprentices: string | null; trainingLearners: string | null }
+}
+
+export function closeFeedReadQuery(weekEnding: string): SQL {
+  return sql`select academy_vle_apprentices, academy_received_at, training_learners, training_received_at
+    from close_feed_values where week_ending = ${weekEnding}::date`
+}
+
+const numOrNull = (v: unknown) => (v === null || v === undefined ? null : Number(v))
+const isoOrNull = (v: unknown) => (v == null ? null : v instanceof Date ? v.toISOString() : String(v))
+
+/** A stored row (or none) as values; 0 stays 0, absent stays null. */
+export function rowToCloseFeedRecord(r: Record<string, unknown> | undefined): CloseFeedRecord {
+  return {
+    values: {
+      academyVleApprentices: numOrNull(r?.academy_vle_apprentices),
+      trainingLearners: numOrNull(r?.training_learners),
+    },
+    receivedAt: {
+      academyVleApprentices: isoOrNull(r?.academy_received_at),
+      trainingLearners: isoOrNull(r?.training_received_at),
+    },
+  }
+}
+
 /** Upserts the week's values (null never overwrites) and appends the delivery, in one statement. */
 export function closeFeedRecordQuery(args: {
   weekEnding: string
