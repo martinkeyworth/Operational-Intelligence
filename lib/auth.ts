@@ -2,6 +2,12 @@ import { betterAuth } from "better-auth"
 import { pool } from "@/lib/db"
 import { sendEmail, emailShell } from "@/lib/email"
 import { isCompanyEmail } from "@/lib/access-types"
+import { clearRequirement, requirementsForEmail } from "@/lib/auth/first-run"
+import { resetEmailKind } from "@/lib/auth/first-run-shared"
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
+}
 // Better Auth server configuration (email + password)
 
 export const auth = betterAuth({
@@ -16,10 +22,33 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,
+    // Accounts are issued by the business (People & Access invite), so the
+    // public /sign-up/email endpoint is closed. Admin-created logins use the
+    // internal adapter, which this flag does not affect.
+    disableSignUp: true,
     // Self-serve reset: Better Auth emails a link (below). Admins can also set a
     // password directly from /admin/people (setUserPassword).
     resetPasswordTokenExpiresIn: 3600, // 1 hour
+    onPasswordReset: async ({ user }) => {
+      await clearRequirement(user.id, "password-reset-link")
+    },
     sendResetPassword: async ({ user, url }) => {
+      if (resetEmailKind(await requirementsForEmail(user.email)) === "invite") {
+        await sendEmail({
+          to: user.email,
+          subject: "Set up your LTZ Group sign-in",
+          html: emailShell(
+            "Set up your sign-in",
+            `<p style="font-size:14px;line-height:1.6">Hi ${escapeHtml(user.name || "there")},</p>
+             <p style="font-size:14px;line-height:1.6">Less Than Zero has set up a sign-in for you on the LTZ Group app.
+               Click below to choose your own password — this link expires in 1 hour. If it expires, ask HR to resend it.</p>
+             <p style="margin:16px 0"><a href="${url}" style="display:inline-block;padding:10px 18px;background:#111827;color:#ffffff;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none">Set your password</a></p>
+             <p style="font-size:12px;color:#888">Your sign-in email is ${escapeHtml(user.email)}.</p>`,
+          ),
+          kind: "login-invite",
+        })
+        return
+      }
       const html = emailShell(
         "Reset your password",
         `<p style="font-size:14px;line-height:1.6">Hi ${user.name || "there"},</p>

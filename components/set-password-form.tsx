@@ -5,6 +5,7 @@ import { Check, KeyRound, Loader2, Eye, EyeOff, Copy } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { setUserPassword } from "@/app/admin/people/actions"
+import { ADMIN_SET_FALLBACK_LABEL } from "@/lib/auth/first-run-shared"
 
 /** Generate a readable, reasonably strong temporary password. */
 function generatePassword(): string {
@@ -30,6 +31,7 @@ export function SetPasswordForm({
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [warning, setWarning] = useState<string | null>(null)
 
   async function submit() {
     setError(null)
@@ -44,6 +46,7 @@ export function SetPasswordForm({
       fd.set("newPassword", value.trim())
       const res = await setUserPassword(fd)
       if (res.ok) {
+        setWarning(res.warning ?? null)
         setDone(true)
       } else {
         setError(res.error ?? "Could not set password.")
@@ -84,7 +87,7 @@ export function SetPasswordForm({
         }}
       >
         <KeyRound className="h-4 w-4" />
-        Set password
+        {ADMIN_SET_FALLBACK_LABEL}
       </Button>
     )
   }
@@ -95,6 +98,13 @@ export function SetPasswordForm({
         <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
           <Check className="h-4 w-4" /> Password updated
         </p>
+        {warning ? (
+          <p className="mt-1 text-xs text-destructive" role="alert">{warning}</p>
+        ) : (
+          <p className="mt-1 text-xs text-muted-foreground">
+            They&apos;ll be asked to replace it with their own password the first time they sign in.
+          </p>
+        )}
         <p className="mt-1 text-xs text-muted-foreground">
           Share this with {userName.split(" ")[0]}. They&apos;ll use it to sign
           in and can keep it or change it later. Their old sessions have been
