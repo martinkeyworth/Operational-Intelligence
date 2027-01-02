@@ -385,7 +385,7 @@ export function takingsEntryMeasure(input: TakingsEntryInput, weeks: string[], p
 
 // ---------------------------------------------------------------- 7. Declarations & flags
 
-export type FlagInput = { raisedOn: string; open: boolean; resolvedOn: string | null; kind: "compliance" | "pay-dispute" | "cash-dispute" }
+export type FlagInput = { raisedOn: string; open: boolean; resolvedOn: string | null; kind: "compliance" | "pay-dispute" | "cash-dispute" | "pay-query" }
 
 export function declarationsMeasure(flags: FlagInput[], weeks: string[], previous121: string | null): Measure {
   const base: Base = { key: "declarations", label: "Flags & disputes raised", unit: "count", lowerIsBetter: true }

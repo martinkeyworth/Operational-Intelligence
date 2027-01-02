@@ -5,6 +5,9 @@ import { AccessNotice } from "@/components/access-notice"
 import { PageHeader } from "@/components/ui-bits"
 import { PayConfirmForm } from "@/components/pay/pay-confirm-form"
 import { NmwPayWeekPanel } from "@/components/nmw/nmw-pay-week-panel"
+import { PayQueryPanel } from "@/components/pay/pay-query-panel"
+import { loadPayQueriesFor, payQueryWriteBlock } from "@/lib/pay-query"
+import { querySidesFor, type PayQueryTarget } from "@/lib/pay-query-shared"
 import { loadNmwPayWeek } from "@/lib/nmw/server"
 import { individualConfirmSchemaReady, loadPayTimelines, payConfirmSchemaReady, PAY_CONFIRM_LOCK } from "@/lib/pay-oversight"
 import { canRecordPaySide, payWeekStatusLabel, type SideState } from "@/lib/pay-oversight-shared"
@@ -55,6 +58,8 @@ export default async function PayConfirmPage({ searchParams }: { searchParams: P
   const canInd = isPerson && canRecordPaySide(user.id, "individual", "confirmed", person, wk, w.individual).ok
   const canMgr = isManager && canRecordPaySide(user.id, "manager", "confirmed", person, wk, w.manager).ok
   const nmw = await loadNmwPayWeek(barberId, week, londonToday())
+  const queryTarget: PayQueryTarget = { kind: "week", barberId, weekEnding: week }
+  const [queries, queryLock] = await Promise.all([loadPayQueriesFor(queryTarget), payQueryWriteBlock()])
 
   return (
     <AppShell user={user}>
@@ -100,6 +105,14 @@ export default async function PayConfirmPage({ searchParams }: { searchParams: P
             )}
           </section>
         )}
+        <PayQueryPanel
+          target={queryTarget}
+          queries={queries}
+          sides={querySidesFor(user.id, { personUserId: t.person.userId, managerUserId: w.managerUserId })}
+          isHr={isHrUser(user)}
+          viewerId={user.id}
+          locked={queryLock}
+        />
       </div>
     </AppShell>
   )
