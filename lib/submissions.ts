@@ -32,6 +32,38 @@ import {
   getMarketingResultsBySite,
   getMarketingConfirmation,
 } from "@/lib/data"
+import { loadCloseFeeds } from "@/lib/close-feeds"
+import {
+  academyThroughputLine,
+  marketingSocialLine,
+  socialWeekHasSnapshots,
+  trainingKpiLine,
+  type SocialCountLine,
+} from "@/lib/close-feeds-shared"
+import { loadSnapshotDates, loadSocialClose } from "@/lib/social/store"
+
+/** Stored social snapshots for the week, as close counts. null when the feed can't be read. */
+async function loadSocialCloseLine(
+  week: string,
+): Promise<{ hasSnapshots: boolean; lines: SocialCountLine[] } | null> {
+  try {
+    const dates = await loadSnapshotDates()
+    if (!socialWeekHasSnapshots(dates, week)) return { hasSnapshots: false, lines: [] }
+    const close = await loadSocialClose(week)
+    return {
+      hasSnapshots: true,
+      lines: close.lines.map((l) => ({
+        brandLabel: l.brandLabel,
+        typeLabel: l.typeLabel,
+        actual: l.actual,
+        minimum: l.row.weeklyMinimum,
+      })),
+    }
+  } catch (e) {
+    console.error("[submissions] social snapshot read failed", e)
+    return null
+  }
+}
 
 // Shift an ISO date string (YYYY-MM-DD) by a number of days, returning ISO.
 // Uses UTC to avoid any timezone drift on the date-only value.
@@ -219,7 +251,10 @@ export async function getSubmissionStatus(
       ),
   ])
 
-  const activeOverrides = await loadActiveOverrides({ weekEnding: week })
+  const [activeOverrides, closeFeeds] = await Promise.all([
+    loadActiveOverrides({ weekEnding: week }),
+    loadCloseFeeds(week),
+  ])
   const reportingBySite = new Map(
     takingsRows.map((r) => [r.siteId, Number(r.count)]),
   )
@@ -258,21 +293,22 @@ export async function getSubmissionStatus(
     if (isTraining) {
       // Training site -> expect a training_weeks entry AND an explicit
       // confirmation. Entering the figures alone no longer counts as done.
-      const entered = trainingSubmitted.has(s.id)
-      const confirmed = trainingConfirmed.has(s.id)
+      // A received count of LTZ apprentices on the VLE (0 included) completes the line when the
+      // Training Lead hasn't confirmed it by hand.
+      const line = academyThroughputLine({
+        manualEntered: trainingSubmitted.has(s.id),
+        manualConfirmed: trainingConfirmed.has(s.id),
+        vleApprentices: closeFeeds.academyVleApprentices,
+      })
       items.push({
         key: `training-${s.id}`,
         category: "Training",
         label: `${s.name} — training throughput`,
         ownerRole: "Training Lead",
         siteId: s.id,
-        submitted: confirmed,
-        awaitingConfirmation: entered && !confirmed,
-        detail: confirmed
-          ? "Confirmed"
-          : entered
-            ? "Entered, not confirmed"
-            : "No learners/apprentices entered",
+        submitted: line.submitted,
+        awaitingConfirmation: line.awaitingConfirmation,
+        detail: line.detail,
       })
     } else {
       // Barbershop -> expected submitters are the ACTIVE roster minus anyone on
@@ -372,16 +408,20 @@ export async function getSubmissionStatus(
   {
     const results = await getManualKpiResults("Training", week)
     if (results.length > 0) {
-      const enteredCount = results.filter((r) => r.entered).length
+      const line = trainingKpiLine({
+        enteredCount: results.filter((r) => r.entered).length,
+        total: results.length,
+        learners: closeFeeds.trainingLearners,
+      })
       items.push({
         key: `kpi-Training`,
         category: "KPI",
         label: `Training — weekly KPIs`,
         ownerRole: "Training Lead",
         siteId: null,
-        submitted: enteredCount === results.length,
+        submitted: line.submitted,
         awaitingConfirmation: false,
-        detail: `${enteredCount}/${results.length} KPIs entered`,
+        detail: line.detail,
       })
     }
   }
@@ -393,27 +433,31 @@ export async function getSubmissionStatus(
   {
     const siteMarketing = await getMarketingResultsBySite(week)
     if (siteMarketing.length > 0) {
-      const marketingConfirm = await getMarketingConfirmation(week)
+      const [marketingConfirm, social] = await Promise.all([
+        getMarketingConfirmation(week),
+        loadSocialCloseLine(week),
+      ])
       // A site counts as "entered" once every one of its marketing KPIs has a
-      // value in. All sites entered => figures are ready for Mario to sign off.
+      // value in. Stored social snapshots for the week complete the line on
+      // their own (counts shown; a shortfall is a figure, not a missing line).
       const sitesEntered = siteMarketing.filter(
         (s) => s.kpis.length > 0 && s.kpis.every((k) => k.entered),
       ).length
-      const allEntered = sitesEntered === siteMarketing.length
-      const confirmed = marketingConfirm.confirmed
+      const line = marketingSocialLine({
+        confirmed: marketingConfirm.confirmed,
+        sitesEntered,
+        sitesTotal: siteMarketing.length,
+        social,
+      })
       items.push({
         key: `kpi-Marketing`,
         category: "KPI",
         label: `Marketing — social & reviews`,
         ownerRole: "Social Media (Mario)",
         siteId: null,
-        submitted: confirmed,
-        awaitingConfirmation: allEntered && !confirmed,
-        detail: confirmed
-          ? "Confirmed by Mario"
-          : allEntered
-            ? "All sites entered, awaiting Mario's sign-off"
-            : `${sitesEntered}/${siteMarketing.length} sites entered`,
+        submitted: line.submitted,
+        awaitingConfirmation: line.awaitingConfirmation,
+        detail: line.detail,
       })
     }
   }
