@@ -7,6 +7,9 @@ import { personBucket, type BrandBucket, type SiteBrandIndex } from "@/lib/brand
 import { loadCpdConfirmActions } from "@/lib/cpd-chase"
 import { cadenceOutstanding, type CpdConfirmAction } from "@/lib/cpd-chase-summary-shared"
 import { isRequiredToConfirm } from "@/lib/numbers-shared"
+import { loadCloseFeedRecord } from "@/lib/close-feeds"
+import { rowToCloseFeedRecord } from "@/lib/close-feeds-sql"
+import { areaInputsRollup, trainingWeeksRollup } from "./close-feed-rollup-shared"
 import {
   areaKpiBucket, auditRollup, INPUTS, kpiCodeCounted, movement, previousWeek, statusFor,
   type Commentary, type InputStatus, type Movement, type RollupIssue,
@@ -97,12 +100,23 @@ export async function loadLeadershipRollup(weekEnding: string, nowMs = Date.now(
   const thisWeek = new Set(counted.filter((r) => String(r.period).slice(0, 10) === weekEnding).map(pairKey))
   const expectedPairs = new Map<string, Row>()
   for (const r of counted) expectedPairs.set(pairKey(r), r)
+  const closeFeed = await safe("close_feed_values", () => loadCloseFeedRecord(weekEnding), rowToCloseFeedRecord(undefined))
+  const area = areaInputsRollup({
+    pairs: [...expectedPairs.values()].map((r) => ({
+      bucket: areaKpiBucket(String(r.function_area), r.site_id == null ? null : siteB(r.site_id)),
+      entered: thisWeek.has(pairKey(r)),
+    })),
+    feeds: closeFeed.values,
+  })
   statuses.push(
-    statusFor(
-      "area-weekly-inputs",
-      parts([...expectedPairs.values()], (r) => areaKpiBucket(String(r.function_area), r.site_id == null ? null : siteB(r.site_id)), (r) => thisWeek.has(pairKey(r))),
-      { asOf: maxIso(counted.filter((r) => String(r.period).slice(0, 10) === weekEnding).map((r) => r.created_at)), refs: [...thisWeek].map((k) => `kpi:${k}`) },
-    ),
+    statusFor("area-weekly-inputs", area.parts, {
+      asOf: maxIso([
+        ...counted.filter((r) => String(r.period).slice(0, 10) === weekEnding).map((r) => r.created_at),
+        area.usedFeed ? closeFeed.receivedAt.trainingLearners : null,
+      ]),
+      note: area.note,
+      refs: [...thisWeek].map((k) => `kpi:${k}`),
+    }),
   )
 
   // 2. Takings: active barbers at barbershops with weekly or daily takings in the week.
@@ -139,7 +153,15 @@ export async function loadLeadershipRollup(weekEnding: string, nowMs = Date.now(
   const tw = await safe("training_weeks", () => rows(sql`select site_id, confirmed_at, created_at from training_weeks where week_ending = ${weekEnding}`), [])
   const trainSites = brand.siteList.filter((s) => s.siteType === "training")
   const twDone = new Set(tw.filter((r) => r.confirmed_at != null).map((r) => Number(r.site_id)))
-  statuses.push(statusFor("training-weeks", parts(trainSites, (s) => siteB(s.id), (s) => twDone.has(s.id)), { asOf: maxIso(tw.map((r) => r.confirmed_at ?? r.created_at)) }))
+  const twEntered = new Set(tw.map((r) => Number(r.site_id)))
+  const academy = trainingWeeksRollup({
+    sites: trainSites.map((s) => ({ id: s.id, bucket: siteB(s.id), manualEntered: twEntered.has(s.id), manualConfirmed: twDone.has(s.id) })),
+    feeds: closeFeed.values,
+  })
+  statuses.push(statusFor("training-weeks", academy.parts, {
+    asOf: maxIso([...tw.map((r) => r.confirmed_at ?? r.created_at), academy.usedFeed ? closeFeed.receivedAt.academyVleApprentices : null]),
+    note: academy.note,
+  }))
 
   // 6. Marketing sign-off (group-level: Mario signs off all brands at once).
   const mc = await safe("marketing_confirmations", () => rows(sql`select confirmed_at, created_at from marketing_confirmations where week_ending = ${weekEnding}`), [])
