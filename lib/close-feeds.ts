@@ -1,10 +1,10 @@
 import "server-only"
-import { createHash } from "node:crypto"
 import { cache } from "react"
 import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { getManualKpiResults } from "@/lib/data"
 import { NO_CLOSE_FEEDS, type CloseFeedStore, type CloseFeedValues } from "./close-feeds-shared"
+import { closeFeedRecordQuery } from "./close-feeds-sql"
 
 type Rows = Record<string, unknown>[]
 const rowsOf = (res: unknown): Rows => (res as { rows?: Rows }).rows ?? (res as Rows)
@@ -68,27 +68,6 @@ export const pgCloseFeedStore: CloseFeedStore = {
     }
   },
   async record({ weekEnding, values, rawBody, keptManual }) {
-    const sha = createHash("sha256").update(rawBody).digest("hex")
-    const a = values.academyVleApprentices
-    const t = values.trainingLearners
-    const filled = [a !== null ? "academyVleApprentices" : null, t !== null ? "trainingLearners" : null].filter(
-      (f): f is string => f !== null,
-    )
-    await db.execute(sql`
-      with v as (
-        insert into close_feed_values (week_ending, academy_vle_apprentices, academy_received_at,
-          training_learners, training_received_at, updated_at)
-        values (${weekEnding}::date, ${a}::int, case when ${a}::int is null then null else now() end,
-          ${t}::int, case when ${t}::int is null then null else now() end, now())
-        on conflict (week_ending) do update set
-          academy_vle_apprentices = coalesce(excluded.academy_vle_apprentices, close_feed_values.academy_vle_apprentices),
-          academy_received_at = coalesce(excluded.academy_received_at, close_feed_values.academy_received_at),
-          training_learners = coalesce(excluded.training_learners, close_feed_values.training_learners),
-          training_received_at = coalesce(excluded.training_received_at, close_feed_values.training_received_at),
-          updated_at = now()
-        returning week_ending
-      )
-      insert into close_feed_deliveries (week_ending, body_sha256, raw, filled, kept_manual)
-      select week_ending, ${sha}, ${rawBody}::jsonb, ${filled}::text[], ${keptManual}::text[] from v`)
+    await db.execute(closeFeedRecordQuery({ weekEnding, values, rawBody, keptManual }))
   },
 }
