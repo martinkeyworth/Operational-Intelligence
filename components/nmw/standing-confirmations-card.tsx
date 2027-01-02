@@ -82,7 +82,7 @@ export function StandingConfirmationsCard({
         <h2 className="text-base font-semibold text-foreground">{mode === "self" ? "Confirm your contract and holidays" : "Standing confirmations"}</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
           {mode === "self"
-            ? "Check the terms below. If they're right, confirm them. If anything is wrong, tell HR instead of confirming."
+            ? "Check the terms below. If they're right, confirm them. If anything is wrong, don't confirm — tell your manager. Your manager (or the CEO) raises a pay query in the app and HR picks it up."
             : "Both the person and HR confirm the current terms. If the terms change, both sides must confirm again. HR can't confirm their own record."}{" "}
           Confirmations are dated when they're made and can't be backdated.
         </p>

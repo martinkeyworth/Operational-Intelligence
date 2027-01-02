@@ -2,6 +2,8 @@ import "server-only"
 import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { londonToday } from "@/lib/dates-shared"
+import { loadPayQueriesForBarber } from "@/lib/pay-query"
+import { payQueryFlags } from "@/lib/pay-query-shared"
 import { EXPECTED_WORKING_DAYS } from "@/lib/discrepancies-config"
 import { loadEmploymentStatuses } from "@/lib/people/employment-type"
 import { SEED_DECISIONS } from "@/lib/decisions/seed-shared"
@@ -113,6 +115,7 @@ export async function loadOneToOneMeasures(barberId: number, now = new Date()): 
   )
   for (const d of disputedWeeks)
     flags.push({ raisedOn: londonToday(dt(d.confirmed_at)!), open: d.withdrawn_at == null, resolvedOn: d.withdrawn_at ? londonToday(dt(d.withdrawn_at)!) : null, kind: "pay-dispute" })
+  flags.push(...payQueryFlags(await loadPayQueriesForBarber(barberId), (at) => londonToday(new Date(at))))
 
   // Cadence: RAID actions owned by this person's login name + decisions owned by their email.
   const decided = new Map<string, Date>()

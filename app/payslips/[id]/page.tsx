@@ -7,7 +7,8 @@ import { AccessNotice } from "@/components/access-notice"
 import { deductionsOf, payslipPeriod } from "@/components/payslips-card"
 import { DeletePayslipForm, PayslipForm } from "@/components/payslip-form"
 import { PayslipSchemaBanner } from "@/components/payslip-notices"
-import { canManagePayslips } from "@/lib/access-rules"
+import { canManagePayslips, isHrUser } from "@/lib/access-rules"
+import { isCeoEmail } from "@/lib/access-types"
 import { getMatchablePeople, getPayslipDetail } from "@/lib/payslips"
 import { confirmWriteBlock, payslipSchemaReady, payslipWriteBlock } from "@/lib/payslip-schema"
 import { getConfirmStatus, getManagerConfirmView } from "@/lib/payslip-confirm"
@@ -18,6 +19,18 @@ import { hrWriteBlock } from "@/lib/hr-exception-breach"
 import { canRecordException } from "@/lib/confirmation-exception-shared"
 import { fmtDay, fmtMoney } from "@/lib/pay-shared"
 import { ArrowLeft, FileDown } from "lucide-react"
+import { PayQueryPanel } from "@/components/pay/pay-query-panel"
+import { loadPayQueriesFor, payQueryWriteBlock } from "@/lib/pay-query"
+import { querySidesFor, type PayQueryTarget } from "@/lib/pay-query-shared"
+import type { PayslipConfirmStatus } from "@/lib/payslip-confirm-shared"
+
+function managerIdOf(status: PayslipConfirmStatus | null): string | null {
+  const m = status?.manager
+  if (!m) return null
+  if (m.state === "pending") return m.confirmerUserId
+  if (m.state === "confirmed") return m.byUserId
+  return null
+}
 
 export const dynamic = "force-dynamic"
 
@@ -37,6 +50,12 @@ export default async function PayslipDetailPage({ params }: { params: Promise<{ 
     const managerView = validId ? await getManagerConfirmView(user.id, payslipId) : null
     if (managerView) {
       const locked = await confirmWriteBlock()
+      const mgrTarget: PayQueryTarget = {
+        kind: "payslip",
+        barberId: managerView.barberId,
+        payslipId: managerView.payslipId,
+        periodLabel: periodLabel(managerView.taxYear, managerView.taxWeek),
+      }
       return (
         <AppShell user={user}>
           <PageHeader
@@ -73,6 +92,18 @@ export default async function PayslipDetailPage({ params }: { params: Promise<{ 
               isHr={false}
               locked={locked}
             />
+            <PayQueryPanel
+              target={mgrTarget}
+              queries={await loadPayQueriesFor(mgrTarget)}
+              sides={querySidesFor(
+                { userId: user.id, isCeo: isCeoEmail(user.email ?? ""), isHr: isHrUser(user) },
+                { personUserId: null, managerUserId: managerIdOf(managerView.status) },
+                "payslip",
+              )}
+              isHr={false}
+              viewerId={user.id}
+              locked={await payQueryWriteBlock()}
+            />
           </div>
         </AppShell>
       )
@@ -98,6 +129,8 @@ export default async function PayslipDetailPage({ params }: { params: Promise<{ 
     getConfirmStatus({ id: p.id, barberId: p.barberId }),
     confirmWriteBlock(),
   ])
+  const slipTarget: PayQueryTarget = { kind: "payslip", barberId: p.barberId, payslipId: p.id, periodLabel: payslipPeriod(p) }
+  const [slipQueries, queryLock] = await Promise.all([loadPayQueriesFor(slipTarget), payQueryWriteBlock()])
 
   const lines: [string, string][] = [
     ["Tax year / week", payslipPeriod(p)],
@@ -177,6 +210,19 @@ export default async function PayslipDetailPage({ params }: { params: Promise<{ 
           viewerId={user.id}
           isHr={isHr}
           locked={confirmLocked}
+        />
+
+        <PayQueryPanel
+          target={slipTarget}
+          queries={slipQueries}
+          sides={querySidesFor(
+            { userId: user.id, isCeo: isCeoEmail(user.email ?? ""), isHr: isHrUser(user) },
+            { personUserId: owner.userId, managerUserId: managerIdOf(confirmStatus) },
+            "payslip",
+          )}
+          isHr={isHrUser(user)}
+          viewerId={user.id}
+          locked={queryLock}
         />
 
         {canRecordException(user) &&
